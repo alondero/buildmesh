@@ -15,11 +15,13 @@
     "cline",
     "perch",
     "devin",
+    "claude-cloud",
     "terminal"
   ],
   "labels": {
     "agy": "Antigravity",
     "anthropic": "Claude Code",
+    "claude-cloud": "Claude Cloud",
     "cline": "Cline",
     "codex": "Codex",
     "commandcode": "Command Code",
@@ -180,6 +182,40 @@
       "supports_passive_turn_watcher": false,
       "supports_prefill": true,
       "supports_result_file_handoff": true,
+      "supports_resume": true
+    },
+    "claude-cloud": {
+      "accepts_initial_prompt": true,
+      "attention_capability": {
+        "kind": "none"
+      },
+      "auto_resume_on_startup": false,
+      "available_on": [
+        "windows",
+        "macos",
+        "linux"
+      ],
+      "background_inference": null,
+      "default_display_mode": null,
+      "default_permission_mode": null,
+      "display_modes": [],
+      "effort_control": {
+        "kind": "none"
+      },
+      "harness_id": "claude-cloud",
+      "is_plain_terminal": false,
+      "permission_modes": [],
+      "produces_readable_transcript": false,
+      "requires_attention_hook": false,
+      "supports_agent": false,
+      "supports_effort_override": false,
+      "supports_extra_args": true,
+      "supports_model_effort_discovery": false,
+      "supports_model_override": false,
+      "supports_native_turn_pull": false,
+      "supports_passive_turn_watcher": false,
+      "supports_prefill": true,
+      "supports_result_file_handoff": false,
       "supports_resume": true
     },
     "cline": {

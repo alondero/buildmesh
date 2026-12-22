@@ -573,7 +573,7 @@ export class TerminalRegistry {
       // Both link providers point at one router: it owns the click, so the
       // URL opens once no matter which provider xterm picks (or whether the
       // agent's TUI is also handling the press — see TerminalLinkRouter).
-      const links = new TerminalLinkRouter();
+      const links = new TerminalLinkRouter(nodeId);
       pending.own(() => links.dispose()); // allow-dispose — link router owned by this cancelled creation, not a live terminal
 
       const term = new Terminal({

@@ -1,5 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { act, fireEvent, render, renderHook, screen, waitFor, within } from '@testing-library/react';
+import { registerLinkOpener } from '../../src/lib/openLink';
 import { MeshChat } from '../../src/components/Mesh/MeshChat';
 import { sortRoster } from '../../src/components/Mesh/chat/ChatRoster';
 import { useMeshStore } from '../../src/stores/meshStore';
@@ -711,7 +712,11 @@ describe('conversation rendering', () => {
     const lightbox = await screen.findByRole('dialog', { name: 'proof' });
     expect(within(lightbox).getByRole('img', { name: 'proof' }).getAttribute('src')).toBe('https://example.com/proof.png');
     expect(openUrl).not.toHaveBeenCalledWith('https://example.com/proof.png');
+    const openInBuildmesh = vi.fn(() => true);
+    const unregister = registerLinkOpener(openInBuildmesh);
     fireEvent.click(within(lightbox).getByRole('button', { name: 'Open in browser' }));
+    unregister();
+    expect(openInBuildmesh).not.toHaveBeenCalled();
     expect(openUrl).toHaveBeenCalledWith('https://example.com/proof.png');
   });
 

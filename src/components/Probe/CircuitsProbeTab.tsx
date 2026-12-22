@@ -198,7 +198,14 @@ function CircuitCreateForm({
         >
           <option value="walking_skeleton">Walking skeleton</option>
           <option value="issue_driven_autopilot_review">Issue-driven Autopilot + PR review</option>
+          <option value="cloud_session_pr_review">Cloud session PR review</option>
         </select>
+        {blueprint === 'cloud_session_pr_review' && (
+          <p className="text-micro text-text-muted" data-testid="circuit-cloud-review-help">
+            When a Claude cloud session opens or updates a pull request, a local agent reviews it.
+            Requested changes go back to the same session. You merge.
+          </p>
+        )}
         {isReviewBlueprint && (
           <input
             value={triggerLabel}
@@ -786,7 +793,11 @@ export function CircuitsProbeTab() {
     runAction(async () => {
       const name = newName.trim();
       if (name === '') return;
-      const triggerKind: CircuitTriggerKind = isReviewBlueprint ? 'github_issue_label' : 'manual';
+      const triggerKind: CircuitTriggerKind = isReviewBlueprint
+        ? 'github_issue_label'
+        : blueprint === 'cloud_session_pr_review'
+          ? 'cloud_session_pr'
+          : 'manual';
       const circuit = await createCircuit(
         activeMeshId!,
         name,

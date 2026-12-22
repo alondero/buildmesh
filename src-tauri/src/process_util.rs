@@ -140,6 +140,39 @@ pub fn run_command_with_timeout(
     op_name: &str,
     timeout: Duration,
 ) -> Result<Output, String> {
+    run_command_reporting_start(cmd, op_name, timeout).map_err(|failure| failure.message)
+}
+
+#[derive(Debug)]
+pub struct CommandFailure {
+    pub started: bool,
+    pub message: String,
+}
+
+impl CommandFailure {
+    fn before_start(message: String) -> Self {
+        Self {
+            started: false,
+            message,
+        }
+    }
+}
+
+impl From<String> for CommandFailure {
+    fn from(message: String) -> Self {
+        Self {
+            started: true,
+            message,
+        }
+    }
+}
+
+#[track_caller]
+pub fn run_command_reporting_start(
+    cmd: Command,
+    op_name: &str,
+    timeout: Duration,
+) -> Result<Output, CommandFailure> {
     let program = cmd.get_program();
     let git_operation = (program == "git"
         || std::path::Path::new(program)
@@ -262,13 +295,16 @@ fn run_with_timeout(
     op_name: &str,
     timeout: Duration,
     git_operation: Option<&'static str>,
-) -> Result<Output, String> {
-    let capture = if git_operation.is_some() {
-        Some(capture_git_output(&mut cmd).map_err(|e| format!("{op_name} capture failed: {e}"))?)
-    } else {
-        cmd.stdout(Stdio::piped()).stderr(Stdio::piped());
-        None
-    };
+) -> Result<Output, CommandFailure> {
+    let capture =
+        if git_operation.is_some() {
+            Some(capture_git_output(&mut cmd).map_err(|e| {
+                CommandFailure::before_start(format!("{op_name} capture failed: {e}"))
+            })?)
+        } else {
+            cmd.stdout(Stdio::piped()).stderr(Stdio::piped());
+            None
+        };
     #[cfg(unix)]
     {
         use std::os::unix::process::CommandExt;
@@ -276,7 +312,7 @@ fn run_with_timeout(
     }
     let mut child = cmd
         .spawn()
-        .map_err(|e| format!("failed to spawn {op_name}: {e}"))?;
+        .map_err(|e| CommandFailure::before_start(format!("failed to spawn {op_name}: {e}")))?;
     drop(cmd);
     let job = JobHandle::contain(child.id());
     let status = wait_with_deadline(&mut child, job, op_name, timeout, git_operation)?;
@@ -292,7 +328,7 @@ fn run_with_timeout(
     } else {
         child
             .wait_with_output()
-            .map_err(|e| format!("{op_name} wait_with_output failed: {e}"))
+            .map_err(|e| format!("{op_name} wait_with_output failed: {e}").into())
     }
 }
 

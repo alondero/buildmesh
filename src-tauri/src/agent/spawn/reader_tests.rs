@@ -409,3 +409,18 @@ fn a_harness_a_person_drives_waits_for_the_person_after_it_exits() {
         EpilogueOutcome::MarkSuspended
     );
 }
+
+#[test]
+fn a_fast_remote_exit_is_a_failure_only_without_a_session() {
+    let failed = PostExitAction::MarkErrorResumeFailed;
+    assert_eq!(
+        remote_exit_action(failed, false, true),
+        PostExitAction::MarkSuspended
+    );
+    assert_eq!(remote_exit_action(failed, false, false), failed);
+    assert_eq!(remote_exit_action(failed, true, true), failed);
+    assert_eq!(
+        remote_exit_action(PostExitAction::LeaveStatusAlone, false, true),
+        PostExitAction::LeaveStatusAlone
+    );
+}

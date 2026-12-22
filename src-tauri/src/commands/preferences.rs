@@ -277,6 +277,16 @@ pub async fn set_app_external_editor(editor: Option<String>) -> Result<(), Strin
     .await
 }
 
+#[command]
+pub async fn set_app_link_target(target: preferences::LinkTarget) -> Result<(), String> {
+    crate::commands::run_blocking("set_app_link_target", move || {
+        let mut prefs = preferences::load()?;
+        prefs.link_target = target;
+        preferences::save(prefs)
+    })
+    .await
+}
+
 /// Set the Buildmesh-wide default Worktree Node directory (issue #1519).
 /// `None` (or blank, which collapses to `None`) clears the override and
 /// restores the `.worktrees` default under each Mesh root.

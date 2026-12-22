@@ -199,6 +199,14 @@ const DETECTABLE: &[Detectable] = &[
         major_version: None,
         config_dirs: &[],
     },
+    Detectable {
+        id: "claude-cloud",
+        name: "Claude Cloud",
+        harness: "claude-cloud",
+        binaries: &["claude"],
+        major_version: None,
+        config_dirs: &[],
+    },
 ];
 
 /// Harnesses whose WSL cross-runtime probes are deliberately disabled. Cline
@@ -1591,7 +1599,7 @@ mod tests {
         let exists = fake_fs(&["/usr/local/bin/claude"]);
         let profiles = detect_profiles(&path_dirs, &[""], None, &exists);
         let ids: Vec<_> = profiles.iter().map(|p| p.id.as_str()).collect();
-        assert_eq!(ids, vec!["claude"]);
+        assert_eq!(ids, vec!["claude", "claude-cloud"]);
         assert_eq!(profiles[0].name, "Claude Code");
         assert_eq!(profiles[0].harness, "anthropic");
     }
@@ -1663,7 +1671,7 @@ mod tests {
         let profiles = detect_profiles(&path_dirs, &["", ".EXE"], None, &exists);
         assert_eq!(
             profiles.iter().map(|p| p.id.as_str()).collect::<Vec<_>>(),
-            vec!["claude"]
+            vec!["claude", "claude-cloud"]
         );
     }
 
@@ -2112,6 +2120,7 @@ mod tests {
                 "freebuff" => assert_eq!(provider, Provider::Freebuff),
                 "perch" => assert_eq!(provider, Provider::Perch),
                 "devin" => assert_eq!(provider, Provider::Devin),
+                "claude-cloud" => assert_eq!(provider, Provider::ClaudeCloud),
                 other => panic!("unexpected detected id {other}"),
             }
         }
@@ -2277,7 +2286,11 @@ mod tests {
         let path_dirs = dirs(&["/usr/local/bin", "/usr/bin"]);
         let exists = fake_fs(&["/usr/local/bin/claude"]);
         let profiles = detect_profiles(&path_dirs, &[""], None, &exists);
-        assert_eq!(profiles.len(), 1);
+        assert_eq!(
+            profiles.len(),
+            2,
+            "Claude Code and Claude Cloud share the CLI"
+        );
         assert_eq!(
             profiles[0].executable.as_deref(),
             Some(std::path::Path::new("/usr/local/bin/claude"))
@@ -2302,7 +2315,7 @@ mod tests {
         let profiles = detect_profiles(&path_dirs, &[""], Some(&home), &exists);
         assert_eq!(
             profiles.iter().map(|p| p.id.as_str()).collect::<Vec<_>>(),
-            vec!["claude"]
+            vec!["claude", "claude-cloud"]
         );
         assert_eq!(
             profiles[0].executable.as_deref(),

@@ -8323,3 +8323,76 @@ fn effect_persistence_is_the_only_node_and_kind_map() {
     assert_eq!(cases[6].step_node_id(), None);
     assert_eq!(cases[6].dispatch_error_step(), None);
 }
+
+fn cloud_review_at_send() -> RunView {
+    let mut run = confirm_merged_run();
+    for node in &mut run.graph.nodes {
+        match &mut node.kind {
+            CircuitNodeKind::GithubAction { action, .. } => {
+                *action = GithubActionKind::MessageCloudSession;
+            }
+            CircuitNodeKind::Notify { message } if node.id == "unmerged" => {
+                *message = "not told: {{cloud.message_error}}".into();
+            }
+            _ => {}
+        }
+    }
+    advance(&mut run, &CircuitEvent::Triggered);
+    advance(&mut run, &tick(2));
+    run
+}
+
+#[test]
+fn a_refused_cloud_message_takes_the_failed_branch_and_keeps_the_reason() {
+    let mut run = cloud_review_at_send();
+    advance(
+        &mut run,
+        &github_result("verify", false, Some("not signed in")),
+    );
+    advance(&mut run, &tick(2));
+    assert!(run.step("merged").is_none());
+    assert_eq!(status_of(&run, "unmerged"), StepStatus::Completed);
+    assert_eq!(
+        run.context.get("cloud.message_error"),
+        Some("not signed in")
+    );
+    assert_eq!(run.state, RunState::Completed);
+}
+
+#[test]
+fn a_cloud_message_with_an_unknown_result_is_never_sent_again() {
+    let mut run = cloud_review_at_send();
+    advance(
+        &mut run,
+        &CircuitEvent::EffectUncertain {
+            node_id: "verify".into(),
+            attempt: 1,
+            reason: "timed out".into(),
+        },
+    );
+    let later = advance(&mut run, &tick(2));
+    assert!(!later
+        .effects
+        .iter()
+        .any(|effect| matches!(effect, Effect::CallGithub { .. })));
+    assert!(run.step("merged").is_none() && run.step("unmerged").is_none());
+}
+
+#[test]
+fn a_cloud_review_records_the_commit_its_verdict_covers() {
+    let mut run = issue_review_run();
+    issue_review_to_first_verdict(&mut run, 9001);
+    run.graph.blueprint = Some(crate::circuit::model::CircuitBlueprintKind::CloudSessionPrReview);
+    run.context.set("pr.head_sha", "a".repeat(40));
+    let moved = "b".repeat(40);
+    let report = format!("Reviewed commit: {moved}\nThe lock is released twice.");
+    advance_with_report_evidence(
+        &mut run,
+        &classified_with_output(
+            "review_classifier",
+            Some(Classification::Working),
+            Some(&report),
+        ),
+    );
+    assert_eq!(run.context.get("pr.head_sha"), Some(moved.as_str()));
+}

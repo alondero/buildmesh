@@ -137,3 +137,12 @@ export function formatListTimestamp(iso: string, now: Date = new Date()): string
   if (days >= 30) return then.toLocaleDateString();
   return formatRelativeAge(then, now);
 }
+
+export function formatElapsed(ms: number): string {
+  const minutes = Math.floor(ms / 60_000);
+  if (minutes < 1) return 'under a minute';
+  if (minutes < 60) return `${minutes} min`;
+  const hours = Math.floor(minutes / 60);
+  if (hours < 48) return minutes % 60 === 0 ? `${hours} h` : `${hours} h ${minutes % 60} min`;
+  return `${Math.floor(hours / 24)} days`;
+}

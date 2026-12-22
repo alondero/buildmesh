@@ -4,6 +4,7 @@ import { emit } from '@tauri-apps/api/event';
 import { clearDefaultProviderPromises } from '../providerCache';
 import { PROVIDER_LIST_CHANGED_EVENT } from '../streams/providerListStream';
 import type { AppPreferences } from '../../types/generated/AppPreferences';
+import type { LinkTarget } from '../../types/generated/LinkTarget';
 import type { CorruptionInfo } from '../../types/generated/CorruptionInfo';
 import type { CorruptionReason } from '../../types/generated/CorruptionReason';
 import type { PreferencesHealth } from '../../types/generated/PreferencesHealth';
@@ -136,3 +137,6 @@ export const setAppIssueSpawnPrompt = (prompt: string | null) =>
  *  restore the built-in wording.*/
 export const setAppPrSpawnPrompt = (prompt: string | null) =>
   _invoke('set_app_pr_spawn_prompt', { prompt });
+
+export const setAppLinkTarget = (target: LinkTarget) =>
+  _invoke<void>('set_app_link_target', { target });

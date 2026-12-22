@@ -173,8 +173,12 @@ fn create_with_source_pr_fork_configured_with(
     // error, and on the harness that will launch rather than the raw request
     // string or a saved-configuration id.
     reject_unsupported_initial_prompt(&plan.harness.harness, initial_prompt)?;
+    let remote_session = crate::models::Provider::from_db_str(&plan.harness.harness)
+        .adapter()
+        .descriptor()
+        .remote_session;
     let configuration = Some(crate::preferences::launch_configurations::snapshot(plan));
-    let use_worktree = use_worktree_override.unwrap_or(mesh.use_worktree);
+    let use_worktree = !remote_session && use_worktree_override.unwrap_or(mesh.use_worktree);
     let display_name = match name_override {
         Some(name) if !name.is_empty() => name.to_string(),
         _ => crate::session_naming::on_spawn(),

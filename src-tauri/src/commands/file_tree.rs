@@ -31,8 +31,6 @@ fn entry_name_is_hidden(name: &OsStr) -> bool {
     name.to_string_lossy().starts_with('.')
 }
 
-/// Directory bit used for sorting and for the node itself.
-///
 /// Follows symlinks, matching `Path::is_dir`. `DirEntry::file_type` does not,
 /// so a link to a directory would sort and render as a file. A false result
 /// is either a non-directory or a metadata error, which is how `Path::is_dir`
@@ -41,9 +39,6 @@ fn entry_is_directory(path: &Path) -> bool {
     path.is_dir()
 }
 
-/// One directory classification per visible entry. Dotfiles are skipped
-/// before that stat: they are not part of the sorted result.
-///
 /// `read_dir` item errors are dropped. A failure to open the directory
 /// yields no children. A metadata failure is `is_dir == false`.
 fn list_sorted_children<F>(path: &Path, classify: &F) -> Vec<ListedEntry>
@@ -60,7 +55,10 @@ where
             let child = entry.path();
             // Classify once, before sorting, and keep the bit for the node.
             // The comparator reads only that bit and the name.
-            let is_dir = classify(&child);
+            let is_dir = match entry.file_type() {
+                Ok(file_type) if !file_type.is_symlink() => file_type.is_dir(),
+                _ => classify(&child),
+            };
             listed.push(ListedEntry {
                 path: child,
                 name,

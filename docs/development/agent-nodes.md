@@ -55,8 +55,9 @@ node-owned branch and works directly in the repository checkout. The base ref
 in `branch` is where a worktree was cut from, not a substitute branch name.
 
 `src/lib/nodeIdentity.ts` derives the shared identity shape, and live surfaces
-render the immutable slug as secondary metadata whenever it differs from the
-title: the card header, sidebar row and hover details, header details popover,
+expose the immutable slug on demand whenever it differs from the
+title: the card header name tooltip, the sidebar row hover details and its
+**Copy branch name** menu item, header details popover,
 Circuit Overview agent list, Agent Changes header, diff-overlay breadcrumb,
 Agent Run Record toolbar, and mobile Overview/Changes/Diff headers. Worktree branch slugs and worktree paths
 are copyable there, and the close/delete confirmation carries the same identity
@@ -143,7 +144,7 @@ what removes the card rather than a terminal-run node-list refetch.
 
 ### Normalized node store and the derived full-array selector (#1384, #2021)
 
-`useAgentNodeStore` keeps Agent Nodes normalized: `nodesById` (keyed lookup, per-id object identity preserved across a refetch) and `nodeIds` (canonical `(mesh_id, position)` order). `fetchAgentNodes` reconciles field-by-field and keeps the *previous* object reference for every row whose fields compare equal, so per-id subscribers (`state.nodesById[id]`) and memoized rows skip renders when only other nodes changed. Consumers that genuinely need the whole list call `useAllAgentNodes()`; there are six (Sidebar, AgentHistoryTab, CommandOmnibar, ScopeIndicator, GridFilterPopover, AgentNodeView).
+`useAgentNodeStore` keeps Agent Nodes normalized: `nodesById` (keyed lookup, per-id object identity preserved across a refetch) and `nodeIds` (canonical `(mesh_id, position)` order). `fetchAgentNodes` reconciles field-by-field and keeps the *previous* object reference for every row whose fields compare equal, so per-id subscribers (`state.nodesById[id]`) and memoized rows skip renders when only other nodes changed. Consumers that genuinely need the whole list call `useAllAgentNodes()`; there are six (Sidebar, AgentHistoryTab, CommandOmnibar, ViewSelector, GridFilterPopover, AgentNodeView).
 
 `useAllAgentNodes` derives that array through `deriveAgentNodes`, memoized on the *identity of both containers* — so a write that touches no node (Circuit ownership patch, `loading`, `error`, `stalledInputs`, `schedules`) costs one `Object.is` pair per subscriber instead of re-scanning the id list, and one genuine change is derived once for all subscribers rather than once per subscriber. Profiling at 100/500/1000 nodes measured 700/3500/7000 `nodesById` dereferences for a single unrelated write before this change, and 0 after. The derivation returns the *previous* array when the fresh one is element-wise identical, which is the guarantee `useShallow` previously provided: a `fetchAgentNodes` poll that changes no field keeps consumers' array reference stable. A row that actually changed yields a new array so downstream `useMemo` grouping recomputes, while untouched rows keep their object references so per-row memo still bails. The archived filter and any ordering/sorting/pinned/activity interpretation stay in the consumers — the selector returns every live row including archived ones, because the Archive tab needs them. The hook returns `readonly AgentNode[]`: every subscriber shares ONE instance, so an in-place `sort`/`reverse` would corrupt all six consumers and the cache without triggering a render. The type makes that a compile error rather than a convention; a consumer that needs its own order copies first. `scopeNodesForMode`'s `all` case hands back that same shared array, so `DerivedScope.visibleNodes` is readonly too, while the filtering cases return fresh arrays. Prefer a per-id selector when a consumer only needs one node.
 

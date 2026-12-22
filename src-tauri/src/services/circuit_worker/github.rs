@@ -191,6 +191,37 @@ pub(super) fn confirm_pr_merged(
     }
 }
 
+pub(super) fn message_cloud_session(
+    view: &RunView,
+    node_id: &str,
+    template: Option<&str>,
+    send: impl FnOnce(&str, &str) -> crate::services::claude_cloud::message::Delivery,
+) -> CircuitEvent {
+    use crate::services::claude_cloud::message::Delivery;
+    let message = view.context.resolve(template.unwrap_or_default());
+    let session = view.context.get("cloud.session_id").unwrap_or_default();
+    let result = |error: Option<String>| CircuitEvent::GithubActionResult {
+        node_id: node_id.to_string(),
+        success: error.is_none(),
+        pr_number: None,
+        pr_url: None,
+        pr_head_ref: None,
+        pr_title: None,
+        error,
+    };
+    match send(session, &message) {
+        Delivery::Sent => result(None),
+        Delivery::Refused(reason) => result(Some(reason)),
+        Delivery::Unknown(reason) => CircuitEvent::EffectUncertain {
+            node_id: node_id.to_string(),
+            attempt: view.step(node_id).map_or(1, |step| step.attempt),
+            reason: format!(
+                "It is not known whether the cloud session got the message: {reason}. Open the session to check before you retry."
+            ),
+        },
+    }
+}
+
 /// Reconcile the implementation branch with GitHub before emitting the durable
 /// result. Inject the external observations so replay and lookup failures can
 /// be exercised without a process-wide database or GitHub writes.
@@ -439,6 +470,11 @@ pub(super) fn call_github_effect(
     }
 
     let mesh = db::get_mesh_by_id(active.run.mesh_id).map_err(|e| e.to_string())?;
+    if action == GithubActionKind::MessageCloudSession {
+        return Ok(message_cloud_session(view, node_id, comment, |id, text| {
+            crate::services::claude_cloud::message::send(&mesh.path, id, text)
+        }));
+    }
     let (owner, repo) = crate::services::github::repository::resolve_github_owner_repo(&mesh)?;
     let client = GitHubClient::new().map_err(|e| e.to_string())?;
     let resolved_comment = comment.map(|c| view.context.resolve(c));
@@ -521,6 +557,9 @@ pub(super) fn call_github_effect(
                 .pull_request_merge_state(&owner, &repo, number)
                 .map_err(|e| e.to_string())
         })),
+        GithubActionKind::MessageCloudSession => {
+            Err("cloud session messages do not go through GitHub".to_string())
+        }
         GithubActionKind::OpenPr => {
             let body = resolved_comment.unwrap_or_default();
             let review = crate::circuit::lineage::RunLineage::is_issue_review(
@@ -616,6 +655,10 @@ pub(super) fn call_github_effect(
     );
     Ok(event)
 }
+
+#[cfg(test)]
+#[path = "cloud_message_tests.rs"]
+mod cloud_message_tests;
 
 #[cfg(test)]
 mod tests {

@@ -1,0 +1,150 @@
+import { lazy, memo, Suspense, useId, useState, type ReactNode } from 'react';
+import { circuitRunSummary, Time } from '../Mesh/chat/ChatFeed';
+import { ChatActionCard, type ActionDecisions } from '../Mesh/chat/ChatActionCard';
+import { useAgentNodeStore } from '../../stores/agentNodeStore';
+import { SafeLink } from '../shared/SafeLink';
+import type { RelayMessage } from '../../types/generated/RelayMessage';
+import { openRun } from './relayActions';
+import { RelayIcon, type RelayIconKind } from './RelayIcon';
+import { RelaySource } from './RelaySource';
+import { headlineOf } from './relayText';
+
+const ChatMarkdown = lazy(() => import('../Mesh/chat/ChatMarkdown'));
+const CompanionResponse = lazy(() => import('../CommandOmnibar/CompanionResponse'));
+
+const HEADLINE_CHARS = 160;
+
+interface RelayRowProps {
+  entry: RelayMessage;
+  decisions: ActionDecisions;
+  fullMessages: boolean;
+}
+
+function iconOf({ category, resolvedAt, message }: RelayMessage): RelayIconKind {
+  switch (category) {
+    case 'needs_you':
+    case 'blocked': return resolvedAt === undefined ? 'waiting' : 'asked';
+    case 'failed': return 'failed';
+    case 'pr_merged': return 'merged';
+    case 'circuit_outcome': return message.circuit?.state === 'failed' ? 'failed' : 'circuit';
+    case 'companion':
+    case 'action': return message.kind === 'user' ? 'you' : 'companion';
+    case 'directive': return 'you';
+    case 'progress':
+    case 'check_in':
+    case 'reply': return message.kind === 'user' ? 'you' : 'update';
+  }
+}
+
+function Message({ entry, fullMessages, label }: Pick<RelayRowProps, 'entry' | 'fullMessages'> & { label?: string }) {
+  const { message } = entry;
+  const [open, setOpen] = useState(false);
+  const bodyId = useId();
+  const headline = headlineOf(message.text);
+  const short = headline.length <= HEADLINE_CHARS && !message.text.trim().includes('\n');
+  const expanded = !short && (open || fullMessages);
+  const node = useAgentNodeStore(state => message.nodeId === undefined ? undefined : state.nodesById[message.nodeId]);
+  const lead = label && <span className="font-medium text-text-primary">{label} </span>;
+  if (short) return <p className="min-w-0 break-words text-text-secondary">{lead}{headline}</p>;
+  return <div className="min-w-0">
+    {!expanded && <button type="button" aria-expanded={false} title="Show the full message" onClick={() => setOpen(true)}
+      className="line-clamp-2 w-full break-words text-left text-text-secondary hover:text-text-primary focus-visible:outline focus-visible:outline-1 focus-visible:outline-accent-cyan">{lead}{headline}</button>}
+    {expanded && <div id={bodyId} className="max-w-[90ch] text-text-primary">
+      {label && <p className="font-medium">{label}</p>}
+      <Suspense fallback={<p className="whitespace-pre-wrap break-words">{message.text}</p>}>
+        <ChatMarkdown text={message.text} meshId={entry.meshId ?? 0} nodeId={node?.id ?? null}
+          basePath={node ? node.worktree_path ?? node.path : undefined} githubUrl={null} />
+      </Suspense>
+      {!fullMessages && <button type="button" aria-expanded aria-controls={bodyId} onClick={() => setOpen(false)}
+        className="min-h-6 text-micro font-medium text-text-secondary hover:text-text-primary">Show less</button>}
+    </div>}
+  </div>;
+}
+
+function RunLine({ entry }: { entry: RelayMessage }) {
+  const circuit = entry.message.circuit!;
+  const summary = circuitRunSummary(circuit.subject === circuit.nodeName ? { ...circuit, subject: undefined } : circuit);
+  const meshId = entry.meshId;
+  if (meshId === undefined) return <p className="min-w-0 break-words text-text-secondary">{summary}</p>;
+  return <button type="button" title={`Open this Circuit Run (#${circuit.runId})`} onClick={() => openRun(meshId, circuit.runId)}
+    className="-my-0.5 min-h-6 min-w-0 break-words text-left text-text-secondary hover:text-text-primary hover:underline focus-visible:outline focus-visible:outline-1 focus-visible:outline-accent-cyan">{summary}</button>;
+}
+
+function ActionLine({ entry: { message }, decisions }: Pick<RelayRowProps, 'entry' | 'decisions'>) {
+  const nodesById = useAgentNodeStore(state => state.nodesById);
+  return <div className="-ml-11"><ChatActionCard message={message} action={message.action!} decisions={decisions} time={null}
+    nodeKnown={nodeId => nodesById[nodeId] !== undefined && nodesById[nodeId].status !== 'archived'} /></div>;
+}
+
+function CompanionAnswer({ entry }: { entry: RelayMessage }) {
+  const { message, meshId } = entry;
+  if (message.status === 'error') return <p role="alert" className="whitespace-pre-wrap break-words text-status-error-strong">{message.text}</p>;
+  return <div className="max-w-[90ch] space-y-2 break-words text-text-primary [&_a]:text-accent-violet-strong [&_pre]:whitespace-pre-wrap [&_table]:w-full [&_td]:p-1 [&_th]:text-left">
+    <Suspense fallback={<p className="whitespace-pre-wrap">{message.text}</p>}>
+      <CompanionResponse response={message.text} meshId={meshId} />
+    </Suspense>
+  </div>;
+}
+
+function contentOf(props: RelayRowProps): ReactNode {
+  const { entry, decisions } = props;
+  const { category, message } = entry;
+  if (message.action) return <ActionLine entry={entry} decisions={decisions} />;
+  if (category === 'companion' && message.kind !== 'user') return <CompanionAnswer entry={entry} />;
+  if (message.circuit) return <RunLine entry={entry} />;
+  if (message.pr) {
+    return <p className="flex min-w-0 items-baseline gap-1 text-text-secondary">
+      <span className="shrink-0">Merged</span>
+      <SafeLink url={message.pr.url} external title={`Open pull request #${message.pr.number} on GitHub`}
+        className="min-w-0 truncate text-text-primary underline decoration-border-strong underline-offset-2 hover:decoration-text-secondary">
+        #{message.pr.number} {message.pr.title}
+      </SafeLink>
+    </p>;
+  }
+  if (category === 'needs_you') {
+    const offered = new Set((message.choices ?? []).map(choice => `- ${choice}`));
+    const question = message.text.split('\n').filter(line => !offered.has(line)).join('\n');
+    return <Message {...props} entry={{ ...entry, message: { ...message, text: question } }}
+      label={entry.resolvedAt === undefined ? 'Needs you:' : 'Asked:'} />;
+  }
+  return <>
+    <Message {...props} label={category === 'failed' ? 'Stopped:' : undefined} />
+    {message.receipt && <p className="text-micro text-status-warning-strong">{message.receipt}</p>}
+  </>;
+}
+
+function sourceOf(entry: RelayMessage): ReactNode {
+  const { message, meshId } = entry;
+  if (message.kind === 'user') {
+    return <span className="flex min-w-0 items-center gap-1 text-meta">
+      <span className="shrink-0 font-medium text-text-primary">You</span>
+      {message.recipient && <span className="shrink-0 text-text-muted">to</span>}
+      {message.recipientNodeId === undefined
+        ? message.recipient && <span className="min-w-0 truncate text-text-secondary">{message.recipient}</span>
+        : <RelaySource meshId={meshId} nodeId={message.recipientNodeId} name={message.recipient} />}
+    </span>;
+  }
+  if (message.kind === 'assistant') {
+    return <span className="flex min-w-0 items-center gap-1 text-meta">
+      <span className="shrink-0 font-medium text-accent-violet-strong">Companion</span>
+      {meshId !== undefined && <><span className="shrink-0 text-text-muted">in</span><RelaySource meshId={meshId} /></>}
+    </span>;
+  }
+  if (message.circuit) return <RelaySource meshId={meshId} nodeId={message.circuit.nodeId} name={message.circuit.nodeName} />;
+  return <RelaySource meshId={meshId} nodeId={message.nodeId} name={message.nodeId === undefined ? undefined : message.author} />;
+}
+
+export const RelayRow = memo(function RelayRow(props: RelayRowProps) {
+  const { entry } = props;
+  const icon = iconOf(entry);
+  const resolvable = entry.category === 'needs_you' || entry.category === 'blocked';
+  return <article data-testid={`relay-row-${entry.message.id}`} data-category={entry.category} data-resolved={(resolvable && entry.resolvedAt !== undefined) || undefined}
+    className={`grid grid-cols-[auto_1.25rem_minmax(0,1fr)] gap-x-2 rounded-md px-1 py-0.5 text-meta ${icon === 'waiting' ? 'bg-accent-amber/10' : 'hover:bg-bg-card/60'}`}>
+    <span className="flex h-6 items-center"><Time at={entry.message.at} /></span>
+    <span className="flex h-6 items-center"><RelayIcon kind={icon} /></span>
+    <div className="grid min-w-0 gap-x-3 @4xl/relay:grid-cols-[minmax(0,18rem)_minmax(0,1fr)]">
+      <div className="flex min-h-6 min-w-0 items-center self-start">{sourceOf(entry)}</div>
+      <div className="min-w-0 self-start py-0.5 leading-5">{contentOf(props)}</div>
+    </div>
+  </article>;
+});

@@ -21,7 +21,7 @@ import {
   verticalListSortingStrategy,
 } from '@dnd-kit/sortable';
 import { NodeActivityCluster, clusterActivityNodes } from '../../lib/nodeActivities';
-import { MeshItem } from './MeshItem';
+import { MESH_DRAG_ACTIVATION_PX, MeshItem } from './MeshItem';
 import { dropdownId } from '../../lib/dropdownId';
 import { useSidebarResize, SIDEBAR_BOUNDS } from './useSidebarResize';
 import { useClickOutside } from '../../hooks/useClickOutside';
@@ -45,7 +45,7 @@ const KEYBOARD_SENSOR_OPTIONS = { coordinateGetter: sortableKeyboardCoordinates 
 // so the band-empty initial state shares one reference like `EMPTY_CLUSTERS`.
 const EMPTY_SORTABLE_IDS: number[] = [];
 
-const POINTER_SENSOR_OPTIONS = { activationConstraint: { distance: 5 } };
+const POINTER_SENSOR_OPTIONS = { activationConstraint: { distance: MESH_DRAG_ACTIVATION_PX } };
 
 export function Sidebar() {
   const panelRef = useRef<HTMLDivElement>(null);

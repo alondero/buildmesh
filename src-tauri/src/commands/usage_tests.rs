@@ -891,3 +891,46 @@ fn assemble_meters_keeps_the_account_order_it_is_given() {
     let ids: Vec<_> = rows.iter().map(|r| r.provider.as_str()).collect();
     assert_eq!(ids, vec!["minimax", "anthropic"]);
 }
+
+#[test]
+fn history_goes_to_the_row_it_was_recorded_for() {
+    use crate::services::usage::types::{MeterLogin, UsageSample};
+    let row = |login: Option<&str>, reading: bool| ProviderMeters {
+        provider: "codex".to_string(),
+        usage_page: None,
+        usage_tracked: true,
+        usage: reading.then(|| usage("codex")),
+        cached_at: None,
+        login: login.map(|id| MeterLogin {
+            id: id.to_string(),
+            label: id.to_string(),
+            email: None,
+        }),
+        history: Vec::new(),
+        read_at: None,
+    };
+    let samples = |percent: f64| {
+        vec![UsageSample {
+            meter: "Weekly".to_string(),
+            at: 1,
+            used_percent: percent,
+            resets_at: None,
+        }]
+    };
+    let store = HashMap::from([
+        ("codex".to_string(), samples(1.0)),
+        (usage::logins::last_known_key("work"), samples(2.0)),
+    ]);
+
+    let mut rows = vec![row(Some("default"), true), row(Some("work"), true)];
+    rows[1].cached_at = Some(7);
+    let read_at = HashMap::from([("codex".to_string(), 9)]);
+    attach_history(&mut rows, &mut store.clone(), &read_at);
+    assert_eq!((rows[0].read_at, rows[1].read_at), (Some(9), Some(7)));
+    assert_eq!(rows[0].history[0].used_percent, 1.0);
+    assert_eq!(rows[1].history[0].used_percent, 2.0);
+
+    let mut disabled = vec![row(None, false)];
+    attach_history(&mut disabled, &mut store.clone(), &read_at);
+    assert!(disabled[0].history.is_empty());
+}

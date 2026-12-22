@@ -61,6 +61,27 @@ The application automation runtime is a composable trigger-action graph. A **Cir
 - **Built-in local review configuration:** new runs pin graph JSON, behavior revision and resolved reviewer launch configurations before acquiring the database writer. Review again adds the selected 1 to 10 rounds to the failed run and sets a review-only graph as the same Circuit Run's executable snapshot. A retained reviewer is re-prompted in its existing session; after an app restart its saved conversation is resumed before continuation. Older runs whose reviewer was already retired can still continue with a fresh reviewer. The active run's Review rounds control changes its allowance across subsequent passes, including Unlimited; editing the Circuit blueprint affects future runs. Each replaced graph is archived in per-run snapshot history, preserving the original pinned graph and intervening review snapshots. The reviewer launch configuration stays frozen, and no implementation or publication step is replayed. An explicit extension can admit on a disabled issue-review Circuit, and its formerly owned implementation agent still counts against the optional global pool. Existing Continued Review circuits are consolidated under their original Circuit on startup. Later preference edits apply to future runs. The preset is read-only; its independent editable copy starts disabled with a Manual trigger and no transferred history.
 - **Transcript-driven observer recovery:** active circuits recover session identity and restore a missing Muse passive watcher before waiting for a lifecycle yield (issue #1794 added Muse to the per-harness recovery dispatch). Attaching a circuit to an already-silent source starts its quiet-observation clock without inventing a turn/report boundary. Command Code uses its native `Stop` hook for lifecycle; a committed model message in its transcript is report content, not by itself a turn boundary.
 
+## Claude cloud session pull requests
+
+[ADR 0082](../adr/0082-claude-cloud-sessions-are-outside-participants.md) owns
+the reasons. The code is split by question:
+
+- `services/claude_cloud/pull_requests.rs` decides whether a pull request came
+  from a cloud session (`session_for_pr`), whether its head has settled
+  (`head_is_settled`) and which round is due (`next_round`, from the ledger).
+- `circuit_triggers::mint_cloud_runs` runs those checks in the GitHub poll pass
+  and seeds `pr.*`, `cloud.session_id`, `cloud.session_url`, `cloud.round`,
+  `cloud.max_rounds` and, after the first round, `review.previous_report`.
+- `services/claude_cloud/message.rs` sends the follow-up and maps the CLI's
+  answer to `Sent`, `Refused` or `Unknown`. `GithubActionKind::MessageCloudSession`
+  turns those into Completed, a routed Failed outcome with
+  `cloud.message_error`, or an uncertain effect that is never replayed.
+
+The settle clock is in memory, so a restart only delays a head by one settle
+period. The harness adapter is `agent/provider/adapters/claude_cloud.rs`; its
+descriptor's `remote_session` flag is what spawn, exit handling, pull request
+lookup and Circuit eligibility read, so none of them names the harness.
+
 ## Monitoring and intervening from Probe
 
 Active review runs offer a **Review rounds** selector in the Probe run card

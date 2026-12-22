@@ -5,4 +5,4 @@
  * the domain model so the AST does not import the IPC adapter (issue #1660).
  * Generated to `CircuitTriggerKind.ts`.
  */
-export type CircuitTriggerKind = "manual" | "interval" | "github_issue_label" | "github_pr_label";
+export type CircuitTriggerKind = "manual" | "interval" | "github_issue_label" | "github_pr_label" | "cloud_session_pr";

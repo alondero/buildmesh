@@ -1,6 +1,6 @@
 # 65. The sidebar names the inactive mesh band at its boundary
 
-Status: accepted (issue #2962; partially supersedes [ADR-0049](0049-retire-sidebar-attention-view.md)'s no-band-label mandate)
+Status: accepted (issue #2962; partially supersedes [ADR-0049](0049-retire-sidebar-attention-view.md)'s no-band-label mandate; its split swatch-and-grip clause is superseded by [ADR-0079](0079-sidebar-mesh-header-is-one-line.md))
 
 ## Context and decision
 
@@ -54,8 +54,9 @@ compete for one narrow hit target.
 ## Verification and current guidance
 
 `tests/unit/sidebar-mesh-bands.test.tsx` pins the boundary's presence,
-absence and position; `tests/unit/sidebar-mesh-item.test.tsx` pins the split
-swatch/grip contract and keyboard reordering. Mock-browser evidence exercises
+absence and position. The split swatch/grip contract this record introduced
+was replaced by ADR-0079's single colour pill, which the same suite now pins
+with keyboard reordering. Mock-browser evidence exercises
 the rendered boundary, hit targets, picker activation and keyboard reorder in
 Chromium.
 

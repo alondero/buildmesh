@@ -91,7 +91,7 @@ circuit command moved behind `db::` and `services::`.
 | `coordinator/` | The agent-agnostic control-API read model (`node_digest.rs`, `enrichment.rs`, `drive.rs`) behind `http/routes/coordinator.rs`. |
 | `diagnostics/` | Always-on resource diagnostics — the writer, the watchdog, and startup-failure capture. |
 | `startup/` | Early-boot diagnostics for the failures that stop Buildmesh opening — an unwritable app-data directory, corrupt SQLite, a failed migration — captured before any logger exists. |
-| `windowing/` | Native Windows caption-button affordances for the bespoke title bar (`snap_overlay.rs`). |
+| `windowing/` | Native Windows caption-button affordances for the bespoke title bar (`snap_overlay.rs`) and the native pages behind Browser tabs (`browser.rs`). |
 
 The `circuit/` and `services/circuit_worker/` pair is the reference example of
 the pure/impure split: one domain, one pure decision module, one worker that

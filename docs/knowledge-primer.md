@@ -40,6 +40,7 @@ For backend responsibility ownership, see the
 | Probe panel, view modes, context lenses | [probe-ui.md](development/probe-ui.md) | `src/components/Probe/`, `src/stores/` |
 | Machine Load: per-Mesh CPU and memory, headroom sampler | [machine-load.md](development/machine-load.md) | `src-tauri/src/services/machine_load/`, `src/components/Probe/MachineLoadTab.tsx`, `src/lib/machineLoad.ts` |
 | Observed Token Use: per-node and per-Mesh token counters from transcripts | [providers.md](development/providers.md) | `src-tauri/src/services/node_usage/`, `src-tauri/src/db/node_usage.rs`, `src/components/Probe/TokenUseTab.tsx`, `src/lib/tokenUse.ts` |
+| Browser tabs, in-app link opening | [browser-tabs.md](development/browser-tabs.md) | `src-tauri/src/windowing/browser.rs`, `src/lib/browserTabs.ts`, `src/components/Browser/` |
 | Diagnostics, DevTools port, renderer health line | [diagnostics.md](development/diagnostics.md) | `src-tauri/src/diagnostics/`, `scripts/diag-capture.mjs` |
 | Frontend hooks and small stores: async effects, drag, menus, Escape, shared snapshots | [frontend-hooks.md](development/frontend-hooks.md) | `src/hooks/`, `src/stores/nodeActivityStore.ts`, `src/stores/gridLayoutStore.ts` |
 | Git query cache: freshness and retention | [git-query-cache.md](development/git-query-cache.md) | `src/lib/pathInvalidatedCache.ts`, `src/hooks/usePathInvalidatedQuery.ts`, `src-tauri/src/git/status_stats.rs` |
@@ -90,7 +91,7 @@ history back into this file.
 | Keep blocking SQLite, git, filesystem, preference, or network work off async command workers. | [Rust conventions](development/rust-conventions.md); `async-command-blocking.test.ts` |
 | Probe owns one outer scroll surface; unbounded text wraps at the 240px minimum. | [Probe UI](development/probe-ui.md); [checklist](development/probe-ui-checklist.md); browser geometry tests |
 | Parse zoneless ledger timestamps through `ledgerTimestampMs`. | `circuitGraphModel.ts`; circuit time tests |
-| Route external browser opens through `openUrl` / `SafeLink`. | `SafeLink.tsx`; external-link tests |
+| Route links through `openLink` / `SafeLink`. | [Browser tabs](development/browser-tabs.md); external-link tests |
 | Read HTTP bodies through `http::request::read_body_with_cap`. | [Remote access](development/remote-access.md); request fuzz tests |
 | Escape every fallback that yields diff HTML. | `diff/highlight_tests.rs` |
 | Wrap Web APIs instead of storing unbound receivers. | `webapi-on-this.test.ts` |

@@ -1,5 +1,6 @@
 use super::*;
 use crate::agent::session_lifecycle::{HookSignalDetail, InputRequest, LifecycleChangedPayload};
+use crate::db::relay::LiveCircuitRun;
 use crate::db::test_support::isolated;
 use crate::models::{RelayCategory, RoomMessageKind, RoomPullRequest, RoomPullRequestState};
 
@@ -88,6 +89,89 @@ fn a_fleet_of_fifty_meshes_shows_the_active_ones_and_lists_the_rest_as_idle() {
         "an idle Mesh still carries its unread count"
     );
     assert_eq!(rollup.active[0].nodes[0].status, "running");
+}
+
+#[test]
+fn working_lists_running_nodes_and_live_circuit_runs_with_what_they_do_and_since_when() {
+    let _db = isolated();
+    let mesh = db::create_mesh("api", "C:/rollup-working").unwrap();
+    let running = seeded_node(mesh.id, "fix-login", SessionStatus::Running);
+    let waiting = seeded_node(mesh.id, "asks", SessionStatus::AwaitingInput);
+    let done = seeded_node(mesh.id, "done", SessionStatus::Completed);
+    let mut inputs = one_mesh(vec![running.clone(), waiting, done]);
+    let run = |run_id, state: &str| LiveCircuitRun {
+        run_id,
+        mesh_id: mesh.id,
+        name: "Implementation".to_string(),
+        state: state.to_string(),
+        created_at: "2027-01-15 07:40:00".to_string(),
+        work: db::CircuitRunWork {
+            title: Some("Fix the login parser".to_string()),
+            ..Default::default()
+        },
+        last_step: Some("agent_review".to_string()),
+    };
+    inputs.live_runs = vec![run(7, "running"), run(8, "paused")];
+
+    let working = project(&inputs, &ActivityTracker::default(), NOW).working;
+
+    assert_eq!(
+        working
+            .iter()
+            .map(|work| work.key.as_str())
+            .collect::<Vec<_>>(),
+        ["run/7", format!("node/{}", running.id).as_str()],
+        "oldest first; a waiting node and a paused run are in Needs You, not here"
+    );
+    assert_eq!(working[0].kind, RollupWorkKind::CircuitRun);
+    assert_eq!(working[0].name, "Implementation");
+    assert_eq!(
+        working[0].text,
+        "Fix the login parser, at step agent review"
+    );
+    assert_eq!(working[0].mesh_name, "api");
+    assert_eq!(working[1].since_ms, NOW - 60_000);
+    assert_eq!(working[1].status, "running");
+}
+
+#[test]
+fn live_circuit_runs_read_the_work_and_the_latest_step_from_the_ledger() {
+    let _db = isolated();
+    let mesh = db::create_mesh("api", "C:/rollup-live-runs").unwrap();
+    let circuit = db::create_autopilot_circuit(
+        mesh.id,
+        "Implementation",
+        "",
+        &crate::circuit::model::CircuitGraph::walking_skeleton("fix it")
+            .to_json()
+            .unwrap(),
+    )
+    .unwrap();
+    let live = db::create_circuit_run(
+        circuit.id,
+        mesh.id,
+        "pr:9:review",
+        r#"{"pr.title":"Tidy the parser"}"#,
+    )
+    .unwrap();
+    db::set_circuit_run_state(live, "running").unwrap();
+    let finished = db::create_circuit_run(circuit.id, mesh.id, "manual:2", "{}").unwrap();
+    db::set_circuit_run_state(finished, "completed").unwrap();
+    db::write_conn()
+        .execute(
+            "INSERT INTO autopilot_circuit_run_steps (run_id, node_id, status, started_at)
+             VALUES (?1, 'plan', 'completed', '2026-12-14 10:00:05'),
+                    (?1, 'implement', 'running', '2026-12-14 10:30:00')",
+            [live],
+        )
+        .unwrap();
+
+    let runs = db::live_circuit_runs().unwrap();
+
+    assert_eq!(runs.len(), 1);
+    assert_eq!(runs[0].run_id, live);
+    assert_eq!(runs[0].work.subject(), Some("Tidy the parser"));
+    assert_eq!(runs[0].last_step.as_deref(), Some("implement"));
 }
 
 #[test]
@@ -261,7 +345,13 @@ fn a_paused_circuit_run_is_a_blocked_card_in_the_needs_you_queue() {
         .to_json()
         .unwrap();
     let circuit = db::create_autopilot_circuit(mesh.id, "Issue loop", "", &graph).unwrap();
-    let run_id = db::create_circuit_run(circuit.id, mesh.id, "manual:1", "{}").unwrap();
+    let run_id = db::create_circuit_run(
+        circuit.id,
+        mesh.id,
+        "manual:1",
+        r#"{"issue.title":"Fix the login parser"}"#,
+    )
+    .unwrap();
     db::set_circuit_run_state(run_id, "paused").unwrap();
 
     let rollup = rollup(NOW).unwrap();
@@ -271,7 +361,12 @@ fn a_paused_circuit_run_is_a_blocked_card_in_the_needs_you_queue() {
     assert_eq!(card.key, format!("blocked/run/{run_id}"));
     assert_eq!(card.signal, RollupSignal::Blocked);
     assert_eq!(card.node_id, None);
-    assert_eq!(card.text, "Issue loop is paused and waiting for you");
+    assert_eq!(card.node_name, "Issue loop");
+    assert_eq!(card.run_id, Some(run_id));
+    assert_eq!(
+        card.text,
+        "Paused and waiting for you: Fix the login parser"
+    );
     assert_eq!(
         names(&rollup.active),
         ["api"],

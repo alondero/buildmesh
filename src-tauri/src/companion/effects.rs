@@ -624,7 +624,12 @@ impl Performer<'_> {
                     )?;
                     Ok(vec![RoomActionResult {
                         note: Some(run.state),
-                        ..done(format!("Circuit Run #{}", run.id))
+                        ..done(
+                            crate::db::circuit_run_state(run.id)
+                                .ok()
+                                .flatten()
+                                .map_or_else(|| "Circuit Run".to_string(), |run| run.name),
+                        )
                     }])
                 })
                 .await

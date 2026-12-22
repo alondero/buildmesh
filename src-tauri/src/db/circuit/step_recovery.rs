@@ -136,6 +136,7 @@ fn retry_refusal(kind: &CircuitNodeKind, agent: &AgentCondition) -> Option<Strin
         | CircuitNodeKind::Interval { .. }
         | CircuitNodeKind::GithubIssueLabel { .. }
         | CircuitNodeKind::GithubPullRequestLabel { .. }
+        | CircuitNodeKind::CloudSessionPullRequest { .. }
         | CircuitNodeKind::CollaboratorCheck { .. }
         | CircuitNodeKind::RetryLimit { .. }
         | CircuitNodeKind::AllCompleted

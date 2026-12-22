@@ -168,6 +168,16 @@ pub(crate) const LEGACY_PR_REVIEW_PROMPT: &str = "review PR {{pr.number}} as a g
 
 pub(crate) const LEGACY_PR_REVIEW_WITH_VERDICT: &str = "review PR {{pr.number}} as a grumpy senior engineer who is obsessed with writing the right code, clean code, and having the right architecture. Add the review comments to the PR as a comment. The pull request URL is {{pr.url}}. State the reviewed commit and an explicit final verdict: approve only if there are no remaining actionable findings; otherwise request changes or explain what blocks review. Review completion alone is not approval. Re-check previous findings against the current code. Separate blocking correctness, specification and verification findings from optional style suggestions; do not turn optional preferences or unrelated redesigns into blockers.";
 
+pub(crate) const REVIEWED_COMMIT: &str = "Reviewed commit: ";
+
+pub(crate) fn reviewed_commit(output: &str) -> Option<&str> {
+    output
+        .lines()
+        .find(|line| !line.trim().is_empty())?
+        .strip_prefix(REVIEWED_COMMIT)
+        .filter(|sha| sha.len() == 40 && sha.bytes().all(|byte| byte.is_ascii_hexdigit()))
+}
+
 #[cfg(test)]
 // allow-test-in-production: this inline suite predates the sibling-test-file rule; this change only
 // updates the merge hand-off assertions it owns. Moving the pre-existing suite is out of scope.

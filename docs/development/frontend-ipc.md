@@ -74,6 +74,7 @@ measurement boundary and the trade-off behind grouping per-instance event names.
 | `github` | Authentication, issue/PR feeds and issue/PR node acceptance |
 | `files` | File tree, editor/file manager, path conversion and clipboard |
 | `app` | Application identity, diagnostics, title bar and window shutdown |
+| `browser` | Native Browser tab pages: placement, navigation and address resolution |
 | `preferences` | App preferences, preference-file recovery and app defaults |
 | `remoteAccess` | Coordinator settings, device sessions, pairing, network and certificates |
 | `circuit` | Circuit CRUD, runs, queue, ownership and semantic turns |
@@ -132,6 +133,7 @@ failure allows the next subscriber to retry. The broader
 | `provider-list-changed` | `src/lib/streams/providerListStream.ts` | shared provider list, spawn clusters, provider-list invalidation hook |
 | `worktree-directory-changed` | `src/lib/streams/worktreeDirectoryStream.ts` | effective worktree dir hook, Probe project settings |
 | `mesh-sync-warning` | `src/lib/streams/meshSyncWarningStream.ts` | app toast stack, sidebar mesh row |
+| `browser-updated` | `src/lib/streams/browserStream.ts` | Browser tabs |
 | node lifecycle (`node-*`, `agent-lifecycle`, `attention-cleared`, `circuit-pr-ready`) | `src/stores/agentNodeListeners.ts` | agent-node store |
 
 Some events already had exactly one subscriber and keep the owner they

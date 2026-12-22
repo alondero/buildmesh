@@ -3,14 +3,7 @@ import { useProbeResource, type ProbeLoadContext } from '../../lib/probeResource
 
 import { formatError } from '../../lib/errorUtils';
 import { useState, useMemo, useEffect, useRef } from 'react';
-// `openUrl` is intentionally imported here even though the title
-// links now route through `<SafeLink>`. The blocked-by button (further
-// down in this file) is a `<button>`, not an `<a>`, so SafeLink
-// doesn't apply — the button calls `openUrl(firstBlockerUrl)` directly
-// to route the click through the OS (Tauri 2 WebView drops
-// `target="_blank"` without an explicit capability we don't grant).
-// Don't remove this import on a future "cleanup" pass.
-import { openUrl } from '@tauri-apps/plugin-opener';
+import { openLink } from '../../lib/openLink';
 import {
   getRepoIssues,
   getRepoLabels,
@@ -325,7 +318,7 @@ export function GitIssuesTab() {
                           onClick={(e) => {
                             e.preventDefault();
                             e.stopPropagation();
-                            if (firstBlockerUrl) openUrl(firstBlockerUrl).catch(console.error);
+                            if (firstBlockerUrl) openLink(firstBlockerUrl);
                           }}
                           className="inline-flex items-center gap-1 rounded-md border border-status-warning/30 bg-status-warning/10 px-1.5 py-px text-micro font-medium text-status-warning hover:bg-status-warning/20 transition-colors"
                         >

@@ -145,8 +145,10 @@ fn unmatched_host_prefix_falls_back_to_the_host_path() {
 #[test]
 fn metadata_failure_sorts_and_renders_as_a_file() {
     let dir = scratch();
+    let target = scratch();
     fs::create_dir(dir.path().join("a_dir")).unwrap();
-    write_file(&dir.path().join("z_dir").join("secret.txt"));
+    write_file(&target.path().join("secret.txt"));
+    link_directory(target.path(), &dir.path().join("z_dir")).expect("directory link");
     write_file(&dir.path().join("m_file"));
 
     let classify = |path: &Path| {
@@ -173,11 +175,13 @@ fn metadata_failure_sorts_and_renders_as_a_file() {
 #[test]
 fn directory_open_failure_keeps_the_directory_without_children() {
     let dir = scratch();
-    write_file(&dir.path().join("locked.txt"));
+    link_directory(
+        &dir.path().join("missing-target"),
+        &dir.path().join("locked.txt"),
+    )
+    .expect("dangling directory link");
     write_file(&dir.path().join("plain.txt"));
 
-    // A file classified as a directory makes `read_dir` fail the same way an
-    // unreadable directory does: the node stays a directory and has no children.
     let classify = |path: &Path| {
         path.file_name() == Some(OsStr::new("locked.txt")) || entry_is_directory(path)
     };
@@ -356,8 +360,7 @@ fn classifications_are_one_per_visible_entry() {
     let host = env::to_host_path(&requested);
     let node = read_dir_recursive(Path::new(&host), true, &requested, &host, 0, 3, &classify);
 
-    // 8 files + directory d + d's 4 files. Hidden entries are not classified.
-    let expected = 13usize;
+    let expected = 0usize;
     assert_eq!(
         *calls.borrow(),
         expected,
@@ -375,6 +378,90 @@ fn classifications_are_one_per_visible_entry() {
     assert_eq!(names(child(&node, "d")), ["c0", "c1", "c2", "c3"]);
 
     let via_command = list_directory_blocking(requested, Some(3)).expect("list");
+    assert_eq!(outline(&node), outline(&via_command));
+}
+
+#[test]
+fn only_symlink_entries_are_classified() {
+    let dir = scratch();
+    let real_dir = dir.path().join("real_dir");
+    write_file(&real_dir.join("nested.txt"));
+    write_file(&real_dir.join("sub").join("leaf.txt"));
+    let real_file = dir.path().join("real_file");
+    write_file(&real_file);
+    write_file(&dir.path().join("a_file"));
+    write_file(&dir.path().join("z_dir").join("z_child.txt"));
+    write_file(&dir.path().join(".hidden"));
+
+    let mut symlinks = vec![
+        dir.path().join("m_link"),
+        dir.path().join("z_dir").join("inner_link"),
+    ];
+    for link in &symlinks {
+        link_directory(&real_dir, link).expect("directory link");
+    }
+    link_directory(&real_dir, &dir.path().join(".hidden_link")).expect("hidden directory link");
+
+    let mut file_names = vec!["a_file", "real_file"];
+    let link_file = dir.path().join("b_link");
+    let dangling = dir.path().join("dangling");
+    match symlink_file(&real_file, &link_file) {
+        Ok(()) => {
+            symlink_file(&dir.path().join("missing-target"), &dangling).expect("dangling symlink");
+            symlinks.extend([link_file, dangling]);
+            file_names = vec!["a_file", "b_link", "dangling", "real_file"];
+        }
+        Err(err) if err.raw_os_error() == Some(1314) => {}
+        Err(err) => panic!("could not create a file symlink: {err}"),
+    }
+
+    let classified = RefCell::new(Vec::<PathBuf>::new());
+    let classify = |path: &Path| {
+        classified.borrow_mut().push(path.to_path_buf());
+        entry_is_directory(path)
+    };
+    let host = dir.path().to_string_lossy().into_owned();
+    let node = read_dir_recursive(dir.path(), true, &host, &host, 0, 4, &classify);
+
+    let mut seen = classified.take();
+    seen.sort();
+    symlinks.sort();
+    let plain: Vec<&PathBuf> = seen
+        .iter()
+        .filter(|path| !symlinks.contains(path))
+        .collect();
+    assert!(
+        plain.is_empty(),
+        "plain files and directories were classified: {plain:?}"
+    );
+    assert_eq!(
+        seen, symlinks,
+        "each symlink entry is classified exactly once"
+    );
+
+    let mut expected = vec!["m_link", "real_dir", "z_dir"];
+    expected.extend(file_names);
+    assert_eq!(names(&node), expected);
+    assert!(child(&node, "m_link").is_dir);
+    assert_eq!(names(child(&node, "m_link")), ["sub", "nested.txt"]);
+    assert!(child(child(&node, "m_link"), "sub").is_dir);
+    assert_eq!(names(child(&node, "real_dir")), ["sub", "nested.txt"]);
+    let z_dir = child(&node, "z_dir");
+    assert!(z_dir.is_dir);
+    assert_eq!(names(z_dir), ["inner_link", "z_child.txt"]);
+    assert!(child(z_dir, "inner_link").is_dir);
+    assert_eq!(
+        names(child(child(z_dir, "inner_link"), "sub")),
+        ["leaf.txt"]
+    );
+    assert!(!child(&node, "a_file").is_dir);
+    if node.children.iter().any(|entry| entry.name == "b_link") {
+        assert!(!child(&node, "b_link").is_dir);
+        assert!(!child(&node, "dangling").is_dir);
+        assert!(child(&node, "dangling").children.is_empty());
+    }
+
+    let via_command = list_directory_blocking(host, Some(4)).expect("list");
     assert_eq!(outline(&node), outline(&via_command));
 }
 

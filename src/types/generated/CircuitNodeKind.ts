@@ -9,7 +9,7 @@ import type { SessionStatusKind } from "./SessionStatusKind";
  * node vocabulary (`{"type": "manual"}`, `{"type": "spawn_agent_node",
  * "prompt": "..."}`, ...).
  */
-export type CircuitNodeKind = { "type": "manual" } | { "type": "interval", interval_seconds: number, } | { "type": "github_issue_label", label: string, } | { "type": "github_pull_request_label", label: string, } | { "type": "spawn_agent_node", prompt: string, name: string | null, provider: string | null, model: string | null, effort: string | null, extra_args: string | null, 
+export type CircuitNodeKind = { "type": "manual" } | { "type": "interval", interval_seconds: number, } | { "type": "github_issue_label", label: string, } | { "type": "github_pull_request_label", label: string, } | { "type": "cloud_session_pull_request", max_rounds: number, } | { "type": "spawn_agent_node", prompt: string, name: string | null, provider: string | null, model: string | null, effort: string | null, extra_args: string | null, 
 /**
  * Optional per-step timeout in seconds (#1219). `None` = inherit
  * the fixed watchdog default; `Some(0)` collapses to `None` at

@@ -49,7 +49,7 @@ fn circuit(state: &str) -> RoomMessage {
         format!("circuit/5/{state}"),
         "Circuits",
         RoomMessageKind::System,
-        format!("Circuit run #5 {state}"),
+        format!("Review {state}"),
         100,
     );
     message.event = Some(RoomEvent::Circuit);
@@ -57,6 +57,11 @@ fn circuit(state: &str) -> RoomMessage {
         run_id: 5,
         name: "Review".to_string(),
         state: state.to_string(),
+        subject: None,
+        last_step: None,
+        node_id: None,
+        node_name: None,
+        duration_ms: None,
     });
     message
 }
@@ -260,6 +265,10 @@ fn a_paused_circuit_run_is_promoted_as_blocked_and_settles_when_it_moves_on() {
     assert_eq!(blocked.len(), 1);
     assert_eq!(blocked[0].category, RelayCategory::Blocked);
     assert_eq!(blocked[0].mesh_id, Some(mesh.id));
+    assert_eq!(
+        blocked[0].message.text,
+        "Issue loop is paused and waiting for you"
+    );
     assert_eq!(
         observe_circuit_run(run_id, 250).unwrap(),
         [],
@@ -544,4 +553,43 @@ fn a_directive_whose_channel_copy_was_recorded_reports_nothing() {
     };
 
     assert!(channel_copy_failure(&delivered, 7).is_none());
+}
+
+#[test]
+fn a_substantive_message_is_promoted_as_progress_and_a_short_one_is_not() {
+    let _db = isolated();
+    let waiters = ReplyWaiters::default();
+    let mut finding = transcript(7, 100);
+    finding.text = "I've spotted the issue: the cookie expires early.".to_string();
+
+    assert_eq!(observe(&waiters, 3, &transcript(7, 90)).unwrap(), []);
+    let promoted = observe(&waiters, 3, &finding).unwrap();
+    assert_eq!(promoted.len(), 1);
+    assert_eq!(promoted[0].category, RelayCategory::Progress);
+
+    waiters.expect(7, 150);
+    finding.id = "transcript/7/200".to_string();
+    finding.at = 200;
+    assert_eq!(
+        observe(&waiters, 3, &finding).unwrap()[0].category,
+        RelayCategory::Reply,
+        "an awaited answer stays a reply"
+    );
+    assert_eq!(db::recent_relay_milestones(30).unwrap(), []);
+}
+
+#[test]
+fn a_run_outcome_that_gains_its_name_replaces_the_promoted_row() {
+    let _db = isolated();
+    let waiters = ReplyWaiters::default();
+    let mut outcome = circuit("completed");
+    observe(&waiters, 3, &outcome).unwrap();
+
+    outcome.text = "Review finished: fix-login".to_string();
+    assert_eq!(observe(&waiters, 3, &outcome).unwrap().len(), 1);
+    assert_eq!(observe(&waiters, 3, &outcome).unwrap(), []);
+
+    let stream = stream_all();
+    assert_eq!(stream.len(), 1);
+    assert_eq!(stream[0].message.text, "Review finished: fix-login");
 }

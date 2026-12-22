@@ -17,9 +17,9 @@
  * `useProviderList` stays real and is settled before asserting.
  */
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
-import { render, screen, act, waitFor, cleanup, fireEvent } from '@testing-library/react';
+import { render, screen, act, waitFor, cleanup, fireEvent, within } from '@testing-library/react';
 import { Sidebar } from '../../src/components/Sidebar/Sidebar';
-import { ViewModeSwitcher } from '../../src/components/ViewModeSwitcher/ViewModeSwitcher';
+import { ViewSelector } from '../../src/components/TitleBar/ViewSelector';
 import { useMeshStore } from '../../src/stores/meshStore';
 import { useUIStore, type ViewMode } from '../../src/stores/uiStore';
 import { useAgentNodeStore } from '../../src/stores/agentNodeStore';
@@ -221,7 +221,7 @@ describe('Sidebar Mesh selection gesture (issue #2072)', () => {
     render(
       <>
         <Sidebar />
-        <ViewModeSwitcher />
+        <ViewSelector />
       </>,
     );
     await waitFor(() => expect(screen.getByText('mesh-alpha')).toBeTruthy());
@@ -232,7 +232,8 @@ describe('Sidebar Mesh selection gesture (issue #2072)', () => {
     for (let i = 0; i < 5; i++) await act(async () => {});
     expect(useMeshStore.getState().selectedMeshId).toBe(GAMMA.id);
 
-    fireEvent.click(screen.getByRole('button', { name: /all nodes/i }));
+    fireEvent.click(screen.getByTestId('view-selector'));
+    fireEvent.click(within(screen.getByRole('dialog', { name: 'View and scope' })).getByRole('button', { name: 'All Nodes' }));
     for (let i = 0; i < 5; i++) await act(async () => {});
 
     expect(useUIStore.getState().viewMode).toBe('all');

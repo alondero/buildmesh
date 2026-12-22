@@ -20,7 +20,7 @@ successor's status before treating the old text as current.
 | Agent process and harness architecture | [ADR 0011](0011-autopilot-session-wrapup.md), [ADR 0012](0012-windows-appcontainer-agent-sandbox.md), [ADR 0014 sandbox pivot](0014-pivot-windows-sandbox-off-appcontainer.md), [ADR 0014 harness/provider split](0014-separate-harnesses-from-providers.md), [ADR 0016](0016-spawn-menu-harness-grouped-multi-harness-providers.md), [ADR 0019](0019-pre-spawn-worktree-pool.md), [ADR 0024](0024-assign-session-ids-not-capture-and-reuse-worktrees-on-resume.md), [ADR 0042](0042-sandbox-developer-gate-and-fail-closed.md) (gates the sandbox behind `BUILDMESH_SANDBOX=1`), [ADR 0051](0051-pairing-verification-warns-not-gates.md) (the pairing verification warns; it does not gate the launch), [ADR 0074](0074-freebuff-runs-only-as-its-own-official-client.md) (Freebuff runs only as its own client; partially supersedes ADR 0024 and ADR 0048 for Freebuff) |
 | Remote access and security | [ADR 0008](0008-coordinator-control-api.md), [ADR 0015](0015-two-tier-api-roles-and-header-auth.md), [ADR 0017](0017-opt-in-lan-exposure-and-self-signed-tls.md), [ADR 0018](0018-persistent-device-sessions-and-revocation.md), [ADR 0023](0023-ws-ticket-per-caller-rate-cap.md), [ADR 0025](0025-provider-credential-vs-pairing-endpoint.md), [ADR 0034](0034-pairing-tickets-and-trusted-root-rotation.md), [ADR 0040](0040-state-recovery-snapshot-export-restore.md), [ADR 0045](0045-android-background-agent-notices.md), [ADR 0057](0057-device-session-expiry-and-single-credential-walk.md) (device sessions expire; one credential walk resolves role and device) |
 | UI, usage, and circuits | [ADR 0026](0026-openai-and-codex-usage-meters.md), [ADR 0027](0027-circuit-canvas-editor-on-react-flow.md), [ADR 0028](0028-circuit-run-capacity-contract.md), [ADR 0029](0029-probe-context-lenses.md), [ADR 0030](0030-titlebar-navigation-on-demand-inspector.md), [ADR 0031](0031-palette-tool-discovery.md), [ADR 0032](0032-probe-working-set-tabs.md), [ADR 0037](0037-usage-last-known-fallback.md), [ADR 0041](0041-disclosure-over-capture.md) (supersedes ADR 0029's pinning mandate), [ADR 0042](0042-retire-per-circuit-step-budget.md) (accepted; partially supersedes ADR 0028's step budget), [ADR 0048](0048-result-file-turn-completion.md) (result-file turn completion), [ADR 0055](0055-circuit-control-workflows.md) (Circuit control workflows behind one transport-independent module), [ADR 0064](0064-probe-choice-strip-two-form-grammar.md) (Probe selection controls follow a two-form grammar behind one seam), [ADR 0066](0066-single-inspector-toggle.md) (one Inspector toggle stays in the title bar), [ADR 0077](0077-android-follows-phone-appearance.md) (Android follows the phone's light/dark appearance) |
-| Desktop readiness and navigation | [ADR 0039](0039-desktop-audit-navigation-and-readiness.md), [ADR 0049](0049-retire-sidebar-attention-view.md) (retires ADR 0039's sidebar Attention view; its no-band-label clause is partially superseded by ADR 0065), [ADR 0053](0053-retire-filtered-view-mode.md) (retires ADR 0039's Filtered view mode; search narrows the chosen scope) |
+| Desktop readiness and navigation | [ADR 0039](0039-desktop-audit-navigation-and-readiness.md), [ADR 0049](0049-retire-sidebar-attention-view.md) (retires ADR 0039's sidebar Attention view; its no-band-label clause is partially superseded by ADR 0065), [ADR 0079](0079-sidebar-mesh-header-is-one-line.md) (one-line mesh header; one colour pill recolours and reorders, superseding ADR 0065's split controls), [ADR 0078](0078-attention-tiers-for-a-human-on-the-loop.md) (information is placed by attention tier; at-rest budgets for the sidebar and title bar), [ADR 0053](0053-retire-filtered-view-mode.md) (retires ADR 0039's Filtered view mode; search narrows the chosen scope) |
 | State, backup, and recovery | [ADR 0040](0040-state-recovery-snapshot-export-restore.md) |
 | Window chrome and keyboard | [ADR 0035](0035-native-windows-caption-button-affordances.md), [ADR 0036](0036-macos-traffic-light-affordances.md), [ADR 0067](0067-window-scoped-app-shortcuts.md) (app shortcuts are matched inside the window, never registered OS-wide) |
 | Release and distribution | [ADR 0021](0021-auto-updater-and-github-releases.md) |
@@ -56,6 +56,8 @@ Use the next numeric filename and include:
 - [0054: The Node Glance is read on demand from the transcript readers](0054-node-glance-on-demand.md)
 
 - [0055: Circuit control workflows live behind one transport-independent module](0055-circuit-control-workflows.md)
+
+- [0081: Browser tabs embed the OS webview through wry](0081-embed-the-os-webview-for-browser-tabs.md)
 
 - [0056: PTY output credit belongs before Channel storage](0056-pty-output-credit-window.md)
 
@@ -100,3 +102,10 @@ Use the next numeric filename and include:
 - [0076: A Mesh Setup node gets a token for its own Mesh's settings, and only proposes them](0076-mesh-setup-scoped-mcp-token.md)
 
 - [0077: Android follows the phone's light/dark appearance](0077-android-follows-phone-appearance.md)
+
+- [0078: Information is placed by attention tier, for a person on the loop](0078-attention-tiers-for-a-human-on-the-loop.md)
+
+- [0079: The sidebar mesh header is one line, with one colour pill for recolour and reorder](0079-sidebar-mesh-header-is-one-line.md)
+
+- [0080: Usage burn rate comes from readings already taken](0080-usage-burn-rate-from-readings-already-taken.md)
+- [0082: Claude cloud sessions are outside participants, driven through the user's own CLI](0082-claude-cloud-sessions-are-outside-participants.md)

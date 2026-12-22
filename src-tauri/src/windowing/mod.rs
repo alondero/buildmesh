@@ -26,6 +26,8 @@
 //! flyout with no other symptom — the single most expensive failure mode in
 //! this problem space.
 
+pub mod browser;
+
 #[cfg(target_os = "windows")]
 use parking_lot::Mutex;
 

@@ -9,20 +9,14 @@ import type { AgentNode } from '../../types/generated/AgentNode';
 interface BuildRunDropdownProps {
   node: AgentNode;
   onBuildRun: (nodeId: number, mode: 'build' | 'run' | 'terminal') => void;
+  onOpenBrowser?: (nodeId: number) => void;
 }
 
-export function BuildRunDropdown({ node, onBuildRun }: BuildRunDropdownProps) {
+export function BuildRunDropdown({ node, onBuildRun, onOpenBrowser }: BuildRunDropdownProps) {
   const [isOpen, setIsOpen] = useState(false);
   const [activeIndex, setActiveIndex] = useState(0);
   const triggerRef = useRef<HTMLButtonElement>(null);
   const menuRef = useRef<HTMLDivElement>(null);
-  // Build/Run/Terminal is a fixed 3-item menu (index 0 = Build, 1 = Run,
-  // 2 = Terminal). The `useAriaMenu` hook reads this count directly and
-  // walks menuitems via `querySelectorAll('[role="menuitem"]')`, so
-  // there is no need for an `itemRefs` array here (the pre-#837 version
-  // owned one for O(1) focus targeting that the hook now does via the
-  // DOM walk).
-
   // Issue #814 — consolidated close-on-outside-click via the shared
   // `useClickOutside` hook (issue #492). The hook attaches a document-
   // level `mousedown` listener while `open !== null`; the listener uses
@@ -54,8 +48,7 @@ export function BuildRunDropdown({ node, onBuildRun }: BuildRunDropdownProps) {
   };
   useAriaMenu({
     rootRef: menuRef,
-    // Build/Run/Terminal is a fixed 3-item menu.
-    itemCount: 3,
+    itemCount: 4,
     activeIndex,
     setActiveIndex,
     onClose: closeAndReturnFocus,
@@ -118,7 +111,7 @@ export function BuildRunDropdown({ node, onBuildRun }: BuildRunDropdownProps) {
         aria-expanded={isOpen}
         aria-controls={isOpen ? menuId : undefined}
         aria-label="Open build menu"
-        title="Build / Run / Terminal"
+        title="Build / Run / Terminal / Browser"
         // Icon-only trigger — saves ~34 px vs the former "Build ▼" pill,
         // and reads as a peer of the close + expand buttons because all
         // three share `h-6` + bg-bg-base/60 + border-border-default with no
@@ -151,7 +144,7 @@ export function BuildRunDropdown({ node, onBuildRun }: BuildRunDropdownProps) {
           ref={menuRef}
           id={menuId}
           role="menu"
-          aria-label="Build, run, or open a terminal"
+          aria-label="Build, run, or open a terminal or browser"
           data-dropdown-for={dropdownId('buildrun', node.id)}
           // z-[100] — same stacking tier as the other portaled menus
           // from this header (PrPill, kebab, NodeActivityTabs) so a z-50
@@ -183,6 +176,14 @@ export function BuildRunDropdown({ node, onBuildRun }: BuildRunDropdownProps) {
             className="w-full px-3 py-1.5 text-left text-micro text-text-primary hover:bg-bg-card-hover transition-colors"
           >
             {node.use_worktree ? 'Terminal in worktree' : 'Terminal'}
+          </button>
+          <button
+            role="menuitem"
+            tabIndex={activeIndex === 3 ? 0 : -1}
+            onClick={() => { setIsOpen(false); onOpenBrowser?.(node.id); }}
+            className="w-full px-3 py-1.5 text-left text-micro text-text-primary hover:bg-bg-card-hover transition-colors"
+          >
+            Browser
           </button>
         </div>,
         document.body,

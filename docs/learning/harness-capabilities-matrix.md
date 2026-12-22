@@ -49,7 +49,7 @@ Run `cargo test -p buildmesh agent::capabilities` after an adapter edit, then
 
 ## Harness catalog
 
-The catalog lists fifteen detectable harness ids plus the built-in Terminal (sixteen rows total, pinned by `inventory_matches_research_matrix`).
+The catalog lists sixteen detectable harness ids plus the built-in Terminal (seventeen rows total, pinned by `inventory_matches_research_matrix`).
 OpenCode detection shares the `opencode` binary; a deferred version probe selects
 that harness only for major 2.
 "Adapter id" is the stable id matching the database `provider` column.
@@ -71,6 +71,7 @@ that harness only for major 2.
 | Cline | `cline` | `cline` | `.cline` |
 | Perch | `perch` | `perch` | `.perch` |
 | Devin | `devin` | `devin` | — |
+| Claude Cloud | `claude-cloud` | `claude` | — |
 | Terminal | `terminal` | — (always present) | — |
 
 Two entries are not harnesses of their own:
@@ -113,13 +114,15 @@ Legend: ✅ advertised, ❌ not advertised. Column shorthand:
 | Cline | ✅ | ✅ | ✅ | ❌ | ✅ | ✅ | ✅ | ❌ | ✅ | ✅ | ✅ | ❌ | Native Provider; hook delivers turn completion only (no clean-exit dispatch); reader over `<id>.messages.json` (#1776) |
 | Perch | ✅ | ✅ | ✅ | ❌ | ✅ | ✅ | ✅ | ❌ | ✅ | ✅ | ❌ | ❌ | Resume via `--thread`; model and closed effort set through a per-node settings directory; attention through Perch's state report (2.4.147+); no interactive prompt argument; [deep dive](perch-harness-capabilities.md) |
 | Devin | ✅ | ✅ | ✅ | ❌ | ✅ | ✅ | ✅ | ❌ | ❌ | ✅ | ✅ | ❌ | `-- <prompt>` prefill; result-file completion in Circuits; [deep dive](devin-harness-capabilities.md) |
+| Claude Cloud | ✅ | ❌ | ❌ | ❌ | ❌ | ❌ | ❌ | ❌ | ❌ | ✅ | ✅ | ❌ | The agent runs on Anthropic's machines (`remote_session`): Root Node only, suspended on exit, no Circuit steps or reviews, no provider routes; Circuits react to its pull requests ([ADR 0082](../adr/0082-claude-cloud-sessions-are-outside-participants.md)) |
 | Terminal | ❌ | ❌ | ❌ | ❌ | ❌ | ❌ | ❌ | ❌ | ❌ | ❌ | ❌ | ✅ | Plain shell; the only `PlainShell` launch mode |
 
 Thirteen harnesses are archive-resumable (Resume **and** Transcript): Claude
 Code, Codex, Cursor, Antigravity, OpenCode, Grok Code, MiniMax Code, Command
 Code, Freebuff, Meta Muse, Cline, Perch, and Devin. Kimi Code supports process
 resume but is **not** resumable from the archive picker because it has no
-transcript reader. DeepSeek Harness and Terminal do not resume at all.
+transcript reader. Claude Cloud resumes a suspended node only, for the same
+reason. DeepSeek Harness and Terminal do not resume at all.
 
 ## Background inference
 
@@ -150,8 +153,8 @@ the node being named still needs a turn signal to trigger naming.
 | MiniMax Code | stdin (`exec --input -`) | `--output-last-message` file | Native only |
 | Devin | `--prompt-file` | text stdout | Native only |
 
-Cursor, Cline, Freebuff, Meta Muse, DeepSeek Harness, Perch, and Terminal currently
-advertise no background recipe. This does not imply their CLI lacks a headless
+Cursor, Cline, Freebuff, Meta Muse, DeepSeek Harness, Perch, Claude
+Cloud, and Terminal currently advertise no background recipe. This does not imply their CLI lacks a headless
 mode: Buildmesh requires a validated recipe and final-answer extractor before
 offering one. New adapters inherit unavailable background support by default.
 
@@ -234,8 +237,9 @@ reviewer agent node. Authored Circuits carry their reviewer provider in the
 graph and are intentionally exempt from the Autopilot compatibility gate
 (`services/circuit_worker/spawn.rs`), so an author may still build a graph whose
 reviewer harness has no turn signal — such a run advances only if nothing waits
-on that agent. The exception is Freebuff: every step spawn refuses it, because
-a Circuit step is driven by prompts Buildmesh submits. The gate also passes any provider id it cannot resolve, because
+on that agent. The exceptions are Freebuff and Claude Cloud. Every step spawn refuses Freebuff, because
+a Circuit step is driven by prompts Buildmesh submits. Claude Cloud is refused
+too, because nothing here can see it finish. The gate also passes any provider id it cannot resolve, because
 the column holds user-defined harness profile ids that resolve to a real
 executor at the spawn seam.
 
@@ -266,6 +270,7 @@ before.
 | Freebuff | None (a person types every prompt) | ❌ |
 | Perch | Attn hook and native turn pull | ✅ |
 | Devin | Attn hook | ✅ |
+| Claude Cloud | None (the agent runs elsewhere) | ❌ |
 | Terminal | None (plain shell) | ❌ |
 
 Eligibility is necessary, not sufficient, and several ✅ rows are weaker than
@@ -345,6 +350,7 @@ chooses its own and Buildmesh recovers it.
 | Cline | Self-assigns | No |
 | Perch | Buildmesh mints | No |
 | Devin | Self-assigns | No |
+| Claude Cloud | Self-assigns | Yes |
 | Terminal | Buildmesh mints | No |
 
 Three other adapter-level behaviours worth knowing when adding support:

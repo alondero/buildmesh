@@ -117,6 +117,10 @@ describe('brandFor', () => {
     expect(devin?.icon.kind).toBe('inline');
   });
 
+  it('shows Claude Cloud as Claude', () => {
+    expect(brandFor('claude-cloud')).toBe(brandFor('anthropic'));
+  });
+
   it('registers Cline with its mascot-green brand treatment', () => {
     // Issue #1773: the native `cline` harness id resolves to its own inline
     // mark (the official CC0 Simple Icons path), not the wire fallback glyph.

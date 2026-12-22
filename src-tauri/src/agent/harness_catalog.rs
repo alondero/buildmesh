@@ -113,6 +113,7 @@ fn inspector_label(provider: Provider) -> &'static str {
         Provider::Cline => "Cline",
         Provider::Perch => "Perch",
         Provider::Devin => "Devin",
+        Provider::ClaudeCloud => "Claude Cloud",
         Provider::Terminal => "Terminal",
     }
 }

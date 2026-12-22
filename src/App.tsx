@@ -33,7 +33,6 @@ import {
 } from './components/Probe/useProbeResize';
 import { UpdatePrompt } from './components/UpdatePrompt/UpdatePrompt';
 import { BootErrorPanel } from './components/BootErrorPanel/BootErrorPanel';
-import { DevtoolsPortBanner } from './components/Devtools/DevtoolsPortBanner';
 import { formatError } from './lib/errorUtils';
 import {
   captureNavigationState,
@@ -51,6 +50,7 @@ import { useFileDropToTerminal } from './hooks/useFileDropToTerminal';
 import { useNamingBackendFailureToast } from './hooks/useNamingBackendFailureToast';
 import { useIdleAnimationGate } from './hooks/useIdleAnimationGate';
 import * as api from './lib/tauri';
+import { startBrowserTabs } from './lib/browserTabs';
 import { addToast, dismissToast, useToastStore } from './stores/toastStore';
 import type { CircuitNotificationPayload } from './types/generated/CircuitEvents';
 import { watchMeshRooms } from './stores/meshRoomStore';
@@ -140,7 +140,6 @@ function App() {
   const canvasSpawnMenuRequestId = useUIStore((s) => s.canvasSpawnMenuRequestId);
   const probeOpen = useUIStore((s) => s.probeOpen);
   const shellMode = useUIStore((s) => s.shellMode);
-  const relaySidebarOpen = useUIStore((s) => s.relaySidebarOpen);
   const omnibarOpen = useUIStore((s) => s.omnibarOpen);
   // Paste absolute file paths into the hovered agent terminal on OS file drop.
   useFileDropToTerminal();
@@ -152,6 +151,8 @@ function App() {
   // long-running hub. The gate writes a root attribute and holds no React
   // state, so a focus change never re-renders the workspace.
   useIdleAnimationGate();
+
+  useEffect(() => startBrowserTabs(), []);
 
   useWindowShortcuts({
     bindings: WINDOW_SHORTCUT_BINDINGS,
@@ -422,18 +423,9 @@ function App() {
 
     return (
     <div className="flex flex-col h-screen w-screen overflow-hidden bg-bg-base text-text-primary">
-      {/* Bespoke window chrome (replaces the native title bar): wordmark,
-          the ViewModeSwitcher toolbar, settings/remote icons and the
-          minimize/maximize/close controls. The window runs frameless
-          ("decorations": false in tauri.conf.json); dragging and
-          double-click maximize are handled by the bar's drag regions. */}
       <TitleBar />
-      {/* Issue #2836 — the DevTools port is opt-in, and while it is open any
-          local process can drive this window. The notice says so for as long
-          as the port is open; it renders nothing when no port is open. */}
-      <DevtoolsPortBanner />
       <div className="flex flex-1 overflow-hidden">
-        {(shellMode === 'workspace' || relaySidebarOpen) && <Sidebar />}
+        <Sidebar />
         {shellMode === 'relay' ? (
           <Suspense fallback={<div role="status" aria-label="Loading Relay" className="flex-1" />}>
             <LazyRelayDesk />
@@ -445,7 +437,7 @@ function App() {
             </Suspense>
           </div>
         )}
-        {shellMode === 'workspace' && probeOpen && (
+        {probeOpen && (
           <Suspense fallback={<ProbePanelSkeleton />}>
             <LazyProbePanel />
           </Suspense>
@@ -525,7 +517,7 @@ function App() {
           aria-live=polite) so screen readers announce it on arrival without
           moving focus — the container itself stays silent to avoid double
           announcements. */}
-      <div className="fixed bottom-32 right-4 flex flex-col gap-2 z-50">
+      <div data-native-occluder className="fixed bottom-32 right-4 flex flex-col gap-2 z-50">
         {/* Issue #2795 — the clone activity entry sits above the toasts
             because it does not expire: it is the durable place a background
             clone stays visible, and the route back to its progress. */}

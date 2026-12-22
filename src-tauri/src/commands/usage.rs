@@ -152,6 +152,8 @@ fn assemble_meters(
                     usage: None,
                     cached_at: None,
                     login: None,
+                    history: Vec::new(),
+                    read_at: None,
                 });
             }
             // Generic untracked: keep the "Usage not tracked" card.
@@ -163,6 +165,8 @@ fn assemble_meters(
                     usage: None,
                     cached_at: None,
                     login: None,
+                    history: Vec::new(),
+                    read_at: None,
                 });
             }
             // Enabled + tracked: drop iff no credential is configured AND
@@ -200,6 +204,8 @@ fn assemble_meters(
                             usage: Some(last_known.usage.clone()),
                             cached_at: Some(last_known.cached_at),
                             login: None,
+                            history: Vec::new(),
+                            read_at: None,
                         });
                     }
                 }
@@ -210,6 +216,8 @@ fn assemble_meters(
                     usage: Some(usage?.clone()),
                     cached_at: None,
                     login: None,
+                    history: Vec::new(),
+                    read_at: None,
                 });
             }
             // ADR-0037: the row would be hidden this round — no usable
@@ -225,6 +233,8 @@ fn assemble_meters(
                 usage: Some(last_known.usage.clone()),
                 cached_at: Some(last_known.cached_at),
                 login: None,
+                history: Vec::new(),
+                read_at: None,
             })
         })
         .map(|mut meter| {
@@ -289,10 +299,10 @@ pub async fn get_provider_meters(
         .map(|id| {
             let accounts = Arc::clone(&accounts);
             tauri::async_runtime::spawn_blocking(move || {
-                let (outcome, usage) =
+                let reading =
                     usage::catalog::cached_outcome_and_usage(&id, force_refresh, accounts.as_ref())
                         .ok_or_else(|| format!("usage catalog lost registered provider: {id}"))?;
-                Ok::<_, String>((id, outcome, usage))
+                Ok::<_, String>((id, reading))
             })
         })
         .collect();
@@ -304,17 +314,17 @@ pub async fn get_provider_meters(
 
     let mut usages: HashMap<String, ProviderUsage> = HashMap::new();
     let mut outcomes: HashMap<String, UsageOutcome> = HashMap::new();
-    let mut readings: Vec<(String, ProviderUsage)> = Vec::new();
+    let mut readings: Vec<(String, ProviderUsage, i64)> = Vec::new();
     for handle in handles {
         let result = handle
             .await
             .map_err(|e| format!("usage fetch task failed: {}", e))?;
-        let (id, outcome, usage) = result?;
-        if outcome.is_reading() {
-            readings.push((id.clone(), usage.clone()));
+        let (id, reading) = result?;
+        if reading.outcome.is_reading() {
+            readings.push((id.clone(), reading.usage.clone(), reading.read_at));
         }
-        outcomes.insert(id.clone(), outcome);
-        usages.insert(id, usage);
+        outcomes.insert(id.clone(), reading.outcome);
+        usages.insert(id, reading.usage);
     }
     let mut login_readings = Vec::new();
     for handle in login_handles {
@@ -325,6 +335,7 @@ pub async fn get_provider_meters(
             readings.push((
                 usage::logins::last_known_key(&reading.login.id),
                 reading.usage.clone(),
+                reading.read_at,
             ));
         }
         login_readings.push(reading);
@@ -337,9 +348,13 @@ pub async fn get_provider_meters(
     // One blocking hop for the whole batch (disk I/O must stay off the async
     // worker pool — see the *Command Threading* convention) and one file write
     // per refresh rather than one per provider.
-    crate::commands::run_blocking("usage_last_known_record", move || {
-        last_known.record_many(&readings);
-        Ok(())
+    let read_at: HashMap<String, i64> = readings
+        .iter()
+        .map(|(key, _, at)| (key.clone(), *at))
+        .collect();
+    let mut history = crate::commands::run_blocking("usage_last_known_record", move || {
+        last_known.record_readings(&readings);
+        Ok(last_known.history())
     })
     .await?;
 
@@ -355,11 +370,21 @@ pub async fn get_provider_meters(
         .into_iter()
         .filter_map(|reading| usage::logins::login_row(reading, &previous))
         .collect();
-    Ok(usage::logins::merge_login_rows(
-        rows,
-        default_login,
-        login_rows,
-    ))
+    let mut rows = usage::logins::merge_login_rows(rows, default_login, login_rows);
+    attach_history(&mut rows, &mut history, &read_at);
+    Ok(rows)
+}
+
+fn attach_history(
+    rows: &mut [ProviderMeters],
+    history: &mut HashMap<String, Vec<usage::types::UsageSample>>,
+    read_at: &HashMap<String, i64>,
+) {
+    for row in rows.iter_mut().filter(|row| row.usage.is_some()) {
+        let key = usage::logins::row_key(row);
+        row.read_at = row.cached_at.or_else(|| read_at.get(&key).copied());
+        row.history = history.remove(&key).unwrap_or_default();
+    }
 }
 
 /// The stored additional Codex logins. A preferences read failure shows the
@@ -385,8 +410,7 @@ fn read_login(
     force_refresh: bool,
 ) -> usage::logins::LoginReading {
     let home = std::path::PathBuf::from(&login.home);
-    let (outcome, usage) =
-        usage::catalog::cached_codex_login_outcome_and_usage(&home, force_refresh);
+    let reading = usage::catalog::cached_codex_login_outcome_and_usage(&home, force_refresh);
     let identity = usage::adapters::codex::read_login_identity(&home);
     usage::logins::LoginReading {
         login: usage::types::MeterLogin {
@@ -394,8 +418,9 @@ fn read_login(
             label: login.label,
             email: identity.email,
         },
-        outcome,
-        usage,
+        outcome: reading.outcome,
+        usage: reading.usage,
+        read_at: reading.read_at,
     }
 }
 

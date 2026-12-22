@@ -280,6 +280,8 @@ pub struct OpenIssuePrCounts {
     pub open_pull_requests: i64,
 }
 
+const MAX_LISTED_COMMITS: usize = 250;
+
 impl GitHubClient {
     /// Fetch a user's push-access level on a repo via
     /// `GET /repos/{owner}/{repo}/collaborators/{username}/permission`. A `404`
@@ -693,6 +695,57 @@ impl GitHubClient {
             "Merged ({}) via {} — {}",
             merge_method, result.sha, result.message
         ))
+    }
+
+    pub fn list_open_pull_requests(
+        &self,
+        owner: &str,
+        repo: &str,
+    ) -> Result<Vec<PullRequest>, GitHubError> {
+        let policy = super::pagination::PaginationPolicy::DEFAULT;
+        let url = self.rest_url(&format!(
+            "/repos/{owner}/{repo}/pulls?state=open&per_page={}",
+            policy.per_page
+        ));
+        let page = self.get_all_pages(&url, &policy, |pr: &PullRequest| pr.number)?;
+        require_complete_read(page, "open pull requests")
+    }
+
+    pub fn pull_request_commit_messages(
+        &self,
+        owner: &str,
+        repo: &str,
+        number: i64,
+    ) -> Result<Vec<String>, GitHubError> {
+        #[derive(Deserialize)]
+        struct Listed {
+            sha: String,
+            commit: Detail,
+        }
+        #[derive(Deserialize)]
+        struct Detail {
+            #[serde(default)]
+            message: String,
+        }
+        let policy = super::pagination::PaginationPolicy::DEFAULT;
+        let url = self.rest_url(&format!(
+            "/repos/{owner}/{repo}/pulls/{number}/commits?per_page={}",
+            policy.per_page
+        ));
+        let page = self.get_all_pages(&url, &policy, |commit: &Listed| commit.sha.clone())?;
+        let commits = require_complete_read(page, "pull request commits")?;
+        if commits.len() >= MAX_LISTED_COMMITS {
+            return Err(GitHubError::Incomplete {
+                what: "pull request commits".into(),
+                reason: super::pagination::GitHubIncompleteReason::UpstreamIncomplete,
+                returned: commits.len() as i64,
+                reported_total: None,
+            });
+        }
+        Ok(commits
+            .into_iter()
+            .map(|listed| listed.commit.message)
+            .collect())
     }
 
     /// List open pull requests carrying `label` via the search API

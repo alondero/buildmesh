@@ -1,15 +1,5 @@
 import type { ReactNode, Ref } from 'react';
 
-/**
- * Shared skeleton for the right-hand utility cluster (Usage, Zoom, Settings,
- * Remote Access, More). Same style vocabulary as the ViewModeSwitcher segments
- * (issue #1609): borderless, card-hover, active cyan — the pills read as
- * part of the same toolbar instead of a separate bordered group.
- *
- * Extracted from `TitleBar.tsx` so the zoom control can reuse the pill
- * without importing the title bar itself (which would cycle: TitleBar
- * renders the zoom control).
- */
 export function HeaderPillButton({ icon, label, onClick, title, ariaLabel, active = false, testId, ariaExpanded, ariaHasPopup, ariaControls, buttonRef }: {
   icon: ReactNode;
   label: string;

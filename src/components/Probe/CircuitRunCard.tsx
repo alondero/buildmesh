@@ -33,7 +33,7 @@
 
 import { useEffect, useMemo, useState } from 'react';
 import { ReviewExtension } from '../Circuits/ReviewExtension';
-import { openUrl } from '@tauri-apps/plugin-opener';
+import { openLink } from '../../lib/openLink';
 import { CircuitEvidenceHistory } from '../Circuits/CircuitEvidenceHistory';
 import { ReviewRoundLimit, reviewRoundLabel } from '../Circuits/ReviewRoundLimit';
 import { RunNextSteps, runNeedsNextSteps } from '../Circuits/RunNextStepsPanel';
@@ -376,7 +376,7 @@ export function CircuitRunCard({
         </div>
       )}
 
-      {prUrl && <a href={prUrl} onClick={(event) => { event.preventDefault(); void openUrl(prUrl); }} className="mx-2 mb-1 inline-flex min-h-[24px] items-center text-micro text-accent-cyan">
+      {prUrl && <a href={prUrl} onClick={(event) => { event.preventDefault(); openLink(prUrl); }} className="mx-2 mb-1 inline-flex min-h-[24px] items-center text-micro text-accent-cyan">
         Pull request {context['pr.number'] ? `#${context['pr.number']}` : ''}
       </a>}
 

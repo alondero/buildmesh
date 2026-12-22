@@ -275,6 +275,14 @@ access token). It never replaces a live reading or a
 rejected-key prompt; with nothing remembered the row is hidden (or errors) as before. See
 [ADR-0037](../adr/0037-usage-last-known-fallback.md).
 
+**Usage burn rate.** The same durable store keeps 48 hours of samples per
+percentage meter, sent to the UI as `ProviderMeters.history`. Each is stamped with
+the time the provider answered (`CachedReading.read_at`), which a five-minute
+cache hit keeps, so a repeat adds no sample. `src/lib/usageBurn.ts` turns the samples into a recent rate
+and a run-out forecast, shown by `UsageBurnCard` on hover or focus. No timer
+reads usage to feed it: provider usage endpoints can rate-limit polling. See
+[ADR-0080](../adr/0080-usage-burn-rate-from-readings-already-taken.md).
+
 **Antigravity (`agy`) quota request version gate.** The `agy` meter calls
 `POST daily-cloudcode-pa.googleapis.com/v1internal:retrieveUserQuotaSummary`
 with the Antigravity CLI User-Agent, and the API gates the response on the CLI

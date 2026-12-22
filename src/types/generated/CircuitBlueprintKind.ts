@@ -5,4 +5,4 @@
  * AST means runtime policy does not have to infer a blueprint from an
  * author-editable prompt or node topology.
  */
-export type CircuitBlueprintKind = "walking_skeleton" | "issue_driven_autopilot_review";
+export type CircuitBlueprintKind = "walking_skeleton" | "issue_driven_autopilot_review" | "cloud_session_pr_review";

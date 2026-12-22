@@ -929,6 +929,42 @@ pub(crate) fn list_circuit_trigger_identities_inner(
     rows.collect()
 }
 
+pub fn list_circuit_run_identities(circuit_id: i64) -> SqlResult<Vec<(i64, String, String)>> {
+    let db = crate::db::read_conn()?;
+    list_circuit_run_identities_inner(&db, circuit_id)
+}
+
+pub(crate) fn list_circuit_run_identities_inner(
+    db: &Connection,
+    circuit_id: i64,
+) -> SqlResult<Vec<(i64, String, String)>> {
+    let mut stmt = db.prepare(
+        "SELECT id, trigger_identity, state FROM autopilot_circuit_runs WHERE circuit_id = ?1",
+    )?;
+    let rows = stmt.query_map(params![circuit_id], |row| {
+        Ok((row.get(0)?, row.get(1)?, row.get(2)?))
+    })?;
+    rows.collect()
+}
+
+pub fn circuit_run_context(
+    run_id: i64,
+) -> SqlResult<Option<crate::circuit::context::CircuitContext>> {
+    let db = crate::db::read_conn()?;
+    let served = super::context_store::load_served_json_for_runs(&db, &[run_id])?;
+    served
+        .get(&run_id)
+        .map(|json| crate::circuit::context::CircuitContext::from_json(json))
+        .transpose()
+        .map_err(|error| {
+            rusqlite::Error::FromSqlConversionFailure(
+                0,
+                rusqlite::types::Type::Text,
+                format!("circuit run {run_id} has an unreadable context: {error}").into(),
+            )
+        })
+}
+
 /// One run plus its step ledger, as stored.
 #[derive(Debug, Clone, PartialEq)]
 pub struct CircuitRunLedger {

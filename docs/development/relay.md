@@ -7,10 +7,12 @@ client that shows them. The user-facing description is in the
 [user guide](../user-guide.md#relay); the words are defined in
 [CONTEXT.md](../../CONTEXT.md).
 
-Relay is the cross-Mesh view: one stream of the events worth interrupting a
-person for, one queue of the nodes that are waiting on them, and one composer
-that reaches Companion or any node. It is a Shell Mode beside Workspace. It
-replaces neither the per-Mesh Channel nor the terminals.
+Relay is the cross-Mesh view: one queue of the nodes that are waiting on a
+person, one timeline of what every node and Circuit Run reports, and one
+composer that reaches Companion or any node. It is a Shell Mode beside
+Workspace. It replaces neither the per-Mesh Channel nor the terminals. The Mesh
+sidebar and the Probe panel are mounted in both Shell Modes (`App.tsx`); Relay
+has no Mesh list of its own.
 
 ## What owns what
 
@@ -39,9 +41,12 @@ Channel.
 - `message_id` is unique. A promoted Channel message gets the id
   `m/{mesh id}/{Channel message id}`, so promoting the same message twice
   changes nothing.
-- The table keeps the 5,000 most recently written rows (`RELAY_RETENTION`),
-  by `seq`, so a row is never pruned by the write that stored it. Deleting a Mesh
-  deletes its rows and its read cursor, then tells clients to reload.
+- The table keeps the most recently written rows, by `seq`: 2,000 `progress`
+  rows (`RELAY_PROGRESS_RETENTION`) and 5,000 of everything else
+  (`RELAY_RETENTION`). The two limits are separate so that frequent updates
+  never push out a merge or a failure, and a row is never pruned by the write
+  that stored it. Deleting a Mesh deletes its rows and its read cursor, then
+  tells clients to reload.
 
 `relay_read_cursors(scope, read_at)` holds one row for Relay (`relay`) and one
 per Channel (`mesh/{id}`). A cursor only moves forward: a write keeps the
@@ -59,12 +64,13 @@ Every Channel write passes through `relay::observe_channel`, which asks
 | `failed` | A node's status became `error` or `lost` |
 | `pr_merged` | A pull request card whose state is merged |
 | `circuit_outcome` | A Circuit Run finished, failed or was cancelled |
+| `progress` | A substantive message from a node (see [Progress updates](#progress-updates)) |
 | `check_in` | A check-in posted through the check-in route |
 | `directive` | A message the user sent to a node from Relay |
 | `reply` | The first thing a node says after a Relay directive |
 | `companion`, `action` | A Relay Companion answer and its action cards |
 
-Ordinary status changes, finished turns, opened pull requests and Channel
+Ordinary status changes, short messages, opened pull requests and Channel
 conversation stay in the Channel. A stalled node is not written to the stream
 (`category_of` has no category for it); it exists only in the Fleet Rollup.
 
@@ -77,6 +83,26 @@ A reply is matched in memory: sending a directive registers the node in
 promoted as `reply`. A desktop restart forgets the waiters; the reply is then
 only in the Channel.
 
+## Progress updates
+
+`mesh_room_activity::record_transcript` copies what a node says into its
+Channel when a turn ends and on every recorder sweep. A sweep reads the
+transcript window once and posts:
+
+- the latest message, whatever its length;
+- the substantive messages written since the last one it recorded, at most
+  eight (`MAX_CATCH_UP`), each placed just before the latest message because a
+  transcript turn carries no time of its own.
+
+Messages are kept up to 4,000 bytes (`MAX_TURN_TEXT`). The Node Glance keeps
+its own 600-byte preview.
+
+`is_substantive` decides what is worth the cross-Mesh timeline: at least 120
+characters, or at least 40 with a word that reports a finding (`found`, `root
+cause`, `fixed` and similar). A message that ends with a colon introduces a tool
+call and is not promoted. A `progress` row is left out of the Relay unread count
+and of Companion's recent milestones.
+
 ## Fleet Rollup
 
 `relay_rollup::rollup` is a projection of current state. It reads the node
@@ -88,8 +114,19 @@ counts. It does not read `relay_messages` and makes no model call.
 - **Stalled**: a running node with no lifecycle event, transcript or status
   change for 20 minutes (`STALL_AFTER_MS`), or three errors in a row
   (`ERROR_LOOP_THRESHOLD`). Both are constants; there is no setting.
+- **Working**: every node that is spawning or running, and every Circuit Run
+  that is pending or running, oldest first. A node's text is its latest
+  semantic turn description. A run's text is the title of the issue or pull
+  request that triggered it (`issue.title`, `pr.title` in the run context),
+  or the name of its source node, followed by the step that started last.
+- A paused run's card carries `runId` and the Circuit's name, so a client can
+  open the run.
 - **Active**: a Mesh with a live node or a live Circuit Run.
 - **Idle**: every other Mesh, by name only.
+
+The desktop draws Needs You, Stalled and Working. Active and Idle stay on the
+wire for Companion's baseline and for other clients; the desktop's Mesh list
+is the sidebar.
 
 Stall detection lives in the in-memory `ActivityTracker`. After a desktop
 restart the tracker is empty, so the last activity falls back to the node's
@@ -98,10 +135,52 @@ last write. A node that went quiet more than 20 minutes ago is reported on the
 first rollup. The errors-in-a-row count starts again from zero.
 
 The digest (`relay_rollup::digest`) is built for one Mesh when a client asks
-for it. **Summarize** under an open digest drafts an `@mesh` prompt for
-Companion in the composer; nothing is sent until the user sends it. It counts finished turns, merged and opened pull requests, questions,
+for it. It counts finished turns, merged and opened pull requests, questions,
 failures and Circuit outcomes over the last 24 hours from the Channel. It has
-no commit counts.
+no commit counts. Companion's baseline uses it; the desktop does not call
+`relay_digest`.
+
+## Circuit Run outcomes
+
+`mesh_room_activity::circuit_message` writes the row for a finished run. Its
+`circuit` field carries:
+
+| Field | Source |
+|---|---|
+| `subject` | The triggering issue or pull request title; otherwise the title of the source node's pull request card in the Channel; otherwise the source node's name |
+| `nodeId`, `nodeName` | The run's source node, or the node of its latest step |
+| `lastStep` | The step that started last, left out for a completed run |
+| `durationMs` | Creation to the final state |
+
+`source_agent_node_id` is cleared when the source node is deleted, which is the
+usual end of a review run. The node is then read from `source.agent_id` and
+`source.name` in the run context, which outlive it (`CircuitRunWork` in
+`db/mesh_room.rs`).
+
+The run number is not written into the text. Clients keep it in `runId` for a
+tooltip or a link. A sweep rewrites a stored row that has no `subject` once one
+can be found, so rows from older builds gain their names; `observe` replaces the
+promoted copy too.
+
+## Desktop surface
+
+| Part | Component |
+|---|---|
+| Event types, Full messages and the one-Mesh picker | `RelayStreamHeader` in `RelayStreamPane.tsx` |
+| Needs You and stalled lines | `RelayAttention.tsx` |
+| Working count and list | `RelayWorking.tsx`; a node's text is its newest update in the timeline, then the rollup's text |
+| Timeline rows | `RelayRow.tsx`, one row shape for every category |
+| Event icons | `RelayIcon.tsx` |
+| Mesh and node names | `RelaySource.tsx`: a Mesh opens its Channel, a node opens in Workspace, a run opens in the Circuits Probe |
+
+`kindsOf` in `relayStore.ts` files each category under the event types of the
+header. An empty choice means everything. The types, the Mesh and **Full
+messages** are saved in local storage (`buildmesh.relay.view.v1`); a saved Mesh
+that no longer exists is ignored. The timeline draws the newest 200 matching
+rows and adds 200 for each **Show earlier**.
+
+A send clears the Mesh picker, and clears the event types unless **Messages** is
+one of them, so the message just sent is shown.
 
 ## Recorder sweeps
 
@@ -177,8 +256,9 @@ the rollup, and the unread counts. After that:
 1. On `relay-message`, add the row if its `seq` is the next one; otherwise
    fetch `after` the last `seq` it holds. A request with `after` returns every
    row after that `seq` and ignores `limit`, so a cursor never skips rows; the
-   table is capped at 5,000 rows, which bounds the reply. `limit` applies only
-   to the first page, which has no `after`.
+   table is capped at 7,000 rows, which bounds the reply. `limit` applies only
+   to the first page, which has no `after`, and counts `progress` rows and all
+   other rows separately.
 2. On `relay-rollup-changed` or a Channel message, refetch once per burst. The
    desktop coalesces to one request per 150 ms.
 3. On `relay-read`, keep the larger cursor.

@@ -42,6 +42,13 @@ Write the body as UTF-8 with no BOM and pass it with `gh issue create --body-fil
 
 An issue an agent can carry out states the problem, the evidence (file paths), the work, what is out of scope, and the acceptance check.
 
+An issue that asks to show, surface or indicate something names its
+[attention tier](../../DESIGN.md#attention-tiers) and the affordance that tier
+allows, so the request reads "available from the Node Glance" or "marked while
+it blocks landing" and the implementer inherits the placement. "Show X on the
+row" without a tier is a product decision still to make: leave it
+`needs-triage`.
+
 ## Labels
 
 [Triage labels](triage-labels.md) are the vocabulary: `needs-triage`, `needs-info`, `ready-for-agent`, `ready-for-human`, `wontfix`.

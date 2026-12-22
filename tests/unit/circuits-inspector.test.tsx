@@ -553,6 +553,7 @@ describe('InspectorPanel — Trigger type select for root nodes (#1219)', () => 
       'interval',
       'github_issue_label',
       'github_pull_request_label',
+      'cloud_session_pull_request',
     ]);
   });
 
@@ -572,6 +573,24 @@ describe('InspectorPanel — Trigger type select for root nodes (#1219)', () => 
     renderNode({ id: 't', type: { type: 'github_pull_request_label', label: 'buildmesh:review' } });
     const select = screen.getByTestId('inspector-trigger-type-select') as HTMLSelectElement;
     expect(select.value).toBe('github_pull_request_label');
+  });
+
+  it('edits the review rounds of a cloud session trigger', () => {
+    const onChange = vi.fn();
+    renderNode({ id: 't', type: { type: 'cloud_session_pull_request', max_rounds: 3 } }, onChange);
+    const rounds = screen.getByTestId('inspector-cloud-rounds');
+    fireEvent.change(rounds, { target: { value: '5' } });
+    fireEvent.blur(rounds);
+    expect(onChange).toHaveBeenLastCalledWith({ type: 'cloud_session_pull_request', max_rounds: 5 });
+  });
+
+  it('offers the message text for the message-cloud-session action', () => {
+    renderNode({
+      id: 'a',
+      type: { type: 'github_action', action: 'message_cloud_session', open_pr_policy: null, label: null, comment: 'Fix it' },
+    });
+    expect((screen.getByLabelText('Cloud session message') as HTMLTextAreaElement).value).toBe('Fix it');
+    expect(screen.getByTestId('inspector-message-cloud-help')).toBeTruthy();
   });
 
   it('switching Manual → GithubIssueLabel rewires to a fresh default kind', () => {
