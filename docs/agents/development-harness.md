@@ -854,9 +854,13 @@ this 24-core host put each step between 6ms and 40ms, so the waits were polling 
 conditions the preceding events had already settled: the deferred-discovery
 promise resolves inside the catalog mock, `act` flushes the
 catalog-driven effort clear, and the save mock is called synchronously by
-the submit handler. The test now keeps the one wait that names a real event
-(the menu item that appears when the configuration list loads) and asserts
-the settled conditions directly, and
+the submit handler. The test keeps one wait and asserts the settled conditions
+directly. That wait must be for the **New configuration…** item to be *enabled*:
+the item is on screen, disabled, before the configuration list loads, and a
+click on it then does nothing, so the untimed `await discovery.started` hung
+until the test budget ran out (23 of 740 attempts on a loaded 4-core
+host). `clickNewConfiguration` owns the wait for every test in the
+file, and
 `tests/unit/vitest-browser-projects.test.ts` pins that single timed wait
 and the removal of its `known-flakes.json` entry. The deferred-discovery
 sibling tests take the same event synchronization instead of polling.
