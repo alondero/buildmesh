@@ -113,6 +113,7 @@ fn harness_launch_contract_preserves_all_adapter_recipes() {
             for mode in ["fresh", "assign", "resume", "regenerate"] {
                 let contract_id = match adapter.id() {
                     "devin" => "phantom-jellyfish",
+                    "claude-cloud" => "session_01AAAAAAAAAAAAAAAAAAAAAA",
                     _ => "ses_contract",
                 };
                 let session = match mode {
@@ -938,7 +939,8 @@ fn capability_recipe_coherence() {
         let has_prefill_marker = has_prefill_text
             || has_prefill_flag
             || args.iter().any(|a| a == "--prompt-interactive")
-            || args.iter().any(|a| a == "--prompt");
+            || args.iter().any(|a| a == "--prompt")
+            || args.iter().any(|a| a == &format!("--cloud={prefill_text}"));
         assert_eq!(
             has_prefill_marker,
             caps.supports_prefill,

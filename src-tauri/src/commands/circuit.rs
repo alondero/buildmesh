@@ -324,6 +324,9 @@ pub fn create_circuit(
             };
             CircuitGraph::issue_driven_autopilot_review(label)
         }
+        CircuitBlueprintKind::CloudSessionPrReview => CircuitGraph::cloud_session_pr_review(
+            crate::circuit::model::DEFAULT_CLOUD_REVIEW_ROUNDS,
+        ),
     };
     graph.validate()?;
     let graph_json = graph.to_json()?;
@@ -334,7 +337,9 @@ pub fn create_circuit(
     // ingests on the very next worker tick.
     if matches!(
         validated.trigger_kind,
-        CircuitTriggerKind::GithubIssueLabel | CircuitTriggerKind::GithubPrLabel
+        CircuitTriggerKind::GithubIssueLabel
+            | CircuitTriggerKind::GithubPrLabel
+            | CircuitTriggerKind::CloudSessionPr
     ) {
         crate::services::circuit_triggers::request_github_poll();
     }

@@ -70,6 +70,21 @@ fn is_utf8_continuation_byte(byte: u8) -> bool {
     byte & 0b1100_0000 == 0b1000_0000
 }
 
+#[derive(Clone, Copy)]
+pub struct SessionIdExtractor {
+    pub extract: fn(&str) -> Option<&str>,
+    pub tail_cap: usize,
+}
+
+impl Default for SessionIdExtractor {
+    fn default() -> Self {
+        Self {
+            extract: try_extract_session_id,
+            tail_cap: CHUNK_CAPTURE_TAIL_CAP,
+        }
+    }
+}
+
 /// Stateful wrapper around PTY chunk consumption.
 ///
 /// The PTY reader delivers raw bytes in fixed ≤8 KiB slices (see
@@ -119,13 +134,27 @@ fn is_utf8_continuation_byte(byte: u8) -> bool {
 /// tolerated before issue #1221; harmless at that point because the
 /// session ID has been written). Pinned by
 /// [`tests::chunk_capture_short_circuits_after_latch`].
-#[derive(Default)]
 pub struct ChunkCapture {
     pending: Vec<u8>,
     captured: bool,
+    extractor: SessionIdExtractor,
+}
+
+impl Default for ChunkCapture {
+    fn default() -> Self {
+        Self::with_extractor(SessionIdExtractor::default())
+    }
 }
 
 impl ChunkCapture {
+    pub fn with_extractor(extractor: SessionIdExtractor) -> Self {
+        Self {
+            pending: Vec::new(),
+            captured: false,
+            extractor,
+        }
+    }
+
     /// Pre-arm the latch so subsequent `feed` calls skip the regex
     /// entirely. Used by the reader thread when the caller already knows
     /// the node doesn't need session capture (e.g. providers we
@@ -166,7 +195,7 @@ impl ChunkCapture {
         // `decoded` (and thus `self.pending`); the borrow checker needs
         // the owned form to release the immutable borrow before the
         // `mem::take` below.
-        if let Some(uuid) = try_extract_session_id(&decoded).map(str::to_string) {
+        if let Some(uuid) = (self.extractor.extract)(&decoded).map(str::to_string) {
             // Latch fires. Drain the carry-over and return the full
             // decoded text — it includes the held-back tail bytes that
             // completed the banner across the chunk boundary, plus
@@ -186,7 +215,7 @@ impl ChunkCapture {
         }
 
         // 3. No match. Decide what to hold back vs. release.
-        if self.pending.len() <= CHUNK_CAPTURE_TAIL_CAP {
+        if self.pending.len() <= self.extractor.tail_cap {
             // Everything fits in the carry-over — wait for more chunks.
             // No downstream text yet; the regex still has the whole
             // buffer to scan on the next call.
@@ -199,7 +228,7 @@ impl ChunkCapture {
         //    consumers never see U+FFFD) and the kept tail starts at the
         //    start of a char. The tail may end mid-multi-byte-char if
         //    `pending` itself ends mid-char; the next feed() stitches it.
-        let mut trim_to = self.pending.len() - CHUNK_CAPTURE_TAIL_CAP;
+        let mut trim_to = self.pending.len() - self.extractor.tail_cap;
         // Advance `trim_to` to the next char boundary: a UTF-8
         // continuation byte (top two bits = `10xxxxxx`) is mid-char,
         // and we want to land at the start of a new char. End-of-buffer

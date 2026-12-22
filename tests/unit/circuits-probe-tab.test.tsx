@@ -850,6 +850,25 @@ describe('CircuitsProbeTab', () => {
     });
   });
 
+  it('creates the cloud session review blueprint with its own trigger', async () => {
+    mockBackend();
+    const user = userEvent.setup();
+    openProbeDestination('circuits');
+
+    await user.click(await screen.findByTestId('circuits-view-manage'));
+    await user.type(await screen.findByTestId('circuit-name-input'), 'cloud-review');
+    await user.selectOptions(screen.getByTestId('circuit-blueprint-select'), 'cloud_session_pr_review');
+    expect(screen.queryByTestId('circuit-trigger-label-input')).toBeNull();
+    await user.click(screen.getByTestId('circuit-create-button'));
+
+    await waitFor(() => {
+      expect(invoke).toHaveBeenCalledWith('create_circuit', expect.objectContaining({
+        triggerKind: 'cloud_session_pr',
+        blueprint: 'cloud_session_pr_review',
+      }));
+    });
+  });
+
   it('Edit Flow opens the canvas editor for that circuit (#1209)', async () => {
     mockBackend();
     const user = userEvent.setup();

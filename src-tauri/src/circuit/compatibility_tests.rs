@@ -502,11 +502,13 @@ fn a_native_turn_pull_alone_is_a_lifecycle_signal() {
 }
 
 #[test]
-fn only_the_plain_shell_and_person_typed_harnesses_lack_result_file_handoff() {
+fn only_shells_person_typed_and_remote_harnesses_lack_result_file_handoff() {
     for provider in crate::models::Provider::all() {
         let descriptor = provider.adapter().descriptor();
         let caps = crate::agent::capabilities::capabilities_for(provider.adapter());
-        let excluded = caps.is_plain_terminal || descriptor.person_submits_prompts;
+        let excluded = caps.is_plain_terminal
+            || descriptor.person_submits_prompts
+            || descriptor.remote_session;
         assert_eq!(
             caps.supports_result_file_handoff, !excluded,
             "{}",

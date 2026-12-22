@@ -53,6 +53,12 @@ pub(crate) fn trigger_circuit_now_prepared_locked(
                 .to_string(),
         );
     }
+    if graph.is_cloud_session_pr_review() {
+        return Err(
+            "Cloud session reviews start from a pull request; Trigger Now has no pull request to review"
+                .to_string(),
+        );
+    }
     // Draft-first (issue #1356): Trigger Now is the dry-run seam and
     // must work while the circuit is still disabled. Background
     // pollers (`list_enabled_circuits`) stay gated on `enabled`.

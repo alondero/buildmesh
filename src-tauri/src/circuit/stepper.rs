@@ -2271,6 +2271,7 @@ fn advance_inner(run: &mut RunView, event: &CircuitEvent) -> Transition {
                             | CircuitNodeKind::Interval { .. }
                             | CircuitNodeKind::GithubIssueLabel { .. }
                             | CircuitNodeKind::GithubPullRequestLabel { .. }
+                            | CircuitNodeKind::CloudSessionPullRequest { .. }
                     ) {
                         set_step(run, &mut t, &node.id, StepStatus::Completed);
                     } else {
@@ -2868,10 +2869,19 @@ fn advance_inner(run: &mut RunView, event: &CircuitEvent) -> Transition {
                             classification,
                             Classification::Working | Classification::Continue
                         ) && (run.graph.is_issue_driven_autopilot_review()
+                            || run.graph.is_cloud_session_pr_review()
                             || lineage.uses_borrowed_review_turns())
                         {
                             if let Some(report) = output {
                                 run.context.set("review.previous_report", report);
+                            }
+                        }
+                        if run.graph.is_cloud_session_pr_review() {
+                            if let Some(commit) = output
+                                .as_deref()
+                                .and_then(crate::review_contract::reviewed_commit)
+                            {
+                                run.context.set("pr.head_sha", commit);
                             }
                         }
                         run.context
@@ -2914,7 +2924,7 @@ fn advance_inner(run: &mut RunView, event: &CircuitEvent) -> Transition {
                             node_id,
                             "Review needs a human decision. Read the latest review report, then record a verdict or check again.".into(),
                         ) {
-                            let message = if super::lineage::RunLineage::is_issue_review(
+                            let message = if super::lineage::RunLineage::is_pr_review(
                                 |key| run.context.get(key),
                                 &run.graph,
                             ) {
@@ -3121,22 +3131,27 @@ fn advance_inner(run: &mut RunView, event: &CircuitEvent) -> Transition {
                     set_step(run, &mut t, node_id, StepStatus::Completed);
                     cascade_after_completion(run, &mut t);
                     finish_run_if_done(run, &mut t);
-                } else if matches!(
-                    run.graph.node(node_id).map(|node| &node.kind),
-                    Some(CircuitNodeKind::GithubAction {
-                        action: GithubActionKind::ConfirmPrMerged,
-                        ..
-                    })
-                ) {
+                } else if let Some(action) = match run.graph.node(node_id).map(|node| &node.kind) {
+                    Some(CircuitNodeKind::GithubAction { action, .. })
+                        if action.routes_failure() =>
+                    {
+                        Some(*action)
+                    }
+                    _ => None,
+                } {
                     // "Not merged" is an answer, not a malfunction: route it so
                     // the blueprint can leave the work open and say why. The run
                     // is not failed, and nothing is attested on its behalf.
-                    run.context.set(
-                        "merge.unconfirmed_reason",
-                        error.clone().unwrap_or_else(|| {
-                            "GitHub did not report the pull request as merged".to_string()
-                        }),
-                    );
+                    let (key, fallback) = if action == GithubActionKind::MessageCloudSession {
+                        ("cloud.message_error", "the message was not accepted")
+                    } else {
+                        (
+                            "merge.unconfirmed_reason",
+                            "GitHub did not report the pull request as merged",
+                        )
+                    };
+                    run.context
+                        .set(key, error.clone().unwrap_or_else(|| fallback.to_string()));
                     t.context_changed = true;
                     complete_with_outcome(run, &mut t, node_id, StepOutcome::Failed);
                     cascade_after_completion(run, &mut t);
@@ -3969,10 +3984,7 @@ fn visit_feedback_schedule(
         let outcomes = operator_feedback_possible_outcomes(kind);
         let routed_failure = matches!(
             kind,
-            CircuitNodeKind::GithubAction {
-                action: GithubActionKind::ConfirmPrMerged,
-                ..
-            }
+            CircuitNodeKind::GithubAction { action, .. } if action.routes_failure()
         );
         let review = matches!(kind, CircuitNodeKind::ReviewVerdict { .. });
         outcomes.iter().all(|outcome| {
@@ -4045,6 +4057,7 @@ fn operator_feedback_possible_outcomes(kind: &CircuitNodeKind) -> &'static [Step
         | Kind::Interval { .. }
         | Kind::GithubIssueLabel { .. }
         | Kind::GithubPullRequestLabel { .. }
+        | Kind::CloudSessionPullRequest { .. }
         | Kind::AllCompleted
         | Kind::AnyCompleted => COMPLETED,
         Kind::SpawnAgentNode { .. }
@@ -4575,7 +4588,8 @@ fn start_effects_and_completion(
         CircuitNodeKind::Manual
         | CircuitNodeKind::Interval { .. }
         | CircuitNodeKind::GithubIssueLabel { .. }
-        | CircuitNodeKind::GithubPullRequestLabel { .. } => {
+        | CircuitNodeKind::GithubPullRequestLabel { .. }
+        | CircuitNodeKind::CloudSessionPullRequest { .. } => {
             set_step(run, t, node_id, StepStatus::Completed);
         }
     }

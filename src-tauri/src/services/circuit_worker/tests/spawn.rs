@@ -697,8 +697,15 @@ fn queued_prompt_spawns_recognise_a_legacy_issue_review_graph() {
 }
 
 #[test]
+fn a_circuit_step_cannot_be_a_cloud_session() {
+    let refused = super::spawn::refuse_undrivable_harness("claude-cloud")
+        .expect_err("nothing here sees a cloud turn finish");
+    assert!(refused.contains("Claude Cloud"), "{refused}");
+}
+
+#[test]
 fn an_authored_circuit_cannot_spawn_freebuff() {
-    let refused = super::spawn::refuse_person_typed_harness("freebuff")
+    let refused = super::spawn::refuse_undrivable_harness("freebuff")
         .expect_err("a Circuit step never runs on Freebuff");
     assert!(
         refused.contains("Freebuff") && refused.contains("type"),
@@ -706,7 +713,7 @@ fn an_authored_circuit_cannot_spawn_freebuff() {
     );
     for harness in ["anthropic", "codex", "dsh", "perch", "terminal"] {
         assert!(
-            super::spawn::refuse_person_typed_harness(harness).is_ok(),
+            super::spawn::refuse_undrivable_harness(harness).is_ok(),
             "{harness}"
         );
     }

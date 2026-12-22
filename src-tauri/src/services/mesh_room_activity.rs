@@ -968,6 +968,20 @@ fn run_github(app: &AppHandle, queue: Receiver<i64>) {
     }
 }
 
+fn cloud_node_branch(node: AgentNode, (owner, repo): (String, String)) -> Option<NodeBranch> {
+    use crate::services::claude_cloud::pull_requests;
+    let session = pull_requests::cloud_session_of(&node)?;
+    let client = crate::services::github::GitHubClient::new().ok()?;
+    let pr = pull_requests::find_open_pr_of_session(&client, &owner, &repo, session)
+        .map_err(|error| tracing::debug!(%error, "Mesh Channel skipped a cloud node"))
+        .ok()??;
+    Some(NodeBranch {
+        node,
+        branch: pr.head_ref,
+        owner: Some(owner),
+    })
+}
+
 fn check_mesh_pull_requests(writer: &dyn RoomWriter, mesh_id: i64) -> Result<(), String> {
     use crate::services::github::{feeds, repository};
     let [open, closed] = PULL_REQUEST_FEEDS.map(|state| {
@@ -980,6 +994,13 @@ fn check_mesh_pull_requests(writer: &dyn RoomWriter, mesh_id: i64) -> Result<(),
         .filter(|node| node.status != SessionStatus::Archived)
         .filter_map(|node| {
             let info = repository::repo_info(&crate::env::node_git_path(&node).host_path).ok()?;
+            if crate::agent::provider::resolve_node_provider(&node)
+                .adapter()
+                .descriptor()
+                .remote_session
+            {
+                return cloud_node_branch(node, info.owner_repo?);
+            }
             Some(NodeBranch {
                 owner: info.owner_repo.map(|(owner, _)| owner),
                 branch: info.branch,

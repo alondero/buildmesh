@@ -408,6 +408,9 @@ pub fn parse_session_id_for_provider(provider: &str, raw: &str) -> Option<String
         // would silently drop every one of them.
         "mcode" => parse_mcode_session_id(raw),
         "devin" => parse_devin_session_id(raw),
+        "claude-cloud" => {
+            crate::services::claude_cloud::is_session_id(raw.trim()).then(|| raw.trim().to_string())
+        }
         // Codex/Claude/AGY/Grok/Cursor all use UUIDs (the alias stack on
         // `HookPayload::session_id` accepts every casing each harness
         // ships; canonicalisation to lowercase happens in

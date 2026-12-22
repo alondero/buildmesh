@@ -524,7 +524,7 @@ pub(crate) fn kill_agent_blocking(session_id: i64) -> Result<(), String> {
     session_lifecycle::on_killed(
         &session_lifecycle::DbOnlySink,
         session_id,
-        session_lifecycle::node_person_submits_prompts(session_id),
+        session_lifecycle::node_suspends_on_exit(session_id),
     )
     .map_err(|e| e.to_string())?;
     Ok(())

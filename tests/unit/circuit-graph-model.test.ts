@@ -46,6 +46,7 @@ const ALL_DISCRIMINATORS = [
   'interval',
   'github_issue_label',
   'github_pull_request_label',
+  'cloud_session_pull_request',
   'spawn_agent_node',
   'inject_pty',
   'github_action',
@@ -642,6 +643,7 @@ describe('isReachablePath (shared reachability test)', () => {
   const reachable = {
     triggers: { manual: true, interval: false, issue: true, pullRequest: false },
     pullRequest: true,
+    cloudSession: false,
     nodeOutputIds: ['spawn_1'],
     gates: { verification: true, retry: true, llmClassifier: false, collaborator: false },
     metadata: true,
@@ -651,6 +653,19 @@ describe('isReachablePath (shared reachability test)', () => {
     expect(isReachablePath('issue.number', undefined)).toBe(true);
     expect(isReachablePath('node.spawn_1.output', undefined)).toBe(true);
     expect(isReachablePath('circuit.name', undefined)).toBe(true);
+  });
+
+  it('offers cloud session and PR values below a cloud session trigger', () => {
+    const below = getReachableContext('n', {
+      nodes: [
+        { id: 't', type: { type: 'cloud_session_pull_request', max_rounds: 3 } },
+        { id: 'n', type: { type: 'notify', message: '' } },
+      ],
+      edges: [{ from: 't', to: 'n', condition: 'always' }],
+    });
+    expect(isReachablePath('cloud.round', below)).toBe(true);
+    expect(isReachablePath('pr.url', below)).toBe(true);
+    expect(isReachablePath('cloud.round', reachable)).toBe(false);
   });
 
   it('circuit.* and node.id are always live', () => {
@@ -702,6 +717,10 @@ describe('gate outcome ports', () => {
       'green',
       'red',
     ]);
+    const action = { type: 'github_action' as const, open_pr_policy: null, label: null, comment: null };
+    expect(sourceOutcomes({ ...action, action: 'message_cloud_session' })).toEqual(['completed', 'failed']);
+    expect(sourceOutcomes({ ...action, action: 'confirm_pr_merged' })).toEqual(['completed', 'failed']);
+    expect(sourceOutcomes({ ...action, action: 'add_label' })).toBeNull();
     expect(sourceOutcomes({ type: 'collaborator_check', require_approval: true })).toBeNull();
     expect(sourceOutcomes({ type: 'notify', message: '' })).toBeNull();
   });

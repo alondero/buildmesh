@@ -11,6 +11,7 @@ pub(crate) mod circuit_prompt;
 pub mod circuit_trigger;
 pub mod circuit_triggers;
 pub mod circuit_worker;
+pub mod claude_cloud;
 pub mod cline_session;
 pub mod codex_session;
 pub mod commandcode_session;

@@ -180,7 +180,7 @@ describe('blocksReviewCircuit', () => {
 describe('review-circuit eligibility across the shipped catalog', () => {
   it('admits every harness that can yield a turn', () => {
     expect(HARNESS_IDS.filter(id => !blocksReviewCircuit(id)))
-      .toEqual(HARNESS_IDS.filter(id => id !== 'terminal' && id !== 'freebuff'));
+      .toEqual(HARNESS_IDS.filter(id => !['freebuff', 'claude-cloud', 'terminal'].includes(id)));
   });
 
   it('admits the harnesses with no lifecycle only through their result file', () => {
@@ -191,15 +191,15 @@ describe('review-circuit eligibility across the shipped catalog', () => {
         && !caps.supports_native_turn_pull
         && !caps.is_plain_terminal;
     });
-    expect(fileOnly).toEqual(['dsh', 'freebuff']);
+    expect(fileOnly).toEqual(['dsh', 'freebuff', 'claude-cloud']);
     expect(HARNESS_CAPABILITIES.dsh.supports_result_file_handoff).toBe(true);
     expect(HARNESS_CAPABILITIES.freebuff.supports_result_file_handoff).toBe(false);
     expect(blocksReviewCircuit('dsh')).toBe(false);
     expect(blocksReviewCircuit('freebuff')).toBe(true);
   });
 
-  it('excludes only the plain shell and Freebuff', () => {
-    expect(HARNESS_IDS.filter(id => blocksReviewCircuit(id))).toEqual(['freebuff', 'terminal']);
+  it('excludes only the plain shell, Freebuff and Claude Cloud', () => {
+    expect(HARNESS_IDS.filter(id => blocksReviewCircuit(id))).toEqual(['freebuff', 'claude-cloud', 'terminal']);
   });
 });
 

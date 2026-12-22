@@ -59,6 +59,7 @@ const ROLE_LABELS: Partial<Record<CircuitNodeKind['type'], string>> = {
   interval: 'Interval trigger',
   github_issue_label: 'Issue trigger',
   github_pull_request_label: 'PR trigger',
+  cloud_session_pull_request: 'Cloud session PR trigger',
   inject_pty: 'Send feedback',
   github_action: 'GitHub action',
   set_node_status: 'Set status',

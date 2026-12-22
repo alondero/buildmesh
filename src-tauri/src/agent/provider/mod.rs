@@ -89,6 +89,7 @@ pub const BUILTIN_HARNESS_IDS: &[&str] = &[
     "cline",
     "perch",
     "devin",
+    "claude-cloud",
     "terminal",
     "anthropic",
 ];
@@ -732,6 +733,10 @@ pub trait AgentProvider: Send + Sync {
     /// to `false` and capture in [`Self::after_fresh_spawn`] instead.
     fn captures_session_id_from_pty(&self) -> bool {
         self.self_assigns_session_id()
+    }
+
+    fn pty_session_id_extractor(&self) -> crate::session_capture::SessionIdExtractor {
+        crate::session_capture::SessionIdExtractor::default()
     }
 
     /// Hook after a **fresh** spawn (`SessionIdMode::None`) has registered

@@ -260,17 +260,14 @@ export function ProbeRow({
               </SafeLink>
             </div>
           </div>
-          {/* Metadata chips — label badges, branch refs, state flags.
-              Rendered identically collapsed/expanded so vertical
-              rhythm never jumps. */}
-          {metaSlot && (
-            <div className="flex flex-wrap items-center gap-1 mt-1.5 min-w-0">
-              {metaSlot}
-            </div>
-          )}
         </div>
         {rightSlot}
       </div>
+      {metaSlot && (
+        <div className="-mt-2 flex flex-wrap items-center gap-1 px-2.5 pl-3 pb-2 min-w-0">
+          {metaSlot}
+        </div>
+      )}
       {/* Body — spans the FULL row width below the title + action
           columns, so long issue/PR text isn't squeezed into the column
           left of the buttons. Only the COLLAPSED preview is a second

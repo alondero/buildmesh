@@ -101,6 +101,10 @@ const PROBE_CATALOG: ReadonlyArray<{
     kind: 'issue_driven_autopilot_review',
     label: 'Issue-driven Autopilot + PR review',
   },
+  {
+    kind: 'cloud_session_pr_review',
+    label: 'Cloud session PR review',
+  },
 ];
 
 function mockBackend() {

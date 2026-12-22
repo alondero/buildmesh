@@ -49,6 +49,9 @@ pub const CIRCUIT_SWEEP_NOTE_FAILED: &str = "Cancelled because the circuit run f
 /// enforced in one place per language and the error is field-named.
 pub const MAX_STEP_TIMEOUT_SECONDS: u32 = 604_800; // 7 days
 
+pub const DEFAULT_CLOUD_REVIEW_ROUNDS: i32 = 3;
+pub const MAX_CLOUD_REVIEW_ROUNDS: i32 = 10;
+
 /// Server-owned circuit blueprints. Keeping the discriminator in the graph
 /// AST means runtime policy does not have to infer a blueprint from an
 /// author-editable prompt or node topology.
@@ -61,6 +64,7 @@ pub enum CircuitBlueprintKind {
     /// Issue-driven Autopilot with an independent PR reviewer and feedback
     /// turn on the implementation agent.
     IssueDrivenAutopilotReview,
+    CloudSessionPrReview,
 }
 
 /// The trigger vocabulary of circuit creation (issue #1208). Lives in
@@ -78,6 +82,7 @@ pub enum CircuitTriggerKind {
     GithubIssueLabel,
     /// Fire when an open PR gains `trigger_label`.
     GithubPrLabel,
+    CloudSessionPr,
 }
 
 impl CircuitBlueprintKind {
@@ -97,11 +102,13 @@ impl CircuitBlueprintKind {
                 T::Interval,
                 T::GithubIssueLabel,
                 T::GithubPrLabel,
+                T::CloudSessionPr,
             ],
             // Review blueprint is labelled-issue-driven — its `trigger.*`
             // context is the implementation agent's `{{issue.prefill}}`
             // first turn.
             Self::IssueDrivenAutopilotReview => &[T::GithubIssueLabel],
+            Self::CloudSessionPrReview => &[T::CloudSessionPr],
         }
     }
 
@@ -111,7 +118,7 @@ impl CircuitBlueprintKind {
     pub const fn allows_manual_trigger_now(self) -> bool {
         match self {
             Self::WalkingSkeleton => true,
-            Self::IssueDrivenAutopilotReview => false,
+            Self::IssueDrivenAutopilotReview | Self::CloudSessionPrReview => false,
         }
     }
 }
@@ -161,9 +168,16 @@ pub enum CircuitNodeKind {
         interval_seconds: i64,
     },
     /// Fire when a GitHub issue gains `label`. Not yet executed.
-    GithubIssueLabel { label: String },
+    GithubIssueLabel {
+        label: String,
+    },
     /// Fire when a GitHub PR gains `label`. Not yet executed.
-    GithubPullRequestLabel { label: String },
+    GithubPullRequestLabel {
+        label: String,
+    },
+    CloudSessionPullRequest {
+        max_rounds: i32,
+    },
 
     // ---- Actions ----
     /// Spawn a new agent node into the mesh with `prompt` as the initial
@@ -239,7 +253,9 @@ pub enum CircuitNodeKind {
         target_node_id: Option<String>,
     },
     /// Surface a message to the user (toast / notification event).
-    Notify { message: String },
+    Notify {
+        message: String,
+    },
 
     // ---- Gates ----
     /// LLM turn classification (Completed | Blocked | Working). The target
@@ -253,15 +269,25 @@ pub enum CircuitNodeKind {
     /// before this run was attached. `$source` binds to the triggering agent.
     /// The built-in local review preset accepts clean source turns here;
     /// its independent reviewer assesses completeness and correctness.
-    AwaitAgentTurn { target_node_id: Option<String> },
+    AwaitAgentTurn {
+        target_node_id: Option<String>,
+    },
     /// Distinguish reviewer approval from a completed review with findings.
-    ReviewVerdict { target_node_id: Option<String> },
+    ReviewVerdict {
+        target_node_id: Option<String>,
+    },
     /// Deterministic verification command (Green | Red). Not yet executed.
-    DeterministicVerification { command: String },
+    DeterministicVerification {
+        command: String,
+    },
     /// Collaborator approval gate. Not yet executed.
-    CollaboratorCheck { require_approval: bool },
+    CollaboratorCheck {
+        require_approval: bool,
+    },
     /// Retry budget cap. Not yet executed.
-    RetryLimit { max_retries: i32 },
+    RetryLimit {
+        max_retries: i32,
+    },
 
     // ---- Joins ----
     /// Fan-in: continue when all incoming branches completed.
@@ -285,6 +311,13 @@ pub enum GithubActionKind {
     /// is not merged is a routed `Failed` outcome rather than a failed run, so
     /// a blueprint can leave work open and say why.
     ConfirmPrMerged,
+    MessageCloudSession,
+}
+
+impl GithubActionKind {
+    pub fn routes_failure(self) -> bool {
+        matches!(self, Self::ConfirmPrMerged | Self::MessageCloudSession)
+    }
 }
 
 /// How an OpenPr action reconciles the remote pull request.
@@ -434,6 +467,7 @@ pub fn is_executable(kind: &CircuitNodeKind) -> bool {
             | CircuitNodeKind::Interval { .. }
             | CircuitNodeKind::GithubIssueLabel { .. }
             | CircuitNodeKind::GithubPullRequestLabel { .. }
+            | CircuitNodeKind::CloudSessionPullRequest { .. }
             | CircuitNodeKind::SpawnAgentNode { .. }
             | CircuitNodeKind::InjectPty { .. }
             | CircuitNodeKind::GithubAction { .. }
@@ -544,6 +578,16 @@ impl CircuitGraph {
                         "SpawnAgentNode '{}' timeout_seconds={} exceeds the maximum {} \
                          (set to 0 or leave blank to inherit the orchestrator default)",
                         node.id, t, MAX_STEP_TIMEOUT_SECONDS
+                    ));
+                }
+            }
+        }
+        for node in &self.nodes {
+            if let CircuitNodeKind::CloudSessionPullRequest { max_rounds } = node.kind {
+                if !(1..=MAX_CLOUD_REVIEW_ROUNDS).contains(&max_rounds) {
+                    return Err(format!(
+                        "CloudSessionPullRequest '{}' max_rounds={max_rounds} must be between 1 and {MAX_CLOUD_REVIEW_ROUNDS}",
+                        node.id
                     ));
                 }
             }
@@ -784,6 +828,10 @@ impl CircuitGraph {
         self.blueprint == Some(CircuitBlueprintKind::IssueDrivenAutopilotReview)
     }
 
+    pub fn is_cloud_session_pr_review(&self) -> bool {
+        self.blueprint == Some(CircuitBlueprintKind::CloudSessionPrReview)
+    }
+
     /// The blueprint governing this graph's runtime policy. When the explicit
     /// marker is absent — graphs persisted before the discriminator existed —
     /// fall back to the legacy-shape heuristic, mirroring the TS `parseGraph`
@@ -964,6 +1012,9 @@ pub fn trigger_kind_to_node_kind(req: &ValidatedCircuitRequest) -> CircuitNodeKi
             label: req.trigger_label.clone().expect(
                 "validate_circuit_request guarantees a non-empty label for GitHub triggers",
             ),
+        },
+        T::CloudSessionPr => CircuitNodeKind::CloudSessionPullRequest {
+            max_rounds: DEFAULT_CLOUD_REVIEW_ROUNDS,
         },
     }
 }

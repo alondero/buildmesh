@@ -58,6 +58,7 @@ export const NODE_SPECS: readonly NodeKindSpec[] = [
   { discriminator: 'interval', label: 'Interval Trigger', category: 'trigger' },
   { discriminator: 'github_issue_label', label: 'Issue Label Trigger', category: 'trigger' },
   { discriminator: 'github_pull_request_label', label: 'PR Label Trigger', category: 'trigger' },
+  { discriminator: 'cloud_session_pull_request', label: 'Cloud Session PR Trigger', category: 'trigger' },
   { discriminator: 'spawn_agent_node', label: 'Spawn Agent Node', category: 'action' },
   { discriminator: 'inject_pty', label: 'Inject PTY', category: 'action' },
   { discriminator: 'github_action', label: 'GitHub Action', category: 'action' },
@@ -141,6 +142,8 @@ export function defaultKind(discriminator: string): CircuitNodeKind {
       return { type: 'github_issue_label', label: '' };
     case 'github_pull_request_label':
       return { type: 'github_pull_request_label', label: '' };
+    case 'cloud_session_pull_request':
+      return { type: 'cloud_session_pull_request', max_rounds: 3 };
     case 'spawn_agent_node':
       return {
         type: 'spawn_agent_node',
@@ -207,6 +210,8 @@ export function configSummary(kind: CircuitNodeKind): string {
       return `label "${kind.label || '?'}"`;
     case 'github_pull_request_label':
       return `label "${kind.label || '?'}"`;
+    case 'cloud_session_pull_request':
+      return `up to ${kind.max_rounds} ${kind.max_rounds === 1 ? 'round' : 'rounds'} per PR`;
     case 'spawn_agent_node': {
       const name = kind.name ? ` “${kind.name}”` : '';
       return `${truncate(kind.prompt, 40) || '(no prompt)'}${name}`;
@@ -422,6 +427,10 @@ export const MUSTACHE_PATHS: readonly string[] = [
   'pr.url',
   'pr.head_ref',
   'pr.labels',
+  'cloud.session_url',
+  'cloud.round',
+  'cloud.max_rounds',
+  'cloud.message_error',
   'verification.outcome',
   'verification.command',
   'retry.attempt',
@@ -452,6 +461,7 @@ export const MUSTACHE_GROUPS: readonly MustacheGroupSpec[] = [
   { namespace: 'node', label: 'Current Node', description: 'Identifier of the node whose template is being resolved.' },
   { namespace: 'issue', label: 'Issue Context', description: 'GitHub issue that fired the trigger (issue-label runs).' },
   { namespace: 'pr', label: 'Pull Request', description: 'PR payload — populated when a github_action opens or a PR-label trigger fires.' },
+  { namespace: 'cloud', label: 'Cloud Session', description: 'The Claude cloud session that raised the PR (cloud-session runs).' },
   { namespace: 'autopilot', label: 'Circuit', description: 'Rendered wrap-up prompt and Circuit policy.' },
   { namespace: 'verification', label: 'Verification', description: 'Last verification gate outcome (Green/Red) and command.' },
   { namespace: 'retry', label: 'Retries', description: 'Current retry attempt and the configured cap.' },
@@ -544,6 +554,7 @@ export interface ReachableContext {
     pullRequest: boolean;
   };
   pullRequest: boolean;
+  cloudSession: boolean;
   nodeOutputIds: string[];
   gates: {
     verification: boolean;
@@ -557,6 +568,7 @@ export interface ReachableContext {
 const EMPTY_REACHABLE: ReachableContext = {
   triggers: { manual: false, interval: false, issue: false, pullRequest: false },
   pullRequest: false,
+  cloudSession: false,
   nodeOutputIds: [],
   gates: { verification: false, retry: false, llmClassifier: false, collaborator: false },
   metadata: false,
@@ -615,6 +627,7 @@ export function getReachableContext(
   const reachable: ReachableContext = {
     triggers: { manual: false, interval: false, issue: false, pullRequest: false },
     pullRequest: false,
+    cloudSession: false,
     nodeOutputIds: [],
     gates: { verification: false, retry: false, llmClassifier: false, collaborator: false },
     metadata: true, // circuit.* + node.id are always populated by the trigger wrapper
@@ -650,6 +663,11 @@ export function getReachableContext(
       case 'github_pull_request_label':
         reachable.triggers.pullRequest = true;
         reachable.pullRequest = true;
+        break;
+      case 'cloud_session_pull_request':
+        reachable.triggers.pullRequest = true;
+        reachable.pullRequest = true;
+        reachable.cloudSession = true;
         break;
       case 'github_action':
         // `open_pr` is the only GitHub action that mutates the context
@@ -743,6 +761,8 @@ export function isReachablePath(
       return reachable.triggers.issue;
     case 'pr':
       return reachable.pullRequest;
+    case 'cloud':
+      return reachable.cloudSession;
     case 'autopilot':
       return true;
     case 'verification':
@@ -809,6 +829,14 @@ export function sampleValueForPath(path: string): string {
       return 'feat/circuits';
     case 'pr.labels':
       return 'buildmesh:run';
+    case 'cloud.session_url':
+      return 'https://claude.ai/code/session_…';
+    case 'cloud.round':
+      return '2';
+    case 'cloud.max_rounds':
+      return '3';
+    case 'cloud.message_error':
+      return 'You are not signed in to Claude';
     case 'autopilot.finish_prompt':
       return '<rendered finish prompt>';
     case 'autopilot.wrapup_correction':
@@ -849,6 +877,10 @@ export function sourceOutcomes(kind: CircuitNodeKind): StepOutcome[] | null {
       return ['completed', 'blocked'];
     case 'deterministic_verification':
       return ['green', 'red'];
+    case 'github_action':
+      return kind.action === 'message_cloud_session' || kind.action === 'confirm_pr_merged'
+        ? ['completed', 'failed']
+        : null;
     default:
       return null;
   }

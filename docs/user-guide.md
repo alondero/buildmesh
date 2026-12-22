@@ -76,7 +76,7 @@ Buildmesh so the detection cache is refreshed.
 
 | Credential path | Applies to | Where to configure it |
 |---|---|---|
-| Harness-owned login or API key | Claude Code, Codex, Antigravity, OpenCode, Cursor, Grok Code, Kimi Code, MiniMax Code, DeepSeek Harness, Command Code, Freebuff, Meta Muse, Perch, and Devin | The selected CLI's own login/configuration flow |
+| Harness-owned login or API key | Claude Code, Codex, Antigravity, OpenCode, Cursor, Grok Code, Kimi Code, MiniMax Code, DeepSeek Harness, Command Code, Freebuff, Meta Muse, Perch, Devin, and Claude Cloud (your Claude Code sign-in) | The selected CLI's own login/configuration flow |
 | Buildmesh provider account | Anthropic, MiniMax, and Kimi usage/quota integrations | **Settings → Providers** |
 | Custom compatible endpoint | OpenAI Responses or Anthropic Messages APIs | **Settings → Providers → Add provider → Other / custom** |
 
@@ -1015,6 +1015,64 @@ shows the times and says so; open the terminal for those. The summary shows
 what the harness has recorded, so a harness that records a turn only when it
 ends shows the previous activity until then.
 
+## Work with Claude cloud sessions
+
+A Claude cloud session works on Anthropic's machines and pushes its work to
+GitHub. Buildmesh lets you start and use one as an Agent Node, and can have a
+local agent review every pull request it opens.
+
+You need:
+
+- the `claude` CLI, signed in with a claude.ai account that can use cloud
+  sessions (an API key is not enough);
+- that account connected to GitHub, with access to the repository;
+- a Mesh whose `origin` is that GitHub repository, and a working GitHub sign-in
+  in Buildmesh.
+
+**Start one.** Choose **Claude Cloud** in the Spawn Menu and type the task. The
+session starts from what is on GitHub, so push local commits first. The node has
+no worktree. Work in the session through the node's terminal, exactly as in
+`claude --cloud`. Closing the terminal or Buildmesh does not stop the session:
+the node becomes **Suspended**, and resuming it reopens the same session. When
+the session opens a pull request, the node shows it.
+
+**Review its pull requests automatically.** In **Circuits > Manage > Create a
+circuit**, choose **Cloud session PR review**, then enable the circuit. From then
+on:
+
+1. Buildmesh finds pull requests that a cloud session opened in this repository,
+   including sessions you started on the web or your phone. It waits until the
+   branch has been quiet for a few minutes.
+2. A local agent reviews the pull request and posts its findings there.
+3. If it requests changes, Buildmesh sends the same cloud session a short
+   message, using your `claude` CLI, that points to the review. The session's
+   next push starts the next round.
+4. When the review approves, Buildmesh tells you. You merge; Buildmesh does not.
+
+Each pull request gets at most three rounds. Change that with **Review rounds per
+PR** on the trigger in the Circuit editor. Every round uses your plan's cloud
+usage as well as the reviewer's.
+
+Buildmesh recognizes a cloud pull request by its session link
+(`claude.ai/code/session_…`) in the description or a commit message, on a branch
+that starts with `claude/` or that belongs to a session open in this Mesh. Drafts
+and pull requests from forks are skipped, and so is a branch that a local agent
+opened from that pull request is still working on. A pull request whose author cannot push
+to the repository waits for your approval before a review starts.
+
+If something does not happen:
+
+| What you see | What to do |
+|---|---|
+| No review starts | Check that the Mesh default harness, or the circuit's reviewer, is a local agent and not Claude Cloud. Check that the circuit is enabled, the pull request is not a draft, and its description or commits contain the session link. If you opened the pull request in a local node, archive that node first. Allow up to about five minutes. |
+| **the cloud session could not be told** | The notification gives Claude's reason, often a sign-in problem. The findings are on the pull request; send them from the node or claude.ai. |
+| The step asks you to check whether the message arrived | Claude gave no clear answer. Buildmesh never sends it twice. Open the session and look, then continue the run. |
+| The node cannot be resumed | Buildmesh did not see Claude print the session's link when it started. Open the session on claude.ai. |
+
+This support is new. Its command forms were checked with Claude Code 2.1.354, but
+starting, reopening and messaging a real cloud session from Buildmesh, and Windows
+and WSL, have not been tested yet.
+
 ## Understand a circuit checkpoint
 
 An **Unverified Checkpoint** means Buildmesh cannot currently establish the
@@ -1343,6 +1401,7 @@ The current built-in catalog is:
 | Meta Muse | Yes | Passive watcher | Native on Windows since v1.3.0; WSL guest otherwise. Reasoning effort is available as `none`, `minimal`, `low`, `medium`, `high`, `xhigh`, `max`, or `ultra` |
 | Perch | Yes | Hook | Needs Perch 2.4.147 or newer. Reports when it starts working, waits for an approval or an answer, and finishes a turn. Model and effort overrides are available |
 | Devin | Yes | Hook | Native CLI (`devin`). Supports model override, interactive prefill, and transcript-backed digest and glance; validated against devin 3000.14.30821 |
+| Claude Cloud | Yes, by hand | None | Runs your own `claude --cloud`. The agent works on Anthropic's machines, so Buildmesh cannot see its turns. See [Work with Claude cloud sessions](#work-with-claude-cloud-sessions) |
 | Terminal | No | None | A plain shell; closing the app loses its live process |
 
 A harness with no attention signal can still run Autopilot Circuits, as the
@@ -1357,6 +1416,8 @@ write the file named in its prompt. A review you start on one of these agents
 cannot tell when its current turn ends, so its first step waits until you move
 it on from the Overview tab. Freebuff is the exception: it cannot run in a
 Circuit or a review at all, because Buildmesh would have to send it prompts.
+Claude Cloud cannot be a Circuit's implementer or reviewer either, because its
+files are not on your computer; a Circuit reacts to its pull requests instead.
 
 OpenCode's `opencode` command is offered once detection reads a 2.x version,
 which happens after the initial startup scan, so the menu entry may appear a few
@@ -2219,7 +2280,7 @@ auto mode because there is nobody to answer a prompt.
 | Perch | `--permission take_the_wheel` | Asks |
 | Devin | `--permission-mode dangerous --respect-workspace-trust false` | Asks |
 | MiniMax Code | Full Access (`permissionMode: bypassPermissions`, pinned in its config) | Not offered — always Full Access |
-| Kimi Code, Grok Code, Cline, DeepSeek Harness, Freebuff, Terminal | No permission flag | Each runs with its own defaults |
+| Kimi Code, Grok Code, Cline, DeepSeek Harness, Freebuff, Claude Cloud, Terminal | No permission flag | Each runs with its own defaults |
 
 Three things this is not:
 

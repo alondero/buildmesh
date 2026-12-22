@@ -312,6 +312,23 @@ describe('ProbeRow (#463)', () => {
     expect(container.textContent).toContain('feat/201-add-widget');
   });
 
+  it('keeps the metaSlot out of the column that the rightSlot squeezes', () => {
+    render(
+      <ProbeRow
+        dataAttr="pr"
+        rowKey={7}
+        title="Widen"
+        url=""
+        isExpanded={false}
+        onToggle={noop}
+        metaSlot={<span data-testid="chip">branch</span>}
+        rightSlot={<button data-testid="action">spawn</button>}
+      />,
+    );
+    const titleRow = screen.getByTestId('action').parentElement!;
+    expect(titleRow.contains(screen.getByTestId('chip'))).toBe(false);
+  });
+
   // ---- Slots -----------------------------------------------------------
 
   it('renders the rightSlot as a sibling of the clickable column', () => {

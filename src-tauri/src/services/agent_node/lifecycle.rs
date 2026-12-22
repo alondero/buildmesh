@@ -385,6 +385,15 @@ pub fn regenerate_prepare_selection(
             plan.harness_login = previous.harness_login.clone();
         }
     }
+    let remote_session = crate::models::Provider::from_db_str(&plan.harness.harness)
+        .adapter()
+        .descriptor()
+        .remote_session;
+    if remote_session && node.use_worktree {
+        return Err(AgentNodeError::InvalidConfiguration(
+            "A cloud session cannot take over this node's worktree. Push the branch, then start a new Claude Cloud node.".into(),
+        ));
+    }
     let runtime = plan.harness.runtime.unwrap_or_else(|| {
         crate::env::resolve_raw_path(&crate::env::node_working_path(&node).raw_path).env_type
     });

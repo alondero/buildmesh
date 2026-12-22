@@ -204,6 +204,7 @@ const BRAND_REGISTRY = new Map<string, Brand>();
 for (const { aliases = [], ...brand } of BRANDS) {
   BRAND_REGISTRY.set(brand.id, brand);
   for (const alias of aliases) BRAND_REGISTRY.set(alias, brand);
+  if (brand.id === 'anthropic') BRAND_REGISTRY.set('claude-cloud', brand);
 }
 
 /** Resolve a native harness or Proxied Spawn Option id to brand identity. */
