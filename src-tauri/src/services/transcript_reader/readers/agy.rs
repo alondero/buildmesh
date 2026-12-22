@@ -50,6 +50,7 @@ impl TranscriptAdapter for AgyAdapter {
             return false;
         };
         value.get("source").and_then(|source| source.as_str()) == Some("MODEL")
+            && is_agy_reply(&value)
             && value
                 .get("content")
                 .and_then(|content| content.as_str())
@@ -135,10 +136,9 @@ pub(crate) fn parse_agy_turns_with_text_limit(
                 );
             }
             Some("MODEL") => {
-                // AGY emits one assistant line per turn (the `type` field is
-                // typically `PLANNER_RESPONSE`; we don't gate on it — a
-                // renamed type would still be a recognized assistant turn,
-                // only the role-by-source gate flags the shape break).
+                if !is_agy_reply(&val) {
+                    continue;
+                }
                 let text = val.get("content").and_then(|c| c.as_str()).unwrap_or("");
                 let mut tool_calls = extract_agy_tool_calls(val.get("tool_calls"));
                 if text.trim().is_empty() && tool_calls.is_empty() {
@@ -170,6 +170,10 @@ pub(crate) fn parse_agy_turns_with_text_limit(
         last_assistant_message,
         saw_malformed,
     }
+}
+
+fn is_agy_reply(record: &serde_json::Value) -> bool {
+    record.get("type").and_then(|kind| kind.as_str()) == Some("PLANNER_RESPONSE")
 }
 
 /// Synthetic AgY user injections — the AGY equivalent of Claude Code's
@@ -409,6 +413,10 @@ mod contract_tests {
 #[cfg(test)]
 #[path = "agy_locator_tests.rs"]
 mod agy_locator_tests;
+
+#[cfg(test)]
+#[path = "agy_tool_result_tests.rs"]
+mod agy_tool_result_tests;
 
 #[cfg(test)]
 mod file_contract_tests {

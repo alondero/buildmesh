@@ -1491,7 +1491,7 @@ fn report_snapshots_cover_recent_harnesses_and_muse_turn_boundaries() {
         (
             TranscriptFormat::Agy,
             vec![
-                serde_json::json!({"source":"MODEL","created_at":"2026-09-25T12:00:00Z","content":"Done.","status":"DONE"}),
+                serde_json::json!({"source":"MODEL","type":"PLANNER_RESPONSE","created_at":"2026-09-25T12:00:00Z","content":"Done.","status":"DONE"}),
             ],
         ),
     ] {
@@ -1654,7 +1654,7 @@ fn file_report_cases() -> Vec<FileReportCase> {
             FileReportCase {
                 harness: "agy", format: TranscriptFormat::Agy,
                 shape: "agy brain/<conversation>/.system_generated/logs/transcript.jsonl",
-                valid: vec![r#"{"source":"MODEL","created_at":"2026-09-25T12:00:00Z","content":"Done.","status":"DONE"}"#.into()],
+                valid: vec![r#"{"source":"MODEL","type":"PLANNER_RESPONSE","created_at":"2026-09-25T12:00:00Z","content":"Done.","status":"DONE"}"#.into()],
                 text: "Done.", published_at_ms: 1_790_337_600_000, turn_finished: false,
                 shape_changed: r#"{"source":"USER_EXPLICIT"}"#,
                 unfinished: r#"{"source":"USER_EXPLICIT","created_at":"2026-09-25T12:00:00Z","content":"keep going"}"#,
@@ -2499,4 +2499,22 @@ fn the_deciding_classifier_travels_from_the_binding_into_the_recorded_classifica
     }
     let transition = advance(&mut run, &event);
     assert_eq!(transition.classifications[0].classifier, Some(decision));
+}
+
+#[test]
+fn agy_tool_result_is_work_in_progress_not_a_report() {
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("transcript.jsonl");
+    let call = r#"{"source":"MODEL","type":"PLANNER_RESPONSE","status":"DONE","created_at":"2026-09-25T12:00:00Z","tool_calls":[{"name":"run_command","args":{"CommandLine":"ls"}}]}"#;
+    let result = r#"{"source":"MODEL","type":"RUN_COMMAND","status":"DONE","created_at":"2026-09-25T12:00:01Z","content":"Created At: 2026-09-25T12:00:01Z\nCompleted At: 2026-09-25T12:00:02Z\nCommand exited with code 0."}"#;
+    fs::write(&path, format!("{call}\n{result}\n")).unwrap();
+    assert_eq!(
+        read_file(&path, TranscriptFormat::Agy).unwrap_err(),
+        ReportReadError::WorkInProgress
+    );
+
+    let answer = r#"{"source":"MODEL","type":"PLANNER_RESPONSE","status":"DONE","created_at":"2026-09-25T12:00:03Z","content":"Done."}"#;
+    fs::write(&path, format!("{call}\n{result}\n{answer}\n")).unwrap();
+    let snapshot = from_file(&path, TranscriptFormat::Agy).expect("the answer is the report");
+    assert_eq!(snapshot.text, "Done.");
 }
