@@ -14,6 +14,7 @@
 
 use super::super::model::AppPreferences;
 use super::super::store::PreferencesStore;
+use super::with_store;
 use crate::preferences::PairingVerification;
 use std::sync::mpsc;
 use std::sync::{Arc, Barrier};
@@ -389,4 +390,45 @@ fn a_store_and_its_clone_share_one_cache() {
         "a clone shares the cache, not a copy of it"
     );
     assert_eq!(clone.revision(), store.revision());
+}
+
+#[test]
+fn concurrent_settings_writers_do_not_undo_each_other() {
+    use crate::preferences::{set_harness_order_in, set_provider_account_order_in};
+
+    fn order(ids: [&str; 2], round: usize) -> Vec<String> {
+        let mut ids = ids.map(str::to_string).to_vec();
+        ids.rotate_left(round % 2);
+        ids
+    }
+
+    with_store(|store| {
+        let start = Arc::new(Barrier::new(2));
+        let harnesses = {
+            let (store, start) = (store.clone(), start.clone());
+            std::thread::spawn(move || {
+                start.wait();
+                for round in 0..60 {
+                    let written = order(["claude", "codex"], round);
+                    set_harness_order_in(&store, written.clone()).unwrap();
+                    assert_eq!(
+                        store.load().unwrap().harness_order,
+                        written,
+                        "round {round}: the account writer restored an older harness order"
+                    );
+                }
+            })
+        };
+        start.wait();
+        for round in 0..60 {
+            let written = order(["anthropic", "codex"], round);
+            set_provider_account_order_in(store, written.clone()).unwrap();
+            assert_eq!(
+                store.load().unwrap().provider_account_order,
+                written,
+                "round {round}: the harness writer restored an older account order"
+            );
+        }
+        harnesses.join().unwrap();
+    });
 }

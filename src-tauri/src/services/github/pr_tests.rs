@@ -816,7 +816,7 @@ fn init_repo_with_commit() -> (TempGitRepo, String) {
     let tmp = TempGitRepo::new();
     fs::create_dir_all(tmp.path()).unwrap();
     let mut options = git2::RepositoryInitOptions::new();
-    options.initial_head("main");
+    options.initial_head("main").unwrap();
     let repo = git2::Repository::init_opts(tmp.path(), &options).unwrap();
     let sig = git2::Signature::now("test", "test@example.com").unwrap();
     fs::write(tmp.path().join("file.txt"), "content").unwrap();
@@ -837,7 +837,7 @@ fn init_repo_unborn() -> (TempGitRepo, String) {
     let tmp = TempGitRepo::new();
     fs::create_dir_all(tmp.path()).unwrap();
     let mut options = git2::RepositoryInitOptions::new();
-    options.initial_head("main");
+    options.initial_head("main").unwrap();
     git2::Repository::init_opts(tmp.path(), &options).unwrap();
     let path = tmp.path().to_string_lossy().into_owned();
     (tmp, path)

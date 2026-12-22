@@ -23,10 +23,8 @@ import { useMeshOverlapReport } from '../../hooks/useMeshOverlapReport';
 import { nodeOverlapMarker } from '../../lib/meshOverlap';
 import { useMeshGitHubUrl } from '../../hooks/useMeshGitHubUrl';
 import { useElementVisibility } from '../../hooks/useElementVisibility';
-import { useClickOutside } from '../../hooks/useClickOutside';
-import { useAriaMenu } from '../../hooks/useAriaMenu';
+import { useContextMenu } from '../../hooks/useContextMenu';
 import { focusWithoutScroll, useSubmenu } from '../../hooks/useSubmenu';
-import { dropdownId } from '../../lib/dropdownId';
 import { getNodeStatusConfig, needsAgentAttention, signalCapabilitiesForNode } from '../../lib/status';
 import { NodeCluster } from './NodeCluster';
 import type { NodeActivityCluster } from '../../lib/nodeActivities';
@@ -391,28 +389,28 @@ function MeshItemView({
     onActivateNode(nodeId, focusTerminal);
   }, [onActivateNode]);
 
-  const [contextMenu, setContextMenu] = useState<{ x: number; y: number } | null>(null);
-  // Issue #735 — the menu container ref lets us measure its rendered size
-  // for clamping.
-  //
-  // Issue #837 — keyboard nav (Escape/Tab/Arrow/Home/End + auto-focus on
-  // open) is the shared `useAriaMenu` hook below.
-  const menuRef = useRef<HTMLDivElement>(null);
   // Issue #2464 — the mesh title is the row's keyboard-selectable control,
   // so it is also where the context menu returns focus. The header div it
   // replaced carried `tabIndex={-1}`: focusable, but inert — Enter and
   // Space on it had no effect, which is the trap the issue reports.
   const meshTitleRef = useRef<HTMLButtonElement>(null);
-  const [activeIndex, setActiveIndex] = useState(0);
   const toolsTriggerRef = useRef<HTMLButtonElement>(null);
   const toolsMenuId = `mesh-tools-${mesh.id}`;
   const tools = useSubmenu({ disabled: false, itemCount: MESH_TOOL_TABS.length });
   const { submenuOpen, submenuRef } = tools;
   const { url: githubUrl } = useMeshGitHubUrl(gitMeshId, gitPath);
   const [menuGithubUrl, setMenuGithubUrl] = useState<string | null>(null);
+  const contextMenu = useContextMenu({
+    surface: 'mesh',
+    id: mesh.id,
+    returnFocusRef: meshTitleRef,
+    submenu: tools,
+    contentKey: menuGithubUrl,
+  });
+  const { isOpen: contextMenuOpen, position: menuPosition, menuRef, activeIndex, setActiveIndex } = contextMenu;
   useEffect(() => {
-    if (contextMenu && githubUrl) setMenuGithubUrl(githubUrl);
-  }, [contextMenu, githubUrl]);
+    if (contextMenuOpen && githubUrl) setMenuGithubUrl(githubUrl);
+  }, [contextMenuOpen, githubUrl]);
 
   const rootActions = useMemo<MeshRootCommandAction[]>(() => {
     const actions: MeshRootCommandAction[] = [{ kind: 'terminal' }];
@@ -427,28 +425,12 @@ function MeshItemView({
   const githubMenuIndex = syncMenuIndex + 1;
 
   const runRootAction = async (action: MeshRootCommandAction) => {
-    closeContextMenu();
+    contextMenu.close();
     try {
       await launchMeshRootAction(mesh, action);
     } catch (error) {
       addToast('Mesh command', `Could not start ${meshRootActionLabel(action)}. ${formatError(error)}`);
     }
-  };
-
-  // Issue #735 — close the menu and return focus to the row. Used by
-  // Escape and any menuitem click so the user's focus stays predictable
-  // across menu interactions. The `requestAnimationFrame` runs after the
-  // unmount so the title ref is still attached when the focus() lands.
-  //
-  // Issue #2464 — focus lands on the mesh title, the one control in the
-  // row that a keyboard user can actually activate, so the user can carry
-  // straight on from the menu instead of sitting on a focusable-but-inert
-  // row.
-  const closeContextMenu = () => {
-    const trigger = meshTitleRef.current;
-    tools.closeSubmenu();
-    setContextMenu(null);
-    requestAnimationFrame(() => trigger?.focus({ preventScroll: true }));
   };
 
   const closeTools = () => {
@@ -481,7 +463,7 @@ function MeshItemView({
   };
 
   const openMeshFolder = async () => {
-    closeContextMenu();
+    contextMenu.close();
     try {
       await openInFileManager(mesh.path);
     } catch (error) {
@@ -489,69 +471,16 @@ function MeshItemView({
     }
   };
 
-  // Issue #837 — the WAI-ARIA keyboard handler + auto-focus on open
-  // are the shared `useAriaMenu` hook. The hook attaches the
-  // document-level keydown listener only while `enabled` is true
-  // (gated on `contextMenu` being open) and re-runs the auto-focus
-  // layout effect on every open flip — so `closeContextMenu()`'s
-  // trigger-focus return is the only thing left here.
-  useAriaMenu({
-    rootRef: menuRef,
-    itemSelector: ':scope > [role="menuitem"], :scope > [role="presentation"] > [role="menuitem"]',
-    activeIndex,
-    setActiveIndex,
-    onClose: closeContextMenu,
-    enabled: !!contextMenu,
-    // Force-sync remains visible while a sync is running, but shouldn't
-    // take focus or interrupt arrow navigation during that interval.
-    skipDisabled: true,
-  });
-
-  // Issue #814 — outside-mousedown close goes through the shared
-  // `useClickOutside` hook. `mesh.id` scopes the selector so two
-  // sidebar meshes with open context menus don't interfere.
-  //
-  // Issue #1264 — prefix the selector with the surface tag so a
-  // mesh-keyed context menu can't collide with a node-keyed context
-  // menu on the same numeric id (both autoincrement from the same
-  // SQLite sequence, so collisions are routine). Mirrors the prefix
-  // applied in `NodeItem` and the Terminal context menu.
-  useClickOutside<string>(contextMenu ? dropdownId('mesh', mesh.id) : null, () => closeContextMenu());
-
-  // Issue #735 — viewport clamping. Runs after the menu mounts so we can
-  // read its rendered size; pushes the position back into state if it
-  // would overflow the right or bottom edge. `useLayoutEffect` keeps the
-  // adjustment off-screen so the user never sees the over-large position.
-  //
-  // Issue #837 — this `setState` repositioning shape is OUT OF SCOPE for
-  // the shared `useViewportClamp` hook (which only handles `translateY`).
-  // The mesh context menu is anchored at the right-click point (not at a
-  // trigger), so a `transform` doesn't help — we need to rewrite the
-  // `{x, y}` state object. Leaving it alone keeps the behaviour
-  // identical to pre-#837.
-  useLayoutEffect(() => {
-    if (!contextMenu) return;
-    const el = menuRef.current;
-    if (!el) return;
-    const vw = window.innerWidth;
-    const vh = window.innerHeight;
-    const MARGIN = 4;
-    const nextX = Math.max(MARGIN, Math.min(contextMenu.x, vw - el.offsetWidth - MARGIN));
-    const nextY = Math.max(MARGIN, Math.min(contextMenu.y, vh - el.offsetHeight - MARGIN));
-    if (nextX === contextMenu.x && nextY === contextMenu.y) return;
-    setContextMenu({ x: nextX, y: nextY });
-  }, [contextMenu, menuGithubUrl]);
-
   useLayoutEffect(() => {
     const submenu = submenuRef.current;
     const wrapper = toolsTriggerRef.current?.parentElement;
     const menu = menuRef.current;
-    if (!contextMenu || !submenu || !wrapper || !menu) return;
+    if (!menuPosition || !submenu || !wrapper || !menu) return;
 
     const position = () => {
       const margin = 4;
-      const x = contextMenu.x + menu.clientLeft + wrapper.offsetLeft;
-      const y = contextMenu.y + menu.clientTop + wrapper.offsetTop;
+      const x = menuPosition.x + menu.clientLeft + wrapper.offsetLeft;
+      const y = menuPosition.y + menu.clientTop + wrapper.offsetTop;
       const maxX = window.innerWidth - submenu.offsetWidth - margin;
       const maxY = window.innerHeight - submenu.offsetHeight - margin;
       const right = x + wrapper.offsetWidth;
@@ -562,7 +491,7 @@ function MeshItemView({
     position();
     window.addEventListener('resize', position);
     return () => window.removeEventListener('resize', position);
-  }, [contextMenu, menuGithubUrl, submenuOpen, submenuRef]);
+  }, [menuPosition, menuRef, menuGithubUrl, submenuOpen, submenuRef]);
 
   const dotSummary = useMemo(() => {
     const labels = members.map((node) => getNodeStatusConfig(node).label);
@@ -588,10 +517,8 @@ function MeshItemView({
       <div
         onClick={() => onSelectMesh(mesh.id)}
         onContextMenu={(e) => {
-          e.preventDefault();
-          tools.closeSubmenu();
           setMenuGithubUrl(githubUrl);
-          setContextMenu({ x: e.clientX, y: e.clientY });
+          contextMenu.openAt(e);
         }}
         className={`group/mesh rounded-lg p-1 cursor-pointer transition-colors ${
           isSelected ? 'bg-bg-card' : 'hover:bg-bg-card-hover/60'
@@ -774,30 +701,14 @@ function MeshItemView({
           Portaled to `document.body` so `position:fixed` is not
           retargeted by this row's dnd-kit `transform` (sortable
           containing block). */}
-      {contextMenu && createPortal(
+      {contextMenuOpen && createPortal(
         <div
-          ref={menuRef}
-          // Issue #814 — scoped attribute for `useClickOutside`. `mesh.id`
-          // ensures sibling meshes' menus don't satisfy this menu's
-          // "inside" check.
-          // Issue #1264 — prefix with the surface tag so a mesh-keyed
-          // menu can't collide with a node- or terminal-keyed menu that
-          // shares the same numeric id.
-          data-dropdown-for={dropdownId('mesh', mesh.id)}
-          // Issue #735 — WAI-ARIA `menu` role; `aria-labelledby` points at
-          // the mesh-name span added above so screen readers can announce
-          // the menu's accessible name. Viewport clamping happens in the
-          // `useLayoutEffect` above; `style={{ top, left }}` reflects the
-          // potentially-repositioned coordinates.
-          role="menu"
+          {...contextMenu.menuProps}
           aria-labelledby={`mesh-item-name-${mesh.id}`}
           className="fixed bg-bg-overlay border border-border-default rounded-md shadow-md animate-scale-in origin-top-left z-[100] py-1 min-w-[180px] max-w-[calc(100vw-8px)]"
-          style={{ top: contextMenu.y, left: contextMenu.x }}
           onFocus={(e) => {
             if (!toolsTriggerRef.current?.parentElement?.contains(e.target)) tools.closeSubmenu();
           }}
-          onMouseDown={(e) => e.stopPropagation()}
-          onContextMenu={(e) => { e.preventDefault(); e.stopPropagation(); }}
         >
           <button
             role="menuitem"
@@ -824,7 +735,7 @@ function MeshItemView({
             role="menuitem"
             tabIndex={activeIndex === manageCommandsIndex ? 0 : -1}
             onClick={() => {
-              closeContextMenu();
+              contextMenu.close();
               enterMesh(mesh.id, { probeTab: 'properties', projectSettingsView: 'commands' });
             }}
             className={MENU_ROW_CLASS}
@@ -851,15 +762,6 @@ function MeshItemView({
               tabIndex={activeIndex === toolsMenuIndex ? 0 : -1}
               onFocus={() => setActiveIndex(toolsMenuIndex)}
               onClick={tools.openSubmenuViaKeyboard}
-              onKeyDown={(e) => {
-                if (e.key === 'ArrowRight') {
-                  e.preventDefault();
-                  tools.openSubmenuViaKeyboard();
-                } else if (e.key === 'ArrowLeft' && submenuOpen) {
-                  e.preventDefault();
-                  closeTools();
-                }
-              }}
               className={MENU_ROW_CLASS}
             >
               <LayoutGridIcon className={MENU_ICON_CLASS} />
@@ -883,7 +785,7 @@ function MeshItemView({
                       role="menuitem"
                       tabIndex={-1}
                       className={MENU_ROW_CLASS}
-                      onClick={() => { closeContextMenu(); enterMesh(mesh.id, { probeTab: tab }); }}
+                      onClick={() => { contextMenu.close(); enterMesh(mesh.id, { probeTab: tab }); }}
                     >
                       <Icon className={MENU_ICON_CLASS} />
                       {label}
@@ -896,7 +798,7 @@ function MeshItemView({
           <button
             role="menuitem"
             tabIndex={activeIndex === syncMenuIndex ? 0 : -1}
-            onClick={() => { closeContextMenu(); void handleSync(); }}
+            onClick={() => { contextMenu.close(); void handleSync(); }}
             disabled={syncing}
             className={`${MENU_ROW_CLASS} disabled:opacity-50`}
           >
@@ -913,7 +815,7 @@ function MeshItemView({
               role="menuitem"
               tabIndex={activeIndex === githubMenuIndex ? 0 : -1}
               onClick={() => {
-                closeContextMenu();
+                contextMenu.close();
                 openLink(menuGithubUrl);
               }}
               className={MENU_ROW_CLASS}
@@ -927,7 +829,7 @@ function MeshItemView({
               role="menuitem"
               tabIndex={activeIndex === githubMenuIndex + (menuGithubUrl ? 1 : 0) ? 0 : -1}
               onClick={() => {
-                closeContextMenu();
+                contextMenu.close();
                 void markChannelRead(mesh.id, Date.now());
               }}
               className={MENU_ROW_CLASS}

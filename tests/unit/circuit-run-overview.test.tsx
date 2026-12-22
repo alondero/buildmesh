@@ -226,6 +226,7 @@ describe('Overview tab on a circuit card', () => {
   it('changes review rounds on a paused run, shows pending and errors, and refreshes saved values', async () => {
     const review = overview();
     review.review_round_limit = 5;
+    review.review_round_budget = 5;
     review.run.state = 'paused';
     review.run.context_json = '{"retry.attempt":"4","retry.max_retries":"5"}';
     review.graph = { version: 3, nodes: [
@@ -249,6 +250,7 @@ describe('Overview tab on a circuit card', () => {
     expect(onRefresh).toHaveBeenCalledOnce();
     review.run.context_json = '{"retry.attempt":"4","review.round_limit":"1"}';
     review.review_round_limit = 1;
+    review.review_round_budget = 1;
     view.rerender(<CircuitRunOverview {...props} overview={{ ...review }} />);
     expect(select.value).toBe('1');
     vi.mocked(setCircuitReviewRoundLimit).mockRejectedValueOnce(new Error('Could not save rounds'));
@@ -258,6 +260,7 @@ describe('Overview tab on a circuit card', () => {
     expect(select.disabled).toBe(false);
     review.run.context_json = '{"retry.attempt":"12","retry.max_retries":"unlimited","review.round_limit":"0"}';
     review.review_round_limit = 0;
+    review.review_round_budget = 0;
     review.steps = [step('verdict', 'running', { attempt: 12 })];
     view.rerender(<CircuitRunOverview {...props} overview={{ ...review }} />);
     expect(select.value).toBe('0');
@@ -285,7 +288,7 @@ describe('Overview tab on a circuit card', () => {
 
   it('carries circuit status on the Overview tab instead of a strip above the terminal', async () => {
     vi.mocked(circuitRunOverview).mockResolvedValue(overview({
-      review_round_limit: 5,
+      review_round_limit: 5, review_round_budget: 5,
       run: { ...overview().run, context_json: '{"retry.attempt":"2"}' },
     }));
     render(card());
@@ -399,7 +402,7 @@ describe('Overview panel', () => {
 
   const reviewingRoundTwo = (): Overview => overview({
     circuit_name: 'Review',
-    review_round_limit: 3,
+    review_round_limit: 3, review_round_budget: 3,
     run: {
       ...overview().run, source_agent_node_id: 1,
       context_json: JSON.stringify({

@@ -75,7 +75,7 @@ const run = (state, context, over = {}) => ({
   context_json: JSON.stringify(context), created_at: at(0), updated_at: at(30), attention_dismissed_at: null, ...over,
 });
 
-const base = { circuit_name: 'Review', graph, review_round_limit: 5 };
+const base = { circuit_name: 'Review', graph, review_round_limit: 5, review_round_budget: 5 };
 const roundOneContext = {
   'retry.attempt': '2', 'retry.max_retries': '5',
   'node.verdict.review_verdict': 'changes_requested', 'node.verdict.review_verdict_attempt': '1',

@@ -317,7 +317,7 @@ export function CircuitRunCard({
           </span>
           {reviewCircuit && context['retry.attempt'] && context['retry.max_retries'] && (
             <span className="text-micro text-text-muted" data-testid={`run-review-rounds-${run.id}`}>
-              {reviewRoundLabel(context)}
+              {reviewRoundLabel(context, detail.review_round_limit)}
             </span>
           )}
         </span>

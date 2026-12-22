@@ -86,7 +86,7 @@ fun LaunchMenuSheet(label: String, options: List<JsonObject>, enabled: Boolean,
     ModalBottomSheet(onDismissRequest = { if (enabled) onDismiss() }, sheetState = sheetState,
         properties = ModalBottomSheetProperties(shouldDismissOnBackPress = enabled)) {
         Text(label, style = MaterialTheme.typography.titleLarge, modifier = Modifier.padding(horizontal = 24.dp))
-        TextButton(enabled = enabled, onClick = onDismiss, modifier = Modifier.padding(horizontal = 12.dp)) { Text("Cancel") }
+        MeshTextButton(quiet = true, enabled = enabled, onClick = onDismiss, modifier = Modifier.padding(horizontal = 12.dp)) { Text("Cancel") }
         LazyColumn(Modifier.fillMaxWidth().weight(1f, fill = false)) {
             if (defaultLabel != null && onDefault != null) item {
                 ListItem(headlineContent = { Text(defaultLabel) },
@@ -125,7 +125,7 @@ fun LaunchPicker(label: String, options: List<JsonObject>, value: String, onSele
     var open by remember { mutableStateOf(false) }
     val selection = options.firstOrNull { it.text("id") == value }
     val selectedLabel = if (value.isEmpty()) defaultLabel else selection?.text("label") ?: "Previous choice unavailable"
-    OutlinedButton(colors = buildmeshSelectorColors(), border = buildmeshSelectorBorder(),
+    OutlinedButton(colors = buildmeshSelectorColors(), shape = MaterialTheme.shapes.small, border = buildmeshSelectorBorder(),
         enabled = enabled, onClick = { open = true },
         modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp)
             .semantics { contentDescription = "$label: $selectedLabel" }) {

@@ -168,10 +168,12 @@ pub fn set_harness_order_in(
     store: &super::super::store::PreferencesStore,
     order: Vec<String>,
 ) -> Result<(), String> {
-    let mut prefs = store.load()?;
     let incoming = dedupe_keeping_first(order.into_iter().filter(|id| id != "terminal"));
-    prefs.harness_order = merge_harness_order(&prefs.harness_order, incoming);
-    store.save(prefs)
+    store
+        .update(|prefs| {
+            prefs.harness_order = merge_harness_order(&prefs.harness_order, incoming);
+        })
+        .map(drop)
 }
 
 /// Dedupe an id sequence keeping the first occurrence of each id, preserving
@@ -246,15 +248,22 @@ pub fn merge_detected_profiles_in(
     store: &super::super::store::PreferencesStore,
     detected: Vec<HarnessProfile>,
 ) -> Result<usize, String> {
-    let mut prefs = store.load()?;
-    let before = prefs.harness_profiles.len();
+    if merge_profiles(&mut store.load()?.harness_profiles, detected.clone()) == (0, false) {
+        return Ok(0);
+    }
+    let mut added = 0;
+    store.update(|prefs| added = merge_profiles(&mut prefs.harness_profiles, detected).0)?;
+    Ok(added)
+}
+
+fn merge_profiles(
+    profiles: &mut Vec<HarnessProfile>,
+    detected: Vec<HarnessProfile>,
+) -> (usize, bool) {
+    let before = profiles.len();
     let mut executable_updated = false;
     for profile in detected {
-        if let Some(existing) = prefs
-            .harness_profiles
-            .iter_mut()
-            .find(|p| p.id == profile.id)
-        {
+        if let Some(existing) = profiles.iter_mut().find(|p| p.id == profile.id) {
             // Refresh only the resolved executable. Never touch the
             // user's `name` / `runtime` / `wsl_distro` — those are
             // user-owned (issue #1773 review: a stored
@@ -265,14 +274,10 @@ pub fn merge_detected_profiles_in(
                 executable_updated = true;
             }
         } else {
-            prefs.harness_profiles.push(profile);
+            profiles.push(profile);
         }
     }
-    let added = prefs.harness_profiles.len() - before;
-    if added > 0 || executable_updated {
-        store.save(prefs)?;
-    }
-    Ok(added)
+    (profiles.len() - before, executable_updated)
 }
 
 /// Resolve a stored `provider`/profile id to the legacy [`Provider`] executor

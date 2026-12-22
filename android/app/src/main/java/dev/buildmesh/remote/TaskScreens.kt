@@ -18,6 +18,7 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import kotlinx.serialization.json.*
 
@@ -52,11 +53,11 @@ fun NodeScreen(node: JsonObject, vm: BuildmeshViewModel, terminal: () -> Unit, c
     val fits = runCatching { inputBody(draft.trim() + "\r") }.isSuccess
     Column(Modifier.fillMaxSize().imePadding()) {
         Column(Modifier.weight(1f).fillMaxWidth().verticalScroll(rememberScrollState()).padding(20.dp), verticalArrangement = Arrangement.spacedBy(16.dp)) {
-            Text("${node.text("provider")} · ${node.text("branch")}", color = MeshColors.secondary)
-            if (node.text("signal_health") in setOf("unavailable", "degraded")) Text("Session observation: ${node.text("signal_health")}. Check the terminal for current activity.", color = MeshColors.amber)
+            Text("${nodeProviderLabel(node, state.providers)} · ${node.text("branch")}", color = MeshColors.secondary)
+            if (node.text("signal_health") in setOf("unavailable", "degraded")) Text("Session observation: ${node.text("signal_health")}. Check the terminal for current activity.", color = MeshColors.amberStrong)
             if (node.text("signal_health") == "unverified") Text("Session observation has not been verified yet.", color = MeshColors.secondary)
             if (waiting) {
-                SectionHeading("Agent request", color = MeshColors.amber)
+                SectionHeading("Agent request", color = MeshColors.amberStrong, inset = false)
                 requestText?.let { Text(it) }
                 turnText?.let { Text(it) }
                 if (requestText == null && turnText == null) Text("No request text received yet. Open the terminal to inspect what the agent needs.", color = MeshColors.secondary)
@@ -65,14 +66,16 @@ fun NodeScreen(node: JsonObject, vm: BuildmeshViewModel, terminal: () -> Unit, c
                     Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
                         choices.forEach { choice ->
                             OutlinedButton(
-                                colors = buildmeshSecondaryButtonColors(), shape = MaterialTheme.shapes.small,
+                                colors = ButtonDefaults.outlinedButtonColors(contentColor = MeshColors.text), shape = MaterialTheme.shapes.small,
+                                border = BorderStroke(1.dp, MeshColors.borderStrong),
+                                contentPadding = PaddingValues(horizontal = 12.dp, vertical = 8.dp),
                                 enabled = canReply,
                                 onClick = {
                                     draft = choice
                                     vm.saveDraft("reply-$id", choice)
                                 },
                                 modifier = Modifier.fillMaxWidth().heightIn(min = 44.dp),
-                            ) { Text(choice) }
+                            ) { Text(choice, Modifier.fillMaxWidth()) }
                         }
                     }
                     Text("Tap an answer to fill the reply box, then press Send.", style = MaterialTheme.typography.bodySmall, color = MeshColors.secondary)
@@ -84,8 +87,8 @@ fun NodeScreen(node: JsonObject, vm: BuildmeshViewModel, terminal: () -> Unit, c
                 turnText?.let { Text(it) }
             }
         Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            Text("Agent controls", style = MaterialTheme.typography.titleMedium)
-            FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            SectionHeading("Agent controls", inset = false)
+            FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 OutlinedButton(colors = buildmeshSecondaryButtonColors(), shape = MaterialTheme.shapes.small,
                     enabled = !state.busy && !renaming,
                     onClick = {
@@ -99,7 +102,7 @@ fun NodeScreen(node: JsonObject, vm: BuildmeshViewModel, terminal: () -> Unit, c
                         onClick = { vm.restartNode(id) }) { Text(if (showResume) "Resume agent" else "Restart agent") }
                 }
                 OutlinedButton(
-                    colors = ButtonDefaults.outlinedButtonColors(contentColor = MaterialTheme.colorScheme.error),
+                    colors = ButtonDefaults.outlinedButtonColors(contentColor = MeshColors.redStrong),
                     border = BorderStroke(1.dp, MaterialTheme.colorScheme.error),
                     shape = MaterialTheme.shapes.small,
                     enabled = !state.busy,
@@ -126,9 +129,9 @@ fun NodeScreen(node: JsonObject, vm: BuildmeshViewModel, terminal: () -> Unit, c
         }
         Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             Button(colors = buildmeshButtonColors(), shape = MaterialTheme.shapes.small, onClick = terminal, modifier = Modifier.fillMaxWidth()) { Text("Open terminal") }
-            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                OutlinedButton(colors = buildmeshSecondaryButtonColors(), shape = MaterialTheme.shapes.small, onClick = changes, modifier = Modifier.weight(1f)) { Text("Review changes") }
-                OutlinedButton(colors = buildmeshSecondaryButtonColors(), shape = MaterialTheme.shapes.small, onClick = createPr, modifier = Modifier.weight(1f)) { Text("Create pull request") }
+            Row(Modifier.fillMaxWidth().height(IntrinsicSize.Min), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                OutlinedButton(colors = buildmeshSecondaryButtonColors(), shape = MaterialTheme.shapes.small, onClick = changes, contentPadding = PaddingValues(horizontal = 12.dp, vertical = 8.dp), modifier = Modifier.weight(1f).fillMaxHeight()) { Text("Review changes", textAlign = TextAlign.Center) }
+                OutlinedButton(colors = buildmeshSecondaryButtonColors(), shape = MaterialTheme.shapes.small, onClick = createPr, contentPadding = PaddingValues(horizontal = 12.dp, vertical = 8.dp), modifier = Modifier.weight(1f).fillMaxHeight()) { Text("Create pull request", textAlign = TextAlign.Center) }
             }
             if (node.text("provider") != "terminal") StartReviewButton(id, vm, Modifier.fillMaxWidth())
         }
@@ -139,7 +142,7 @@ fun NodeScreen(node: JsonObject, vm: BuildmeshViewModel, terminal: () -> Unit, c
             Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                 HorizontalDivider(color = MeshColors.borderStrong)
                 Column(Modifier.padding(horizontal = 12.dp, vertical = 8.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                    if (!fits) Text("Reply is too long. Use the terminal for longer text.", color = MeshColors.amber)
+                    if (!fits) Text("Reply is too long. Use the terminal for longer text.", color = MeshColors.amberStrong)
                     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.Bottom) {
                         OutlinedTextField(
                             colors = buildmeshTextFieldColors(), enabled = !state.busy && canReply,
@@ -166,16 +169,16 @@ fun NodeScreen(node: JsonObject, vm: BuildmeshViewModel, terminal: () -> Unit, c
             text = {
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     Text("Stop this agent and remove it from Work? Its worktree and files will be kept.")
-                    if (closeError.isNotEmpty()) Text(closeError, color = MaterialTheme.colorScheme.error)
+                    if (closeError.isNotEmpty()) Text(closeError, color = MeshColors.redStrong)
                 }
             },
             confirmButton = {
-                TextButton(enabled = !state.busy, onClick = {
+                MeshTextButton(enabled = !state.busy, onClick = {
                     closeAttempted = true
                     vm.closeNode(id) { confirmingClose = false; onClosed() }
-                }) { Text(if (state.busy && closeAttempted) "Closing…" else "Close agent", color = MaterialTheme.colorScheme.error) }
+                }) { Text(if (state.busy && closeAttempted) "Closing…" else "Close agent", color = MeshColors.redStrong) }
             },
-            dismissButton = { TextButton(enabled = !state.busy, onClick = { confirmingClose = false }) { Text("Cancel") } },
+            dismissButton = { MeshTextButton(quiet = true, enabled = !state.busy, onClick = { confirmingClose = false }) { Text("Cancel") } },
         )
     }
 }
@@ -259,7 +262,7 @@ fun TaskScreen(state: RemoteState, vm: BuildmeshViewModel, selectedMesh: Long, s
                 }) { Icon(Icons.Default.Mic, contentDescription = "Dictate task") }
             },
         )
-        speechError?.let { Text(it, color = MeshColors.amber) }
+        speechError?.let { Text(it, color = MeshColors.amberStrong) }
         vm.api?.let { api ->
             OutlinedButton(
                 colors = buildmeshSecondaryButtonColors(),
@@ -283,11 +286,11 @@ fun TaskScreen(state: RemoteState, vm: BuildmeshViewModel, selectedMesh: Long, s
         LaunchPicker("Launch configuration", options, launch, selectLaunch, enabled = !state.busy,
             defaultLabel = defaultName?.let { "Mesh default ($it)" } ?: "Mesh default")
         val unavailable = if (launch.isNotEmpty() && chosen == null) "Previous launch unavailable. Choose another launch or Mesh default." else chosen?.text("unavailable_reason").orEmpty()
-        if (unavailable.isNotEmpty()) Text(unavailable, color = MeshColors.amber)
-        if (options.isEmpty()) Text("No launch configuration is available. Configure an agent harness on the desktop.", color = MeshColors.amber)
-        if (promptRejected) Text("${chosen?.text("label")} can't take an initial prompt. Clear the prompt to open a plain session, or choose another launch configuration.", color = MeshColors.amber)
+        if (unavailable.isNotEmpty()) Text(unavailable, color = MeshColors.amberStrong)
+        if (options.isEmpty()) Text("No launch configuration is available. Configure an agent harness on the desktop.", color = MeshColors.amberStrong)
+        if (promptRejected) Text("${chosen?.text("label")} can't take an initial prompt. Clear the prompt to open a plain session, or choose another launch configuration.", color = MeshColors.amberStrong)
         val fits = prompt.toByteArray(Charsets.UTF_8).size <= 16_000
-        if (!fits) Text("The prompt must be at most 16000 bytes.", color = MeshColors.amber)
+        if (!fits) Text("The prompt must be at most 16000 bytes.", color = MeshColors.amberStrong)
         Button(colors = buildmeshButtonColors(), shape = MaterialTheme.shapes.small, enabled = !state.busy && speechNamespace == null && mesh != null && unavailable.isEmpty() && !promptRejected && fits, onClick = {
             val key = operationKey.ifEmpty { newOperationKey() }
             operationKey = key

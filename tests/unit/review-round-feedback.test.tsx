@@ -17,7 +17,7 @@ const overview = (id = 10, round = 3): CircuitRunOverview => ({
   graph: { version: 3, nodes: [{ id: 'verdict', type: { type: 'review_verdict', target_node_id: null } }], edges: [] },
   steps: [{ id: 1, run_id: id, node_id: 'verdict', attempt: round, status: 'completed', outcome: 'completed',
     agent_node_id: null, error_message: null, started_at: null, completed_at: null }],
-  circuit_name: 'Review', review_round_limit: 5, attention: { revision: 1, checkpoints: [], pushes: [] },
+  circuit_name: 'Review', review_round_limit: 5, review_round_budget: 5, attention: { revision: 1, checkpoints: [], pushes: [] },
 });
 
 const history = (): CircuitEvidenceView => ({ entries: [
