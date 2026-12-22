@@ -1791,7 +1791,7 @@ fn run_always(conn: &Connection, step: AlwaysStep) -> SqlResult<()> {
                      WHERE s.agent_node_id IS NOT NULL
                        AND a.status != 'archived'
                        AND s.agent_node_id IS NOT r.source_agent_node_id
-                       AND json_extract(r.context_json, '$.\"cleanup.pending\"') = '1'",
+                       AND json_extract(CASE WHEN json_valid(r.context_json) THEN r.context_json ELSE '{}' END, '$.\"cleanup.pending\"') = '1'",
                     [],
                 )?;
             }

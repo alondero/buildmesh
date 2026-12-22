@@ -1,3 +1,4 @@
+use super::super::restart::{reconcile_active_run, StartupReconcile};
 use super::*;
 use crate::circuit::context::CircuitContext;
 use crate::circuit::stepper::StepView;
@@ -221,4 +222,76 @@ fn an_undecodable_graph_fails_the_run_even_while_reads_are_busy() {
     };
     fail_corrupt_run(view.run_id, &payload).unwrap();
     assert_eq!(step(view.run_id, "__graph__").status, "failed");
+}
+
+fn attach_agent_without_a_worktree(view: &RunView) {
+    let missing = "/tmp/run-failure/vanished-worktree";
+    let node = db::create_agent_node(db::NewAgentNode {
+        mesh_id: active(view.run_id).run.mesh_id,
+        name: "vanished",
+        path: missing,
+        branch: "main",
+        env: crate::models::EnvType::Windows,
+        provider: "claude",
+        worktree_name: None,
+        source_issue: None,
+        source_pr: None,
+        source_pr_pinned_sha: None,
+        use_worktree: true,
+        head_repo_owner: None,
+        head_repo_clone_url: None,
+        worktree_path: None,
+        spawn_configuration: None,
+    })
+    .unwrap();
+    db::write_conn()
+        .execute(
+            "UPDATE autopilot_circuit_run_steps SET agent_node_id=?2 WHERE run_id=?1",
+            [view.run_id, node.id],
+        )
+        .unwrap();
+}
+
+#[test]
+fn a_startup_check_that_could_not_read_is_retried_before_the_run_is_driven() {
+    let _db = db::test_support::isolated();
+    let view = running_run(1);
+    attach_agent_without_a_worktree(&view);
+    let runs = [active(view.run_id)];
+    let mut startup = StartupReconcile::default();
+    assert!(startup.holds(view.run_id));
+
+    let held = db::test_support::saturate_readers();
+    startup.settle(&runs, |active| reconcile_active_run(None, active));
+    drop(held);
+    assert!(startup.holds(view.run_id));
+    assert!(!startup.is_settled());
+    assert_eq!(state(view.run_id), "running");
+
+    startup.settle(&runs, |active| reconcile_active_run(None, active));
+    assert!(startup.is_settled());
+    assert!(!startup.holds(view.run_id));
+    assert_eq!(state(view.run_id), "failed");
+    assert_eq!(step(view.run_id, "spawn").status, "cancelled");
+}
+
+#[test]
+fn a_run_that_starts_after_launch_is_not_judged_by_the_startup_check() {
+    let _db = db::test_support::isolated();
+    let deferred = running_run(1);
+    let mut startup = StartupReconcile::default();
+    startup.settle(&[active(deferred.run_id)], |_| false);
+
+    let started_later = running_run(1);
+    let mut checked = Vec::new();
+    startup.settle(
+        &[active(deferred.run_id), active(started_later.run_id)],
+        |active| {
+            checked.push(active.run.id);
+            true
+        },
+    );
+
+    assert_eq!(checked, [deferred.run_id]);
+    assert!(!startup.holds(started_later.run_id));
 }

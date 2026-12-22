@@ -181,14 +181,56 @@ pub(super) fn reconcile_lineage_target(
     }
 }
 
-fn end_run_with_lost_agent(app: &AppHandle, view: &RunView, node_id: &str, reason: &str) {
+fn end_run_with_lost_agent(
+    app: Option<&AppHandle>,
+    view: &RunView,
+    node_id: &str,
+    reason: &str,
+) -> bool {
     match fail_run_with_lost_agent(view, node_id, reason) {
-        Ok(()) => emit_run_updated(Some(app), view.run_id, RunState::Failed.as_db_str()),
-        Err(error) => tracing::warn!(
-            "circuits: run {} could not be failed for its lost agent: {}",
-            view.run_id,
-            error
-        ),
+        Ok(()) => {
+            emit_run_updated(app, view.run_id, RunState::Failed.as_db_str());
+            true
+        }
+        Err(error) => {
+            tracing::warn!(
+                "circuits: run {} could not be failed for its lost agent: {}",
+                view.run_id,
+                error
+            );
+            false
+        }
+    }
+}
+
+#[derive(Default)]
+pub struct StartupReconcile {
+    unsettled: Option<HashSet<i64>>,
+}
+
+impl StartupReconcile {
+    pub(super) fn is_settled(&self) -> bool {
+        self.unsettled.as_ref().is_some_and(HashSet::is_empty)
+    }
+
+    pub(super) fn holds(&self, run_id: i64) -> bool {
+        self.unsettled
+            .as_ref()
+            .is_none_or(|unsettled| unsettled.contains(&run_id))
+    }
+
+    pub(super) fn settle(
+        &mut self,
+        runs: &[db::ActiveCircuitRun],
+        mut reconcile: impl FnMut(&db::ActiveCircuitRun) -> bool,
+    ) {
+        let unsettled = runs
+            .iter()
+            .filter(|active| active.run.state == "running" && self.holds(active.run.id))
+            .filter(|active| !reconcile(active))
+            .map(|active| active.run.id)
+            .collect();
+        self.unsettled = Some(unsettled);
     }
 }
 
@@ -200,7 +242,7 @@ fn end_run_with_lost_agent(app: &AppHandle, view: &RunView, node_id: &str, reaso
 /// "retry": re-running a half-attached spawn would double-spawn into a
 /// worktree whose state we can't verify, so an unrecoverable step fails
 /// loudly instead.
-pub fn startup_reconcile_pass(app: &AppHandle) {
+pub fn startup_reconcile_pass(app: &AppHandle, startup: &mut StartupReconcile) {
     let runs = match db::list_active_circuit_runs() {
         Ok(r) => r,
         Err(e) => {
@@ -211,135 +253,143 @@ pub fn startup_reconcile_pass(app: &AppHandle) {
             return;
         }
     };
-    for active in runs {
-        if active.run.state != "running" {
-            continue; // pending runs start via the normal trigger path
+    startup.settle(&runs, |active| reconcile_active_run(Some(app), active));
+}
+
+pub(super) fn reconcile_active_run(app: Option<&AppHandle>, active: &db::ActiveCircuitRun) -> bool {
+    let mut settled = true;
+    // Reconcile in-flight runs even on disabled circuits: the orphan
+    // sweep must free lost-agent slots regardless of the enabled flag.
+    // (run_pass drives disabled running/paused to completion for the
+    // same reason — disabling parks NEW work, not in-flight work.)
+    let (graph, context) = match load_run_payload(active) {
+        RunPayload::Ready { graph, context } => (graph, context.runtime()),
+        RunPayload::Unavailable(error) => {
+            tracing::warn!("circuits: run {} {}", active.run.id, error);
+            return false;
         }
-        // Reconcile in-flight runs even on disabled circuits: the orphan
-        // sweep must free lost-agent slots regardless of the enabled flag.
-        // (run_pass drives disabled running/paused to completion for the
-        // same reason — disabling parks NEW work, not in-flight work.)
-        let (graph, context) = match load_run_payload(&active) {
-            RunPayload::Ready { graph, context } => (graph, context.runtime()),
-            RunPayload::Unavailable(error) => {
-                tracing::warn!("circuits: run {} {}", active.run.id, error);
-                continue;
-            }
-            RunPayload::Corrupt(payload) => {
-                end_corrupt_run(app, active.run.id, &payload);
-                continue;
-            }
+        RunPayload::Corrupt(payload) => {
+            end_corrupt_run(app, active.run.id, &payload);
+            return true;
+        }
+    };
+    let steps = match load_steps(active.run.id) {
+        Ok(s) => s,
+        Err(e) => {
+            tracing::warn!("circuits: run {} step load failed: {}", active.run.id, e);
+            return false;
+        }
+    };
+    let view = RunView {
+        run_id: active.run.id,
+        graph,
+        context,
+        steps,
+        state: RunState::from_db_str(&active.run.state),
+    };
+    for step in view
+        .steps
+        .iter()
+        .filter(|s| s.status == StepStatus::Running)
+    {
+        let Some(node) = view.graph.node(&step.node_id) else {
+            continue;
         };
-        let steps = match load_steps(active.run.id) {
-            Ok(s) => s,
-            Err(e) => {
-                tracing::warn!("circuits: run {} step load failed: {}", active.run.id, e);
-                continue;
-            }
-        };
-        let view = RunView {
-            run_id: active.run.id,
-            graph,
-            context,
-            steps,
-            state: RunState::from_db_str(&active.run.state),
-        };
-        for step in view
-            .steps
-            .iter()
-            .filter(|s| s.status == StepStatus::Running)
-        {
-            let Some(node) = view.graph.node(&step.node_id) else {
-                continue;
-            };
-            match &node.kind {
-                CircuitNodeKind::SpawnAgentNode { .. } => {
-                    let lookup = step
-                        .agent_node_id
-                        .map(|id| agent_lookup_for_observation(id, db::get_agent_node_by_id(id)))
-                        .transpose();
-                    let agent = match lookup {
-                        Ok(agent) => agent.flatten(),
-                        Err(_) => continue,
-                    };
-                    let node_state = agent.map(|n| ReconcileNodeState {
-                        archived: n.status == SessionStatus::Archived,
-                        worktree_dir_exists: if n.use_worktree {
-                            Some(std::path::Path::new(&n.path).exists())
-                        } else {
-                            None
-                        },
-                    });
-                    match reconcile_spawn_step(step.agent_node_id, node_state) {
-                        SpawnReconciliation::Leave => {}
-                        SpawnReconciliation::Lost => {
-                            let reason = step.cancellation_reason(
-                                "piloted agent was lost while the app was offline",
-                            );
-                            tracing::warn!("circuits: run {}: {}", active.run.id, reason);
-                            end_run_with_lost_agent(app, &view, &step.node_id, &reason);
-                        }
-                        SpawnReconciliation::NeverAttached => {
-                            let mut recovered = view.clone();
-                            let transition = advance(&mut recovered, &CircuitEvent::EffectUncertain {
+        match &node.kind {
+            CircuitNodeKind::SpawnAgentNode { .. } => {
+                let lookup = step
+                    .agent_node_id
+                    .map(|id| agent_lookup_for_observation(id, db::get_agent_node_by_id(id)))
+                    .transpose();
+                let agent = match lookup {
+                    Ok(agent) => agent.flatten(),
+                    Err(_) => {
+                        settled = false;
+                        continue;
+                    }
+                };
+                let node_state = agent.map(|n| ReconcileNodeState {
+                    archived: n.status == SessionStatus::Archived,
+                    worktree_dir_exists: if n.use_worktree {
+                        Some(std::path::Path::new(&n.path).exists())
+                    } else {
+                        None
+                    },
+                });
+                match reconcile_spawn_step(step.agent_node_id, node_state) {
+                    SpawnReconciliation::Leave => {}
+                    SpawnReconciliation::Lost => {
+                        let reason = step.cancellation_reason(
+                            "piloted agent was lost while the app was offline",
+                        );
+                        tracing::warn!("circuits: run {}: {}", active.run.id, reason);
+                        settled &= end_run_with_lost_agent(app, &view, &step.node_id, &reason);
+                    }
+                    SpawnReconciliation::NeverAttached => {
+                        let mut recovered = view.clone();
+                        let transition = advance(&mut recovered, &CircuitEvent::EffectUncertain {
                                 node_id: step.node_id.clone(), attempt: step.attempt,
                                 reason: "Agent dispatch has no durable attachment acknowledgement. Inspect retained agents; this attempt will not spawn again automatically.".into(),
                             });
-                            if let Err(error) =
-                                persist_transition(active.run.id, &mut recovered, &transition)
-                            {
-                                tracing::warn!(
-                                    "Circuit spawn recovery could not persist uncertainty: {error}"
-                                );
-                            }
+                        if let Err(error) =
+                            persist_transition(active.run.id, &mut recovered, &transition)
+                        {
+                            tracing::warn!(
+                                "Circuit spawn recovery could not persist uncertainty: {error}"
+                            );
+                            settled = false;
                         }
                     }
                 }
-                // Orphan-detection for non-spawn steps whose target agent
-                // vanished while the app was offline. The legacy pass
-                // skipped these with a "Nothing to decide" comment — that
-                // was wrong when the lineage agent is gone: auto-resume
-                // has nothing to respawn, and the step stays `running`
-                // holding a `circuit_run_capacity` slot until the user
-                // cancels the run by hand.
-                //
-                // Step types without a target lineage (`Notify`, `Join`,
-                // `RetryLimit`, `AnyCompleted`, classifier-only markers,
-                // `GithubAction`) are NOT piloted — there is no agent to
-                // lose, so the wildcard arm must skip them. The helper
-                // returns `None` for those step kinds and we leave the
-                // step alone.
-                CircuitNodeKind::InjectPty { .. }
-                | CircuitNodeKind::LlmTurnClassifier { .. }
-                | CircuitNodeKind::AwaitAgentTurn { .. }
-                | CircuitNodeKind::ReviewVerdict { .. }
-                | CircuitNodeKind::SetNodeStatus { .. }
-                | CircuitNodeKind::CloseAgentNode { .. } => {
-                    let target = observed_agent_for_step(
-                        step,
-                        &view.graph,
-                        &view.steps,
-                        view.context.source_agent_id(),
-                    );
-                    if reconcile_lineage_target(target, |target| {
-                        db::get_agent_node_by_id(target).map(|node| node.status)
-                    }) == LineageReconciliation::Lost
-                    {
-                        let reason = step.cancellation_reason(&format!(
-                            "target agent lineage for step {} was lost while the app was offline",
-                            step.node_id
-                        ));
-                        tracing::warn!("circuits: run {}: {}", active.run.id, reason);
-                        end_run_with_lost_agent(app, &view, &step.node_id, &reason);
-                    }
+            }
+            // Orphan-detection for non-spawn steps whose target agent
+            // vanished while the app was offline. The legacy pass
+            // skipped these with a "Nothing to decide" comment — that
+            // was wrong when the lineage agent is gone: auto-resume
+            // has nothing to respawn, and the step stays `running`
+            // holding a `circuit_run_capacity` slot until the user
+            // cancels the run by hand.
+            //
+            // Step types without a target lineage (`Notify`, `Join`,
+            // `RetryLimit`, `AnyCompleted`, classifier-only markers,
+            // `GithubAction`) are NOT piloted — there is no agent to
+            // lose, so the wildcard arm must skip them. The helper
+            // returns `None` for those step kinds and we leave the
+            // step alone.
+            CircuitNodeKind::InjectPty { .. }
+            | CircuitNodeKind::LlmTurnClassifier { .. }
+            | CircuitNodeKind::AwaitAgentTurn { .. }
+            | CircuitNodeKind::ReviewVerdict { .. }
+            | CircuitNodeKind::SetNodeStatus { .. }
+            | CircuitNodeKind::CloseAgentNode { .. } => {
+                let target = observed_agent_for_step(
+                    step,
+                    &view.graph,
+                    &view.steps,
+                    view.context.source_agent_id(),
+                );
+                let verdict = reconcile_lineage_target(target, |target| {
+                    db::get_agent_node_by_id(target).map(|node| node.status)
+                });
+                if verdict == LineageReconciliation::PreserveOnLookupError {
+                    settled = false;
                 }
-                _ => {
-                    // Non-piloted step type (`Notify`, `Join`, `RetryLimit`,
-                    // `AnyCompleted`, `GithubAction`, etc.) — nothing to
-                    // orphan-detect. The legacy comment said "Nothing to
-                    // decide"; that's still true here.
+                if verdict == LineageReconciliation::Lost {
+                    let reason = step.cancellation_reason(&format!(
+                        "target agent lineage for step {} was lost while the app was offline",
+                        step.node_id
+                    ));
+                    tracing::warn!("circuits: run {}: {}", active.run.id, reason);
+                    settled &= end_run_with_lost_agent(app, &view, &step.node_id, &reason);
                 }
+            }
+            _ => {
+                // Non-piloted step type (`Notify`, `Join`, `RetryLimit`,
+                // `AnyCompleted`, `GithubAction`, etc.) — nothing to
+                // orphan-detect. The legacy comment said "Nothing to
+                // decide"; that's still true here.
             }
         }
     }
+    settled
 }

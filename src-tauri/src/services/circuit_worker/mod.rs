@@ -79,8 +79,8 @@ mod zombie_sweep;
 use admission::{may_admit_run, required_agent_slots};
 use dispatch::execute_effects;
 use observation::{agent_lookup_for_observation, observe};
-pub use restart::startup_reconcile_pass;
 use restart::{recover_run_observers, release_run_evaluators, restore_run_evaluators};
+pub use restart::{startup_reconcile_pass, StartupReconcile};
 use run_failure::{
     fail_corrupt_run, fail_run_steps, fail_run_with_lost_agent, failed_step_ops, load_run_payload,
     CorruptPayload, RunPayload,
@@ -518,7 +518,8 @@ pub fn start_circuit_worker(app: AppHandle) {
             // means the worker can't even start, so retrying on the
             // next pass would just panic again. The panic hook in
             // lib::setup already captures the cause in panic.log.
-            startup_reconcile_pass(&app);
+            let mut startup = StartupReconcile::default();
+            startup_reconcile_pass(&app, &mut startup);
             // The first pass reads anchors, the same as a process restart.
             // Later iterations re-read when parking observed a wake, including
             // one that arrived during a pass and whose notify had no waiter.
@@ -544,12 +545,17 @@ pub fn start_circuit_worker(app: AppHandle) {
                     run_worker_pass("circuits:github-poll", || {
                         super::circuit_triggers::maybe_poll_github();
                     });
+                    if !startup.is_settled() {
+                        run_worker_pass("circuits:startup-reconcile", || {
+                            startup_reconcile_pass(&app, &mut startup);
+                        });
+                    }
                     // A panic in the drive pass must not hand the watchdog the
                     // previous tick's snapshot. The vec starts empty, and the
                     // assignment completes only when the pass returns.
                     let mut observed = Vec::new();
                     run_worker_pass("circuits:drive", || {
-                        observed = run_pass(&app);
+                        observed = run_pass(&app, &startup);
                     });
                     let watchdog_observed = std::mem::take(&mut observed);
                     run_worker_pass("circuits:watchdog", || {
@@ -715,7 +721,7 @@ where
 /// Returns the running runs whose graph, context and steps loaded. A failed
 /// list returns nothing: the watchdog must not list again on this tick, and
 /// the next tick retries.
-fn run_pass(app: &AppHandle) -> Vec<ObservedRun> {
+fn run_pass(app: &AppHandle, startup: &StartupReconcile) -> Vec<ObservedRun> {
     let mut observed = Vec::new();
     let runs = match db::list_active_circuit_runs() {
         Ok(r) => r,
@@ -787,6 +793,9 @@ fn run_pass(app: &AppHandle) -> Vec<ObservedRun> {
     );
     let mut unleased_slots = retained_total;
     for active in runs {
+        if startup.holds(active.run.id) {
+            continue;
+        }
         // In-flight runs always drive to completion even when their circuit
         // is disabled: disabling stops NEW background work (pending
         // admission / trigger minting), it must not wedge admitted runs
@@ -930,7 +939,7 @@ fn drive_run(
         RunPayload::Ready { graph, context } => (graph, context),
         RunPayload::Unavailable(error) => return Err(error),
         RunPayload::Corrupt(payload) => {
-            end_corrupt_run(app, active.run.id, &payload);
+            end_corrupt_run(Some(app), active.run.id, &payload);
             return Ok(());
         }
     };
@@ -1994,10 +2003,10 @@ pub(super) fn run_accepts_effects(run_id: i64) -> Result<bool, String> {
     ))
 }
 
-fn end_corrupt_run(app: &AppHandle, run_id: i64, payload: &CorruptPayload) {
+fn end_corrupt_run(app: Option<&AppHandle>, run_id: i64, payload: &CorruptPayload) {
     tracing::warn!("circuits: run {} {}", run_id, payload.reason);
     match fail_corrupt_run(run_id, payload) {
-        Ok(()) => emit_run_updated(Some(app), run_id, RunState::Failed.as_db_str()),
+        Ok(()) => emit_run_updated(app, run_id, RunState::Failed.as_db_str()),
         Err(error) => tracing::warn!(
             "circuits: run {} could not be failed for its corrupt payload: {}",
             run_id,

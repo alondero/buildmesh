@@ -938,6 +938,29 @@ fn a_cleanup_request_recorded_for_an_implementation_agent_is_never_actioned_and_
 }
 
 #[test]
+fn a_truncated_run_context_blocks_neither_a_launch_nor_an_agent_spawn() {
+    let conn = Connection::open_in_memory().unwrap();
+    super::init_schema(&conn).unwrap();
+    conn.execute_batch("INSERT INTO meshes (id, name, path) VALUES (1, 'truncated', '/repo');
+        INSERT INTO agent_nodes (id, mesh_id, name, path, status) VALUES (1,1,'owned','/repo','ready'), (2,1,'legacy','/repo','ready');
+        INSERT INTO autopilot_circuits (id, mesh_id, name, graph_json) VALUES (1,1,'truncated','{}');
+        INSERT INTO autopilot_circuit_runs (id,circuit_id,mesh_id,trigger_identity,state,context_json)
+            VALUES (1,1,1,'truncated','running','{'), (2,1,1,'legacy','failed','{\"cleanup.pending\":\"1\"}');
+        INSERT INTO autopilot_circuit_run_steps (run_id,node_id,agent_node_id,parent_agent_node_id,status)
+            VALUES (1,'owned',1,2,'running'), (2,'legacy',2,1,'failed');").unwrap();
+
+    super::init_schema(&conn).unwrap();
+    assert_eq!(cleanup_requested(&conn, 2), 1);
+
+    conn.execute("DELETE FROM agent_node_lifecycle_leases", [])
+        .unwrap();
+    assert!(super::circuit::claim_circuit_agent_spawn_inner(&conn, 1)
+        .unwrap()
+        .is_some());
+    assert_eq!(cleanup_requested(&conn, 2), 1);
+}
+
+#[test]
 fn circuit_spawn_generation_wins_cleanup_race_and_releases_for_retry() {
     let conn = Connection::open_in_memory().unwrap();
     super::init_schema(&conn).unwrap();
