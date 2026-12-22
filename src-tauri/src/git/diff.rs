@@ -126,7 +126,7 @@ pub(crate) fn build_diff<'r>(
     let base_tree = baseline_tree(repo, baseline);
     let mut opts = super::status_stats::diff_options();
     if let Some(path) = only {
-        opts.pathspec(path);
+        opts.pathspec(path).map_err(GitQueryError::Read)?;
     }
     let mut diff = repo
         .diff_tree_to_workdir_with_index(base_tree.as_ref(), Some(&mut opts))

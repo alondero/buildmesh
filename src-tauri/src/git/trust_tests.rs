@@ -118,15 +118,11 @@ fn aliases_preserve_distribution_and_case_sensitive_guest_paths() {
 // Search-path overrides belong to this child process alone. The same test
 // executable also runs concurrently with unrelated Git tests in the parent.
 fn isolate_config(dir: &Path) {
-    let mut levels = vec![
+    for level in [
         git2::ConfigLevel::Global,
         git2::ConfigLevel::XDG,
         git2::ConfigLevel::System,
-    ];
-    if cfg!(windows) {
-        levels.push(git2::ConfigLevel::ProgramData);
-    }
-    for level in levels {
+    ] {
         unsafe {
             git2::opts::set_search_path(level, dir).unwrap();
         }
