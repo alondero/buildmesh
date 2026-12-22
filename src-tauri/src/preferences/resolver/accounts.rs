@@ -59,7 +59,10 @@ pub(super) fn effective_provider_accounts(
     let (migrated_stored, changed) = migrate_kimi_companion(prefs.provider_accounts.clone());
     if changed {
         prefs.provider_accounts = migrated_stored.clone();
-        if let Err(e) = store.save(prefs.clone()) {
+        if let Err(e) = store.update(|current| {
+            current.provider_accounts =
+                migrate_kimi_companion(std::mem::take(&mut current.provider_accounts)).0;
+        }) {
             tracing::warn!(
                 "preferences::provider_accounts migration save failed: {}",
                 e
@@ -263,7 +266,12 @@ pub fn set_provider_account_order_in(
     store: &super::super::store::PreferencesStore,
     order: Vec<String>,
 ) -> Result<(), String> {
-    let mut prefs = store.load()?;
+    store
+        .update(|prefs| store_provider_account_order(prefs, order))
+        .map(drop)
+}
+
+fn store_provider_account_order(prefs: &mut AppPreferences, order: Vec<String>) {
     let (migrated_stored, _) = migrate_kimi_companion(prefs.provider_accounts.clone());
     let known: std::collections::HashSet<String> =
         merge_provider_accounts(default_provider_accounts(), migrated_stored)
@@ -274,7 +282,6 @@ pub fn set_provider_account_order_in(
         super::harness::dedupe_keeping_first(order.into_iter().filter(|id| known.contains(id)));
     prefs.provider_account_order =
         merge_provider_account_order(&prefs.provider_account_order, incoming);
-    store.save(prefs)
 }
 
 fn merge_provider_account_order(stored: &[String], incoming: Vec<String>) -> Vec<String> {

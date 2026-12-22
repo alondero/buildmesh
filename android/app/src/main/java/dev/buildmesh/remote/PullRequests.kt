@@ -162,14 +162,14 @@ private fun OwnedPullRequestsPanel(api: BuildmeshApi, meshId: Long, vm: Buildmes
         // The failed read's Retry stays at the top of the list, so recovering
         // never depends on scrolling to find a control.
         if (error.isNotEmpty()) Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-            Text(error, color = MeshColors.amber, modifier = Modifier.weight(1f))
-            TextButton(enabled = !merging, onClick = { refresh.request() }) { Text("Retry") }
+            Text(error, color = MeshColors.amberStrong, modifier = Modifier.weight(1f))
+            MeshTextButton(enabled = !merging, onClick = { refresh.request() }) { Text("Retry") }
         }
         if (feed == null && error.isEmpty()) Text("Loading pull requests…")
         if (nodeId == null && focusNumber != null) Text("Showing PR #$focusNumber")
         feed?.let { current ->
             if (!current.complete) Text("Showing first ${current.returned}${current.total?.let { " of $it" }.orEmpty()} pull requests. Results are incomplete (${current.reason})." +
-                if (nodeId != null) " This node’s PR may be missing from this list." else "", color = MeshColors.amber)
+                if (nodeId != null) " This node’s PR may be missing from this list." else "", color = MeshColors.amberStrong)
             if (allPrs.isEmpty()) Text(if (nodeId == null) "No open pull requests in the returned results." else if (branch.isEmpty()) "The node has no current branch." else "No open pull request found for $branch in the returned results.")
             else if (prs.isEmpty() && focusNumber != null) Text("PR #$focusNumber is not in the open results.")
         }
@@ -191,15 +191,15 @@ private fun OwnedPullRequestsPanel(api: BuildmeshApi, meshId: Long, vm: Buildmes
     sharedBranchSpawn?.let { pending ->
         AlertDialog(onDismissRequest = { if (!state.busy) sharedBranchSpawn = null }, title = { Text("Confirm shared branch") },
             text = { Text("Branch ${pending.pr.head} already has an active agent node. Attach another agent anyway?\n\n${pending.message}") },
-            confirmButton = { TextButton(enabled = !state.busy && !merging, onClick = {
+            confirmButton = { MeshTextButton(enabled = !state.busy && !merging, onClick = {
                 if (start(pending.pr, pending.option, confirmSharedBranch = true)) sharedBranchSpawn = null
             }) { Text("Attach agent") } },
-            dismissButton = { TextButton(enabled = !state.busy, onClick = { sharedBranchSpawn = null }) { Text("Cancel") } })
+            dismissButton = { MeshTextButton(quiet = true, enabled = !state.busy, onClick = { sharedBranchSpawn = null }) { Text("Cancel") } })
     }
     confirming?.let { pr ->
         AlertDialog(onDismissRequest = { if (!merging) confirming = null }, title = { Text("Confirm squash merge") },
             text = { Text("Squash-merge PR #${pr.number} and delete its branch on GitHub?") },
-            confirmButton = { TextButton(enabled = !state.busy && !merging && pr.canMerge, onClick = {
+            confirmButton = { MeshTextButton(enabled = !state.busy && !merging && pr.canMerge, onClick = {
                 merging = true
                 vm.action { client ->
                     try {
@@ -209,6 +209,6 @@ private fun OwnedPullRequestsPanel(api: BuildmeshApi, meshId: Long, vm: Buildmes
                     } finally { merging = false; confirming = null; refresh.request() }
                 }
             }) { Text("Confirm squash merge") } },
-            dismissButton = { TextButton(enabled = !merging, onClick = { confirming = null }) { Text("Cancel") } })
+            dismissButton = { MeshTextButton(quiet = true, enabled = !merging, onClick = { confirming = null }) { Text("Cancel") } })
     }
 }

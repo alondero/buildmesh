@@ -30,12 +30,15 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.zIndex
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.journeyapps.barcodescanner.ScanContract
 import com.journeyapps.barcodescanner.ScanOptions
+import kotlinx.coroutines.delay
 import kotlinx.serialization.json.*
 import kotlin.math.roundToInt
 
@@ -135,7 +138,10 @@ private fun BuildmeshShell(vm: BuildmeshViewModel, invitation: String, requested
     Scaffold(
         topBar = {
             if (state.paired) TopAppBar(title = {
-                if (screen == "home") BuildmeshWordmark() else {
+                if (screen == "home") Column {
+                    BuildmeshWordmark()
+                    if (state.stale) StaleWorkspaceLine(state.lastReadAt)
+                } else {
                     val title = when (screen) {
                         "node", "terminal", "changes", "diff", "pr" -> selected?.text("name") ?: "Agent Node"
                         "chat" -> selectedMesh?.text("name") ?: "Channel"
@@ -143,11 +149,12 @@ private fun BuildmeshShell(vm: BuildmeshViewModel, invitation: String, requested
                         "connection" -> "Settings"; "usage" -> "Usage"; "jump" -> "Jump"; else -> "Buildmesh"
                     }
                     val statusLabel = if (screen == "node" && selected != null) nodeLabel(selected) else null
-                    val terminalSubtitle = if (screen == "terminal" && selected != null) listOf(selected.text("provider"), selected.text("branch")).filter { it.isNotBlank() }.joinToString(" · ") else null
+                    val terminalSubtitle = if (screen == "terminal" && selected != null) listOf(nodeProviderLabel(selected, state.providers), selected.text("branch")).filter { it.isNotBlank() }.joinToString(" · ") else null
                     Column {
                         Text(title, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                        if (statusLabel != null && selected != null) {
-                            Text(statusLabel, style = MaterialTheme.typography.labelMedium, color = MeshColors.status(selected.text("status")), maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        if (state.stale) StaleWorkspaceLine(state.lastReadAt)
+                        else if (statusLabel != null && selected != null) {
+                            Text(statusLabel, style = MaterialTheme.typography.labelMedium, color = MeshColors.statusText(selected.text("status")), maxLines = 1, overflow = TextOverflow.Ellipsis)
                         } else if (!terminalSubtitle.isNullOrBlank()) {
                             Text(terminalSubtitle, style = MaterialTheme.typography.labelMedium, color = MeshColors.secondary, maxLines = 1, overflow = TextOverflow.Ellipsis)
                         }
@@ -160,7 +167,7 @@ private fun BuildmeshShell(vm: BuildmeshViewModel, invitation: String, requested
                 navigationIcon = {
                     if (screen !in setOf("home", "capture", "usage")) IconButton(onClick = ::back) { Icon(Icons.AutoMirrored.Filled.ArrowBack, "Back") }
                 }, actions = {
-                    if (screen == "terminal" && selected != null) TextButton(onClick = { screen = "changes" }) { Text("Changes") }
+                    if (screen == "terminal" && selected != null) MeshTextButton(onClick = { screen = "changes" }) { Text("Changes") }
                     if (screen in setOf("home", "capture")) IconButton(onClick = {
                         jumpOrigin = screen
                         screen = "jump"
@@ -209,7 +216,9 @@ private fun BuildmeshShell(vm: BuildmeshViewModel, invitation: String, requested
             }
             Column(Modifier.weight(1f).fillMaxHeight()) {
                 if (state.error.isNotEmpty()) ErrorBanner(state.error, vm::dismissError)
-                if (showProgress) LinearProgressIndicator(Modifier.fillMaxWidth())
+                Box(Modifier.fillMaxWidth().height(0.dp).zIndex(1f)) {
+                    if (showProgress) LinearProgressIndicator(Modifier.fillMaxWidth().wrapContentHeight(Alignment.Top, unbounded = true))
+                }
                 if (state.restoring) Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) { CircularProgressIndicator() }
                 else if (!state.paired) PairScreen(invitation, state.busy, vm::pair)
                 else DesktopStateBoundary(state.draftNamespace) {
@@ -296,6 +305,42 @@ private fun BuildmeshShell(vm: BuildmeshViewModel, invitation: String, requested
     }
 }
 
+internal fun staleWorkspaceCopy(lastReadAt: Long, now: Long, brief: Boolean = false): String = when {
+    lastReadAt <= 0L -> "Desktop unreachable"
+    brief -> "Unreachable · ${formatElapsed(now - lastReadAt).substringBefore(' ')} ago"
+    else -> "Desktop unreachable · updated ${formatElapsed(now - lastReadAt)} ago"
+}
+
+@Composable
+private fun NoMeshesNote(state: RemoteState) = when {
+    state.stale -> CenterNote("Your desktop is not answering", "Agents appear here as soon as it does.")
+    state.refreshing || (!state.loaded && state.error.isEmpty()) -> CenterNote(message = "Loading agents…")
+    !state.loaded -> CenterNote("Your agents could not be loaded", "The message above says what went wrong.")
+    else -> CenterNote("No meshes yet", "Add a repository in the desktop app and its meshes appear here.")
+}
+
+@Composable
+fun StaleWorkspaceLine(lastReadAt: Long) {
+    val fontScale = LocalDensity.current.fontScale
+    var brief by remember(lastReadAt, fontScale) { mutableStateOf(false) }
+    var now by remember { mutableLongStateOf(System.currentTimeMillis()) }
+    LaunchedEffect(lastReadAt) {
+        while (lastReadAt > 0L) {
+            now = System.currentTimeMillis()
+            delay(1_000)
+        }
+    }
+    Text(
+        staleWorkspaceCopy(lastReadAt, now, brief),
+        onTextLayout = { if (it.isLineEllipsized(0)) brief = true },
+        style = MaterialTheme.typography.labelMedium,
+        color = MeshColors.amberStrong,
+        maxLines = 1,
+        overflow = TextOverflow.Ellipsis,
+        modifier = Modifier.testTag("stale-workspace"),
+    )
+}
+
 @Composable
 fun DesktopStateBoundary(identity: String, content: @Composable () -> Unit) {
     key(identity) { content() }
@@ -353,11 +398,11 @@ fun Dashboard(state: RemoteState, meshId: Long, selectMesh: (Long) -> Unit, open
         onDismissRequest = { closingId = null },
         title = { Text("Close ${closing.text("name")}?") },
         text = { Text("Stop this agent and remove it from Work? Its worktree and files will be kept.") },
-        confirmButton = { TextButton(enabled = !state.busy, onClick = {
+        confirmButton = { MeshTextButton(enabled = !state.busy, onClick = {
             closingId = null
             closeNode(closing.number("id"))
-        }) { Text("Close agent", color = MaterialTheme.colorScheme.error) } },
-        dismissButton = { TextButton(onClick = { closingId = null }) { Text("Cancel") } },
+        }) { Text("Close agent", color = MeshColors.redStrong) } },
+        dismissButton = { MeshTextButton(quiet = true, onClick = { closingId = null }) { Text("Cancel") } },
     )
     val openNodes = state.nodes.filter { it.text("status") != "archived" }
     val nodesByMesh = openNodes.groupBy { it.number("mesh_id") }
@@ -444,8 +489,7 @@ private fun AgentsHome(
         verticalArrangement = Arrangement.spacedBy(8.dp)) {
         if (meshes.isEmpty()) {
             item {
-                if (state.refreshing) CenterNote(message = "Loading agents…")
-                else CenterNote("No meshes yet", "Add a repository in the desktop app and its meshes appear here.")
+                NoMeshesNote(state)
             }
         } else {
             item(key = "summary-strip") {
@@ -475,7 +519,7 @@ private fun AgentsHome(
             if (showAttentionSections) {
                 val sectionProblems = problemNodes.filter { it.number("id") !in pairedIds }
                 if (sectionProblems.isNotEmpty()) {
-                    item(key = "problems-heading") { SectionHeading("Check these first", color = MeshColors.red) }
+                    item(key = "problems-heading") { SectionHeading("Check these first", color = MeshColors.redStrong) }
                     items(sectionProblems, key = { "problem-${it.number("id")}" }) { node ->
                         Column(Modifier.fillMaxWidth()) {
                             WorkActivityRows(WorkActivity(node, listOf(node)), state, glyphMotion, openNode, closeNode = null, meshName = meshNameOf(node))
@@ -490,7 +534,7 @@ private fun AgentsHome(
                 }
                 val sectionCircuit = circuitNodes.filter { it.number("id") !in pairedIds }
                 if (sectionCircuit.isNotEmpty()) {
-                    item(key = "circuit-heading") { SectionHeading("Circuit Runs need you", color = MeshColors.amber) }
+                    item(key = "circuit-heading") { SectionHeading("Circuit Runs need you", color = MeshColors.amberStrong) }
                     items(sectionCircuit, key = { "circuit-${it.number("id")}" }) { node ->
                         WorkActivityRows(WorkActivity(node, listOf(node)), state, glyphMotion, openNode, closeNode = null, meshName = meshNameOf(node))
                     }
@@ -498,7 +542,7 @@ private fun AgentsHome(
                 val deckScope = openNodes.filter { it.number("id") !in pairedIds }
                 if (waitingForInput(deckScope).isNotEmpty()) {
                     item(key = "attention-deck") {
-                        AttentionDeck(deckScope, state.meshes, state.busy, openNode, onChoose, answer)
+                        AttentionDeck(deckScope, state.meshes, state.providers, state.busy, openNode, onChoose, answer)
                     }
                 }
             }
@@ -520,7 +564,7 @@ private fun AgentsHome(
                                     { openCapture(id, "") },
                                     { openCapture(id, it.text("id")) },
                                     compact = true,
-                                    compactLabel = "New agent",
+                                    compactLabel = "New agent".takeIf { LocalDensity.current.fontScale <= InlineLabelMaxFontScale },
                                 )
                                 IconButton(onClick = { actionsMesh = mesh }, modifier = Modifier.size(48.dp)) {
                                     Icon(Icons.Default.MoreVert, contentDescription = "More actions for ${mesh.text("name")}")
@@ -603,8 +647,7 @@ private fun MeshDirectory(
             }
         }
         if (meshes.isEmpty()) item {
-            if (state.refreshing) CenterNote(message = "Loading agents…")
-            else CenterNote("No meshes yet", "Add a repository in the desktop app and its meshes appear here.")
+            NoMeshesNote(state)
         }
     }
 }
@@ -660,7 +703,7 @@ private fun MeshWork(
                 }
             }
             if (waitingIds.isNotEmpty()) item(key = "waiting-for-input") {
-                AttentionDeck(deckScope, state.meshes, state.busy, openNode, onChoose, answer)
+                AttentionDeck(deckScope, state.meshes, state.providers, state.busy, openNode, onChoose, answer)
             }
             items(activities, key = { "activity-${it.root.number("id")}" }) {
                 WorkActivityRows(it, state, glyphMotion, openNode, closeNode?.let { { id -> onRequestClose(id) } })
@@ -756,13 +799,13 @@ fun ConnectionScreen(origin: String, vm: BuildmeshViewModel, onForgot: () -> Uni
     val display = LocalDisplaySettings.current
     val updateDisplay = LocalDisplaySettingsController.current
     Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(24.dp), verticalArrangement = Arrangement.spacedBy(16.dp)) {
-        Text("Paired desktop", style = MaterialTheme.typography.titleLarge)
+        SectionHeading("Paired desktop", inset = false)
         Text(origin, color = MeshColors.secondary)
         Text("Your device session is encrypted on this phone. To revoke access, remove this device in the desktop's Authorized Devices settings.")
         Button(colors = buildmeshButtonColors(), shape = MaterialTheme.shapes.small, onClick = vm::refresh) { Text("Retry connection") }
         OutlinedButton(colors = buildmeshSecondaryButtonColors(), shape = MaterialTheme.shapes.small, onClick = { confirm = true }) { Text("Forget this desktop") }
         HorizontalDivider()
-        Text("Appearance", style = MaterialTheme.typography.titleLarge)
+        SectionHeading("Appearance", inset = false)
         Selector(
             "Theme",
             listOf(
@@ -799,7 +842,7 @@ fun ConnectionScreen(origin: String, vm: BuildmeshViewModel, onForgot: () -> Uni
             )
         }
         HorizontalDivider()
-        Text("Background notifications", style = MaterialTheme.typography.titleMedium)
+        SectionHeading("Background notifications", inset = false)
         Text(
             "Keep this phone listening to the desktop while the app is closed, so an agent that asks a question or requests permission reaches you. Turning it off stops the background connection.",
             color = MeshColors.secondary,
@@ -816,5 +859,5 @@ fun ConnectionScreen(origin: String, vm: BuildmeshViewModel, onForgot: () -> Uni
         }
     }
     if (confirm) AlertDialog(onDismissRequest = { confirm = false }, title = { Text("Forget this desktop?") }, text = { Text("You'll need a fresh invitation to connect again. Revoke this device on the desktop to remove its authorization there too.") },
-        confirmButton = { TextButton(onClick = { vm.forget(); onForgot() }) { Text("Forget") } }, dismissButton = { TextButton(onClick = { confirm = false }) { Text("Cancel") } })
+        confirmButton = { MeshTextButton(onClick = { vm.forget(); onForgot() }) { Text("Forget", color = MeshColors.redStrong) } }, dismissButton = { MeshTextButton(quiet = true, onClick = { confirm = false }) { Text("Cancel") } })
 }

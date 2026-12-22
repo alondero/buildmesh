@@ -461,3 +461,32 @@ fn a_scan_within_budget_is_not_flagged_as_truncated() {
         "a scan that finished inside its budget must not be flagged as truncated"
     );
 }
+
+#[test]
+fn collect_prune_info_skips_a_branch_whose_name_is_not_utf8() {
+    let (dir, path) = repo_with_branches();
+    let head = git2::Repository::open(dir.path())
+        .unwrap()
+        .head()
+        .unwrap()
+        .target()
+        .unwrap();
+    let mut packed = b"# pack-refs with: peeled fully-peeled sorted \n".to_vec();
+    for name in [&b"refs/heads/bad-\xff"[..], b"refs/remotes/origin/bad-\xff"] {
+        packed.extend_from_slice(format!("{head} ").as_bytes());
+        packed.extend_from_slice(name);
+        packed.push(b'\n');
+    }
+    std::fs::write(dir.path().join(".git/packed-refs"), packed).unwrap();
+
+    let info = collect_prune_info(&path, &[], &[], &|_| false).expect("prune info");
+
+    let names: Vec<&str> = info
+        .local_branches
+        .iter()
+        .map(|branch| branch.name.as_str())
+        .collect();
+    assert!(names.contains(&"feature/x") && names.contains(&"feature/y"));
+    assert!(!names.iter().any(|name| name.starts_with("bad-")));
+    assert_eq!(info.remote_tracking_branches, ["origin/main"]);
+}

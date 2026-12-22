@@ -57,7 +57,7 @@ export function ProviderPicker({
                 onClick={() => onPick(choice.provider, choice.configurationId, choice.loginId)}>
                 {provider && <ProviderIcon providerId={provider.provider_id ?? provider.harness_id} brandId={provider.brand_id}
                   withBackground backgroundColor={provider.color} fallbackGlyph={provider.icon}
-                  chipTestId={`picker-avatar-${choice.id}`} title={provider.label} className="h-4 w-4" />}
+                  chipTestId={`picker-avatar-${choice.id}`} title={provider.label} className="provider-mark" />}
                 {choice.label}
                 {choice.unavailableReason && <small>{choice.unavailableReason}</small>}
                 {choice.warning && <small>{choice.warning}</small>}

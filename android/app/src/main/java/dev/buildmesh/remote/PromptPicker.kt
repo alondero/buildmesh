@@ -60,8 +60,8 @@ fun SavedPromptsDialog(api: BuildmeshApi, onPick: (String) -> Unit, onClose: () 
                 )
                 if (prompts == null) Text("Loading saved prompts…", color = MeshColors.secondary)
                 if (error.isNotEmpty()) {
-                    Text(error, color = MeshColors.amber)
-                    TextButton(onClick = { reload++ }) { Text("Retry") }
+                    Text(error, color = MeshColors.amberStrong)
+                    MeshTextButton(onClick = { reload++ }) { Text("Retry") }
                 }
                 if (prompts != null && prompts!!.isEmpty() && error.isEmpty()) {
                     Text("No saved prompts on the desktop.", color = MeshColors.secondary)
@@ -92,6 +92,6 @@ fun SavedPromptsDialog(api: BuildmeshApi, onPick: (String) -> Unit, onClose: () 
                 }
             }
         },
-        confirmButton = { TextButton(onClick = onClose) { Text("Cancel") } },
+        confirmButton = { MeshTextButton(quiet = true, onClick = onClose) { Text("Cancel") } },
     )
 }

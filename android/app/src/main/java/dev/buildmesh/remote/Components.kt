@@ -14,7 +14,10 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
@@ -61,15 +64,35 @@ private fun CenterNoteBody(title: String?, message: String, modifier: Modifier =
 }
 
 @Composable
+fun MeshTextButton(
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+    enabled: Boolean = true,
+    quiet: Boolean = false,
+    contentPadding: PaddingValues = ButtonDefaults.TextButtonContentPadding,
+    content: @Composable RowScope.() -> Unit,
+) = TextButton(
+    onClick = onClick,
+    modifier = modifier,
+    enabled = enabled,
+    colors = ButtonDefaults.textButtonColors(contentColor = if (quiet) MeshColors.secondary else MeshColors.accentStrong),
+    contentPadding = contentPadding,
+    content = content,
+)
+
+@Composable
 fun SectionHeading(
     title: String,
     modifier: Modifier = Modifier,
     color: Color? = null,
     swatch: Color? = null,
-    actions: @Composable RowScope.() -> Unit = {},
+    inset: Boolean = true,
+    actions: (@Composable RowScope.() -> Unit)? = null,
 ) {
     Row(
-        modifier.fillMaxWidth().heightIn(min = 44.dp).padding(start = 12.dp, end = 4.dp, top = 8.dp, bottom = 4.dp),
+        modifier.fillMaxWidth().then(
+            if (inset) Modifier.heightIn(min = 44.dp).padding(start = 12.dp, end = 4.dp, top = 8.dp, bottom = 4.dp) else Modifier,
+        ),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(8.dp),
     ) {
@@ -78,17 +101,17 @@ fun SectionHeading(
         }
         Text(
             title,
-            style = if (swatch != null) {
-                MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.SemiBold)
-            } else {
-                MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.SemiBold, letterSpacing = 0.05.em)
+            style = when {
+                !inset -> MaterialTheme.typography.titleMedium
+                swatch != null -> MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.SemiBold)
+                else -> MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.SemiBold, letterSpacing = 0.05.em)
             },
             color = color ?: MeshColors.text,
             maxLines = 1,
             overflow = TextOverflow.Ellipsis,
-            modifier = Modifier.weight(1f),
+            modifier = Modifier.weight(1f).semantics { heading() },
         )
-        actions()
+        actions?.invoke(this)
     }
 }
 
@@ -97,6 +120,8 @@ enum class HomeFilter(val label: String) {
     Running("Running"),
     All("All"),
 }
+
+internal const val InlineLabelMaxFontScale = 1.1f
 
 @Composable
 fun SummaryStrip(
@@ -113,6 +138,7 @@ fun SummaryStrip(
         Triple(HomeFilter.All, totalCount, "All"),
     )
     val shape = MaterialTheme.shapes.medium
+    val stacked = LocalDensity.current.fontScale > InlineLabelMaxFontScale
     Row(
         modifier.fillMaxWidth().height(IntrinsicSize.Min).clip(shape)
             .background(MeshColors.surface).border(1.dp, MeshColors.borderDefault, shape),
@@ -121,20 +147,43 @@ fun SummaryStrip(
             if (index > 0) VerticalDivider(color = MeshColors.borderDefault, modifier = Modifier.fillMaxHeight())
             val selected = filter == value
             Box(
-                Modifier.weight(1f).heightIn(min = 48.dp)
+                Modifier.weight(1f).fillMaxHeight().heightIn(min = 48.dp)
+                    .background(if (selected) MeshColors.cardHover else Color.Transparent)
                     .selectable(selected = selected, role = Role.Tab, onClick = { onFilterChange(if (selected) HomeFilter.All else value) }),
             ) {
-                Row(
-                    Modifier.align(Alignment.Center),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(6.dp),
-                ) {
+                val figure: @Composable () -> Unit = {
                     Text(
                         "$count",
-                        style = MaterialTheme.typography.titleLarge.copy(fontWeight = FontWeight.SemiBold),
-                        color = if (value == HomeFilter.NeedYou && count > 0) MeshColors.amber else MeshColors.text,
+                        style = MaterialTheme.typography.titleLarge.copy(fontWeight = FontWeight.SemiBold, fontFeatureSettings = "tnum"),
+                        color = if (value == HomeFilter.NeedYou && count > 0) MeshColors.amberStrong else MeshColors.text,
+                        maxLines = 1,
+                        modifier = Modifier.testTag("summary-count-${value.name}"),
                     )
-                    Text(label, style = MaterialTheme.typography.bodySmall, color = MeshColors.secondary)
+                }
+                val caption: @Composable () -> Unit = {
+                    Text(
+                        label,
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MeshColors.secondary,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.testTag("summary-label-${value.name}"),
+                    )
+                }
+                if (stacked) {
+                    Column(Modifier.align(Alignment.Center).padding(horizontal = 4.dp, vertical = 6.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+                        figure()
+                        caption()
+                    }
+                } else {
+                    Row(
+                        Modifier.align(Alignment.Center).padding(horizontal = 4.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    ) {
+                        figure()
+                        caption()
+                    }
                 }
                 if (selected) {
                     Box(Modifier.align(Alignment.BottomCenter).fillMaxWidth().height(2.dp).background(MeshColors.accent))

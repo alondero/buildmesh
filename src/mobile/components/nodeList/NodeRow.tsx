@@ -77,7 +77,7 @@ export function NodeRow({
         fallbackGlyph={providerMeta?.icon}
         chipTestId="node-avatar"
         title={providerLabel}
-        className="h-4 w-4"
+        className="provider-mark"
       />
     </button>
   );

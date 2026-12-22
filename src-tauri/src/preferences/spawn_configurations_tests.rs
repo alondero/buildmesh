@@ -42,7 +42,7 @@ fn mcode_configuration_rejects_shell_characters_and_accepts_variants() {
         agent: None,
         display_mode: None,
     };
-    super::super::upsert_harness_default(&mut prefs, "mcode", valid).unwrap();
+    super::super::tests::store_validated(&mut prefs, "mcode", valid).unwrap();
     let saved = prefs.clone();
     let invalid = super::super::HarnessConfigValue {
         model: Some("minimax/%PATH%".into()),
@@ -52,7 +52,7 @@ fn mcode_configuration_rejects_shell_characters_and_accepts_variants() {
         display_mode: None,
     };
     assert!(
-        super::super::upsert_harness_default(&mut prefs, "mcode", invalid)
+        super::super::tests::store_validated(&mut prefs, "mcode", invalid)
             .unwrap_err()
             .contains("model reference")
     );

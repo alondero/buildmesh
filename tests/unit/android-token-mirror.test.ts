@@ -23,8 +23,11 @@
  */
 
 import { describe, it, expect } from 'vitest';
-import { readFileSync } from 'node:fs';
+import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
 import { resolve } from 'node:path';
+import { BRAND_REGISTRY } from '../../src/lib/brandRegistry';
+import { normalisePath, staleProviderMarks, vectorDrawable, writeProviderMarks } from '../../scripts/generate-android-provider-marks.mjs';
 import { androidStatusTable, statusRows } from '../../scripts/generate-android-status-table.mjs';
 
 const read = (path: string) => readFileSync(resolve(__dirname, '../..', path), 'utf8');
@@ -343,7 +346,13 @@ const MESH_COLOR_TOKENS: Record<string, string> = {
   green: 'accent-green',
   amber: 'accent-amber',
   red: 'accent-red',
+  accentStrong: 'accent-cyan-strong',
+  greenStrong: 'status-success-strong',
+  amberStrong: 'status-warning-strong',
+  redStrong: 'status-error-strong',
 };
+
+const MESH_STATUS_TEXT = ['accentStrong', 'greenStrong', 'amberStrong', 'redStrong', 'violetStrong', 'secondary', 'muted'];
 
 describe('the Android colour mirror (#2612)', () => {
   const appCss = read('src/App.css');
@@ -372,6 +381,15 @@ describe('the Android colour mirror (#2612)', () => {
       ).toBe(true);
     },
   );
+
+  it.each(['DarkMeshColors', 'LightMeshColors'])('%s status text reads at 4.5:1 on the page and on a card', palette => {
+    for (const surface of ['background', 'card']) {
+      for (const name of MESH_STATUS_TEXT) {
+        const ratio = contrastRatio(meshColour(theme, palette, name), meshColour(theme, palette, surface));
+        expect(ratio, `${palette}.${name} on ${surface} is ${ratio.toFixed(2)}:1`).toBeGreaterThanOrEqual(4.5);
+      }
+    }
+  });
 
   it('the resting action fill is the accent at one alpha in both themes and clients', () => {
     const mobile = read('src/mobile/styles.css');
@@ -614,4 +632,47 @@ describe('the Android status vocabulary (#2612)', () => {
     expect(androidStatusTable(grown)).toContain('MeshStatus("ready", "Needs \\"\\$5\\" input", ');
   });
 
+});
+
+describe('the Android provider marks (#3324)', () => {
+  it('the committed drawables and table are what the generator produces from brandRegistry', () => {
+    expect(staleProviderMarks()).toEqual([]);
+  });
+
+  it('covers every id the desktop registry resolves', () => {
+    const table = read('android/app/src/main/java/dev/buildmesh/remote/ProviderMarkTable.kt');
+    const ids = [...table.matchAll(/listOf\(("[^)]*)\), 0x/g)].flatMap(match => [...match[1].matchAll(/"([^"]+)"/g)].map(id => id[1]));
+    expect(ids.sort()).toEqual([...BRAND_REGISTRY.keys()].sort());
+  });
+
+  it('regenerating removes a drawable whose brand is gone, and only that', () => {
+    const target = mkdtempSync(resolve(tmpdir(), 'provider-marks-'));
+    try {
+      writeProviderMarks(target);
+      const drawables = resolve(target, 'android/app/src/main/res/drawable');
+      writeFileSync(resolve(drawables, 'provider_retired.xml'), '<vector />');
+      writeFileSync(resolve(drawables, 'ic_launcher.xml'), '<vector />');
+      expect(staleProviderMarks(target)).toEqual(['provider_retired.xml']);
+
+      writeProviderMarks(target);
+
+      expect(staleProviderMarks(target)).toEqual([]);
+      expect(readFileSync(resolve(drawables, 'ic_launcher.xml'), 'utf8')).toBe('<vector />');
+    } finally {
+      rmSync(target, { recursive: true, force: true });
+    }
+  });
+
+  it('refuses a gradient it would draw wrongly, and strokes at the SVG default width', () => {
+    const mark = (gradient: string) => `<svg viewBox="0 0 24 24"><linearGradient id="g" ${gradient}><stop offset="0%" stop-color="#111111"></stop>`
+      + '<stop offset="100%" stop-color="#222222"></stop></linearGradient><path fill="url(#g)" d="M1 2h3"></path></svg>';
+    expect(vectorDrawable(mark('x1="0%" x2="100%" y1="50%" y2="50%"'))).toContain('android:startColor="#111111"');
+    expect(() => vectorDrawable(mark('x1="0%" x2="0%" y1="0%" y2="100%"'))).toThrow('unsupported gradient g');
+    expect(vectorDrawable('<svg viewBox="0 0 24 24"><path fill="none" stroke="white" d="M1 2h3"></path></svg>')).toContain('android:strokeWidth="1"');
+  });
+
+  it('separates packed arc flags and repeated commands the way SVG reads them', () => {
+    expect(normalisePath('M1 2a3 3 0 013-3')).toBe(normalisePath('M 1 2 a 3 3 0 0 1 3 -3'));
+    expect(normalisePath('M.5.5l1-1')).toBe(normalisePath('M .5 .5 l 1 -1'));
+  });
 });
