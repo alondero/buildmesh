@@ -121,6 +121,16 @@ describe('useAriaMenu — WAI-ARIA keyboard contract', () => {
     expect(document.activeElement).toBe(items[2]);
   });
 
+  it('moves from the focused item, past disabled ones, when focus and the active index differ', () => {
+    render(<Harness onClose={() => {}} itemCount={5} disabledIndices={[3]} skipDisabled />);
+    screen.getByTestId('item-2').focus();
+    fireEvent.keyDown(document.activeElement!, { key: 'ArrowDown' });
+    expect(document.activeElement).toBe(screen.getByTestId('item-4'));
+    screen.getByTestId('item-2').focus();
+    fireEvent.keyDown(document.activeElement!, { key: 'ArrowUp' });
+    expect(document.activeElement).toBe(screen.getByTestId('item-1'));
+  });
+
   it('does not try to focus a disabled item when every item is disabled', () => {
     render(<Harness onClose={() => {}} disabledIndices={[0, 1, 2]} skipDisabled />);
     expect(document.activeElement).toBe(document.body);

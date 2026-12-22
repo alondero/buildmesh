@@ -1822,6 +1822,22 @@ describe('MeshItem', () => {
       }
     });
 
+    it('ArrowLeft closes a hover-opened Tools submenu while focus is on another item', () => {
+      renderMeshItem();
+      openContextMenu();
+      const trigger = screen.getByRole('menuitem', { name: 'Tools' });
+      const sibling = document.querySelector<HTMLElement>('[role="menuitem"]')!;
+      fireEvent.pointerOver(trigger);
+      fireEvent.mouseEnter(trigger);
+      expect(screen.getByRole('menu', { name: 'Tools' })).toBeTruthy();
+      sibling.focus();
+      expect(document.activeElement).toBe(sibling);
+
+      pressKey('ArrowLeft');
+      expect(screen.queryByRole('menu', { name: 'Tools' })).toBeNull();
+      expect(document.activeElement).toBe(trigger);
+    });
+
     it('Escape closes the menu and returns focus to the mesh title (#735, #837, #2464)', async () => {
       // Per-component rAF behavior — the hook fires `onClose`, the
       // component's own closure does `requestAnimationFrame(() =>

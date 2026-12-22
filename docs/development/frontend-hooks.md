@@ -53,7 +53,11 @@ suite installs a stub for it in `tests/setup/vitest.setup.ts`.
   job). Keys apply only while `document.activeElement` is inside the menu root.
   Real focus moves with the caret, so hover handlers just focus the row. The
   first item is focused in a layout effect so the first ArrowDown cannot race
-  it, and items are queried from the DOM on each use rather than cached.
+  it, and items are queried from the DOM on each use rather than cached. With
+  `skipDisabled`, arrows start from the focused item and pass over disabled ones.
+  `preventScroll` keeps focus moves from scrolling the page, and while
+  `submenuContainsFocus` returns true the menu leaves every key except Escape and
+  Tab to its submenu.
 - **`useSubmenu`** drives hover-and-click picker submenus. `pointerover` arms
   the hover and `mouseenter` opens only when armed, so a menu mounting under a
   resting cursor does not open its submenu. Leaving by hover closes after a
