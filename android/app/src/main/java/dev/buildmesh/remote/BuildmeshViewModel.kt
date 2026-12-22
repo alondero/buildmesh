@@ -47,6 +47,8 @@ data class RemoteState(
      * "no nodes".
      */
     val loaded: Boolean = false,
+    val stale: Boolean = false,
+    val lastReadAt: Long = 0L,
     val error: String = "",
     val notice: String = "",
     val origin: String = "",
@@ -117,8 +119,8 @@ class BuildmeshViewModel(application: Application) : AndroidViewModel(applicatio
                 DashboardSnapshot(meshes.await(), nodes.await(), providers.await(), runs.await(), ownerships.await())
             }
         }, publish = { snapshot ->
-            mutableState.update { it.copy(meshes = snapshot.meshes, nodes = snapshot.nodes, providers = snapshot.providers, circuitRuns = snapshot.runs ?: it.circuitRuns, circuitOwnerships = snapshot.ownerships ?: it.circuitOwnerships, error = "", loaded = true) }
-        }, onError = ::report,
+            mutableState.update { it.copy(meshes = snapshot.meshes, nodes = snapshot.nodes, providers = snapshot.providers, circuitRuns = snapshot.runs ?: it.circuitRuns, circuitOwnerships = snapshot.ownerships ?: it.circuitOwnerships, error = "", loaded = true, stale = false, lastReadAt = System.currentTimeMillis()) }
+        }, onError = ::snapshotFailed,
         onBusy = { busy -> mutableState.update { it.copy(refreshing = busy, manualRefresh = busy && it.manualRefresh) } },
     )
 
@@ -138,7 +140,7 @@ class BuildmeshViewModel(application: Application) : AndroidViewModel(applicatio
                     // this phone must pair again. A network failure says nothing
                     // about the credential and keeps it.
                     if (e is ApiException && e.credentialRefused) unauthorized()
-                    else mutableState.update { it.copy(error = "Cannot reach the desktop. Check that Buildmesh is running and your network or VPN is connected.") }
+                    else mutableState.update { it.copy(stale = e.isNetworkFailure, error = friendlyError(e)) }
                 }
             }
             mutableState.update { it.copy(restoring = false) }
@@ -310,6 +312,15 @@ class BuildmeshViewModel(application: Application) : AndroidViewModel(applicatio
     }
 
     fun notice(message: String) { mutableState.update { it.copy(notice = message) } }
+    private fun snapshotFailed(e: Exception) {
+        if (!e.isNetworkFailure) {
+            mutableState.update { it.copy(stale = false) }
+            return report(e)
+        }
+        mutableState.update {
+            it.copy(stale = true, error = if (it.stale && !it.manualRefresh) it.error else friendlyError(e))
+        }
+    }
     fun report(e: Exception) {
         // Polling reads are data routes too: a 403 belongs in the error slot.
         if (e is ApiException && e.sessionRejected) unauthorized()

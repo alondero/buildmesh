@@ -70,8 +70,14 @@ internal fun LoadNotice(load: RemoteLoad<*>, retry: () -> Unit) {
     if (load.loading) CenterNote(message = "Loading…")
     else if (load.error.isNotEmpty()) Column(Modifier.fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally) {
         CenterNote(message = load.error)
-        TextButton(onClick = retry) { Text("Retry") }
+        MeshTextButton(onClick = retry) { Text("Retry") }
     }
+}
+
+fun archiveDetail(session: JsonObject, now: Long): String {
+    val timestamp = session.text("timestamp")
+    val age = parseTimestamp(timestamp)?.let { "${formatElapsed(now - it).substringBefore(' ')} ago" } ?: timestamp
+    return listOf(session.text("branch"), age).filter { it.isNotBlank() }.joinToString(" · ")
 }
 
 @Composable
@@ -109,7 +115,7 @@ private fun ArchiveResourceScreen(api: BuildmeshApi, meshId: Long, state: Remote
                 Card(colors = CardDefaults.cardColors(containerColor = MeshColors.card)) {
                     Column(Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                         Text(item.text("first_message").ifEmpty { "Archived session" }, style = MaterialTheme.typography.titleMedium)
-                        Text("${item.text("branch")} · ${item.text("timestamp")}", color = MeshColors.secondary)
+                        Text(archiveDetail(item, System.currentTimeMillis()), color = MeshColors.secondary)
                         Button(colors = buildmeshButtonColors(), shape = MaterialTheme.shapes.small, enabled = !state.busy && options.isNotEmpty(), onClick = { selected = item }) { Text("Import and resume") }
                     }
                 }
@@ -119,7 +125,7 @@ private fun ArchiveResourceScreen(api: BuildmeshApi, meshId: Long, state: Remote
     selected?.let { item ->
         AlertDialog(onDismissRequest = { if (!state.busy) selected = null }, title = { Text("Resume with") },
             text = { Selector("Resume with", options.map { it.text("id") to it.text("label") }, provider, { provider = it }, enabled = !state.busy) },
-            confirmButton = { TextButton(enabled = !state.busy && provider.isNotEmpty(), onClick = {
+            confirmButton = { MeshTextButton(enabled = !state.busy && provider.isNotEmpty(), onClick = {
                 vm.action { client ->
                     val node = try { client.post("/api/meshes/$meshId/agent-nodes/import-and-resume", buildJsonObject {
                         put("cli_session_id", item.text("session_id")); put("branch", item.text("branch").ifEmpty { "main" }); put("provider", provider)
@@ -132,7 +138,7 @@ private fun ArchiveResourceScreen(api: BuildmeshApi, meshId: Long, state: Remote
                     selected = null; openNode(node.obj().number("id"))
                 }
             }) { Text(if (state.busy) "Starting…" else "Start") } },
-            dismissButton = { TextButton(enabled = !state.busy, onClick = { selected = null }) { Text("Cancel") } })
+            dismissButton = { MeshTextButton(quiet = true, enabled = !state.busy, onClick = { selected = null }) { Text("Cancel") } })
     }
 }
 
@@ -163,7 +169,7 @@ fun ChangesScreen(api: BuildmeshApi, id: Long, vm: BuildmeshViewModel, openFile:
                 item {
                     Text(
                         "Showing the first ${changes.size} of ${changeWindow.total} changed files.",
-                        color = MeshColors.amber,
+                        color = MeshColors.amberStrong,
                         style = MaterialTheme.typography.bodySmall,
                     )
                 }
@@ -245,7 +251,7 @@ fun ChangesScreen(api: BuildmeshApi, id: Long, vm: BuildmeshViewModel, openFile:
                                     )
                                     Text(section.reason, style = MaterialTheme.typography.bodySmall, color = MeshColors.secondary)
                                 }
-                                Text(if (expanded) "Hide" else "Show", style = MaterialTheme.typography.labelLarge, color = MeshColors.accent)
+                                Text(if (expanded) "Hide" else "Show", style = MaterialTheme.typography.labelLarge, color = MeshColors.accentStrong)
                             }
                         }
                     }
@@ -277,12 +283,12 @@ fun DiffScreen(api: BuildmeshApi, id: Long, file: String, vm: BuildmeshViewModel
         item { SelectionContainer { Text(file, fontFamily = FontFamily.Monospace) } }
         item { LoadNotice(load) { reload++ } }
         hunks?.forEach { (hunk, lines) ->
-            item { Text("@@ −${hunk.number("old_start")} +${hunk.number("new_start")} @@", color = MeshColors.accent, fontFamily = FontFamily.Monospace) }
+            item { Text("@@ −${hunk.number("old_start")} +${hunk.number("new_start")} @@", color = MeshColors.accentStrong, fontFamily = FontFamily.Monospace) }
             items(lines) { line ->
                 val kind = line.text("line_type")
                 val prefix = when (kind) { "add" -> "+"; "remove" -> "−"; else -> " " }
                 SelectionContainer { Text(prefix + line.text("content"), fontFamily = FontFamily.Monospace,
-                    color = when (kind) { "add" -> MeshColors.green; "remove" -> MeshColors.red; else -> MeshColors.text }) }
+                    color = when (kind) { "add" -> MeshColors.greenStrong; "remove" -> MeshColors.redStrong; else -> MeshColors.text }) }
             }
         }
         if (hunks != null && hunks.isEmpty()) item { CenterNote(message = "No diff is available for this file.") }
@@ -323,5 +329,5 @@ fun CreatePrScreen(api: BuildmeshApi, meshId: Long, nodeId: Long, vm: BuildmeshV
 @Composable
 internal fun ExternalLink(url: String, label: String) {
     val handler = LocalUriHandler.current
-    TextButton(onClick = { if (url.startsWith("https://")) handler.openUri(url) }) { Text(label) }
+    MeshTextButton(onClick = { if (url.startsWith("https://")) handler.openUri(url) }) { Text(label) }
 }

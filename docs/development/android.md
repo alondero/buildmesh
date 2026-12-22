@@ -286,8 +286,9 @@ the conversation opens that node while a file path opens that node's changed
 files, because the phone has no editor.
 
 An `awaiting_input` node that carries a request is pinned in the deck above
-the mesh sections, with what it asked, its mesh and branch, and the one action
-its request supports. That action is read from the observation rather than the
+the mesh sections, with what it asked, its mesh and branch, its provider mark,
+and the one action its request supports. A permission request is shown in full,
+because the card can approve it. That action is read from the observation rather than the
 bare status (issue #1966): a `permission_requested` request is answered with
 the desktop semantic-turn banner's own `Allow (Y)` / `Deny (N)` pair —
 `Approve (Y)` / `Deny (N)` when the turn is a `command_confirmation` —
@@ -304,7 +305,17 @@ than the node, so a node that asks again arrives with live controls. On a wide
 window the deck stays in `MeshWork` beside the mesh list. The dashboard
 refreshes by pull-to-refresh as well as through the app-bar action, and the
 app-bar progress bar belongs to the first load and to a read the user asked
-for — the five-second poll does not pulse the chrome.
+for — the five-second poll does not pulse the chrome. The bar overlays the
+content instead of pushing it down.
+
+A read that cannot reach the desktop keeps the last snapshot and sets
+`RemoteState.stale`. The app bar's second line then reads `Desktop unreachable ·
+updated 3m ago` (`StaleWorkspaceLine`) until the desktop answers; dismissing the
+error notice does not hide it, and later failed polls do not raise the notice
+again. Where that copy does not fit, the line shortens to `Unreachable · 3m ago`.
+Above 110% text a mesh heading's **New agent** button drops to its icon so the
+mesh name keeps its room. Only a network failure counts (`isNetworkFailure`): a 401 still returns
+the phone to pairing, and any other HTTP error is shown as an error.
 
 Node detail opens with the app bar naming the agent once and its status
 beneath. A waiting request (`Agent request`, suggested answers) comes first;
@@ -329,6 +340,9 @@ busy or the screen is not accepting a reply, the composer stays visible and
 disabled with the copy "Available when idle or waiting". Each enumerated answer is an outlined button that fills that composer
 and saves the draft without sending anything; Send reply remains the only
 keystroke delivery.
+
+Usage shows its progress bar for the first load and for reads the user asked
+for; its minute poll is silent.
 
 Issues, Archive, Changes, Pull requests and Usage refresh by pulling down,
 the gesture an Android user reaches for, and the pull re-reads that screen's
@@ -516,7 +530,9 @@ guidance and no pair, because the band posts only the approval keystrokes and
 a tap on a choice would be a guess at what the agent's own prompt selects.
 The pair disables while a reply is in flight and retires only once the desktop
 accepted it; a send that fails hands the controls back instead of leaving them
-dead. The quick-key row below the terminal offers no bare `y` or `n`: a key
+dead. The band takes at most half of the terminal pane. A longer request scrolls
+inside it under a `Scroll to read the rest ↓` hint, with the pair on its own row
+below so it stays in reach. The quick-key row below the terminal offers no bare `y` or `n`: a key
 without a request in view would approve whichever prompt the agent happened to
 show next.
 
@@ -573,8 +589,8 @@ one-request transport; terminal WebSockets retain their separate live connection
 
 ### The token mirror is recomputed, not hand-copied
 
-The native client mirrors three things from the desktop and the shared
-vocabulary. Each of those three mirrors is recomputed from its source rather
+The native client mirrors four things from the desktop and the shared
+vocabulary. Each of those mirrors is recomputed from its source rather
 than copied by hand:
 
 - **The Material colour roles** live in `DarkMeshColors` and
@@ -596,9 +612,15 @@ than copied by hand:
   from `src/lib/status.ts`. `MeshColors.status`, `workStatusShape` and
   `nodeLabel` all resolve through that table, so a status the phone does not
   know is an explicit gap — a named `Unknown status` marker with a red cross —
-  rather than a muted dot with a generic label.
+  rather than a muted dot with a generic label. The table's hues are the dark
+  ones: `MeshColors.status` maps each to the active palette for marks, and
+  `MeshColors.statusText` to the `*-strong` step for words.
+- **The provider marks** are generated from `src/lib/brandRegistry.tsx` into
+  `ProviderMarkTable.kt` and the `provider_*` drawables by
+  `scripts/generate-android-provider-marks.mjs`. After changing a brand, run
+  `npm run android:provider-marks`; the Android build runs its `--check`.
 
-**Gate:** `tests/unit/android-token-mirror.test.ts` recomputes all three
+**Gate:** `tests/unit/android-token-mirror.test.ts` recomputes all of them
 against their sources and fails when they drift, including the light palette
 against the desktop light tokens and the mobile light surfaces. It also
 computes both Android palettes against the shared WCAG AA text, selection and
@@ -656,6 +678,10 @@ shows the chat, so the phone sees them without the desktop chat open.
   text parser. `MeshChatScreen.kt` renders those rows and `MeshChatText.kt`
   maps the parsed text to Compose. The port is what keeps the two clients from
   drifting, and its JVM suites mirror the desktop's own cases.
+
+- **Touch targets.** Every chat control is at least 48dp in both directions at
+  every text size, and the tabs, recap ranges and header controls wrap rather
+  than leave the screen.
 
 ## Background agent notices
 
@@ -775,6 +801,10 @@ shows a permission request's own words and the desktop's `Allow (Y)` /
 `Reject (N)` pair above the terminal surface, posts `y\r` to the desktop,
 hands the pair back when the desktop refuses that reply and retires it once
 the desktop accepted it.
+`LargeTextLayoutTest` measures the phone layouts at 360dp and 390dp with 100%
+and 150% text: the summary strip, stale line, terminal band, suggested answers
+and every chat target. Node controls are measured in a 220dp pane, where they
+have to wrap.
 Native form tests also exercise capture, replies, issue launch, archive partial
 failure and PR authentication through real OkHttp requests to MockWebServer.
 Session lifecycle tests read the encrypted store back in each case: a 403 from a

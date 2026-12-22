@@ -57,4 +57,37 @@ class UsageScreenTest {
             }
         }
     }
+
+    @Test fun aFailedFirstReadNamesTheControlOnScreenAndAnAutomaticReadShowsNoBar() {
+        val app = ApplicationProvider.getApplicationContext<Application>()
+        SessionStore(app).clear()
+        lateinit var vm: BuildmeshViewModel
+        compose.runOnUiThread { vm = BuildmeshViewModel(app) }
+        MockWebServer().use { server ->
+            server.enqueue(MockResponse().setResponseCode(500).setHeadersDelay(1, TimeUnit.SECONDS))
+            server.enqueue(MockResponse().setBody(MobileWireFixtures.raw("usage")))
+            val api = BuildmeshApi(server.url("/").toString())
+            try {
+                compose.setContent { BuildmeshTheme { UsageScreen(api, vm) } }
+                compose.onNodeWithTag("usage-progress").assertExists()
+                compose.waitUntil(5000) { compose.onAllNodesWithText("Pull down or tap the refresh icon to try again.").fetchSemanticsNodes().isNotEmpty() }
+                compose.runOnUiThread { vm.retry() }
+                compose.waitUntil(5000) { compose.onAllNodesWithText("Claude subscription").fetchSemanticsNodes().isNotEmpty() }
+                repeat(2) { server.takeRequest(5, TimeUnit.SECONDS) }
+
+                val top = compose.onNodeWithText("Claude subscription").fetchSemanticsNode().boundsInRoot.top
+                compose.mainClock.autoAdvance = false
+                compose.mainClock.advanceTimeBy(61_000)
+                assertEquals("/api/usage?refresh=false", server.takeRequest(5, TimeUnit.SECONDS)?.path)
+                compose.mainClock.advanceTimeByFrame()
+                compose.onNodeWithTag("usage-progress").assertDoesNotExist()
+                assertEquals(top, compose.onNodeWithText("Claude subscription").fetchSemanticsNode().boundsInRoot.top, 0f)
+                server.enqueue(MockResponse().setBody(MobileWireFixtures.raw("usage")))
+            } finally {
+                compose.mainClock.autoAdvance = true
+                compose.runOnUiThread { vm.forget() }
+                api.close()
+            }
+        }
+    }
 }
