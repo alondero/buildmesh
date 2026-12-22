@@ -55,9 +55,7 @@ pub(crate) fn find_launch_identity(
     node_id: i64,
     generation_ms: Option<i64>,
 ) -> Result<Option<String>, String> {
-    let Some(generation_ms) = generation_ms else {
-        return Ok(None);
-    };
+    let generation_ms = generation_ms.ok_or("this node has no recorded launch time")?;
     let node = crate::db::get_agent_node_by_id(node_id).map_err(|e| e.to_string())?;
     Ok(find_identity(&node, generation_ms, true))
 }

@@ -1,4 +1,5 @@
 use std::future::Future;
+use std::sync::atomic::Ordering;
 use std::sync::Arc;
 use std::time::Duration;
 
@@ -32,6 +33,8 @@ type OnIdentity = dyn Fn(&str) -> Result<(), String> + Send + Sync;
 struct Capture {
     node_id: i64,
     harness: &'static str,
+    polling_since_ms: i64,
+    launched: Option<u64>,
     find: Box<Find>,
     on_identity: Box<OnIdentity>,
 }
@@ -67,43 +70,51 @@ pub(crate) fn start_then(
     find: impl Fn(Launch) -> Result<Option<String>, String> + Send + Sync + 'static,
     on_identity: impl Fn(&str) -> Result<(), String> + Send + Sync + 'static,
 ) {
-    let capture = Capture {
-        node_id,
-        harness,
-        find: Box::new(find),
-        on_identity: Box::new(on_identity),
-    };
-    let launched = process_incarnation(node_id);
+    let capture = Capture::of_running_process(node_id, harness, find, on_identity);
     tauri::async_runtime::spawn(async move {
         capture
-            .run(
-                &schedule,
-                |ms| tokio::time::sleep(Duration::from_millis(ms)),
-                || launched.is_some() && process_incarnation(node_id) == launched,
-            )
+            .run(&schedule, |ms| {
+                tokio::time::sleep(Duration::from_millis(ms))
+            })
             .await;
     });
 }
 
-fn process_incarnation(node_id: i64) -> Option<u64> {
+fn live_incarnation(node_id: i64) -> Option<u64> {
     PROCESS_REGISTRY
         .get(&node_id)
+        .filter(|process| process.reader_alive.load(Ordering::SeqCst))
         .map(|process| process.generation)
 }
 
 impl Capture {
-    async fn run<S, F>(
-        self,
-        schedule: &CaptureSchedule,
-        mut sleep: S,
-        is_alive: impl Fn() -> bool,
-    ) -> Outcome
+    fn of_running_process(
+        node_id: i64,
+        harness: &'static str,
+        find: impl Fn(Launch) -> Result<Option<String>, String> + Send + Sync + 'static,
+        on_identity: impl Fn(&str) -> Result<(), String> + Send + Sync + 'static,
+    ) -> Self {
+        Self {
+            node_id,
+            harness,
+            polling_since_ms: chrono::Utc::now().timestamp_millis(),
+            launched: live_incarnation(node_id),
+            find: Box::new(find),
+            on_identity: Box::new(on_identity),
+        }
+    }
+
+    fn process_is_running(&self) -> bool {
+        self.launched.is_some() && live_incarnation(self.node_id) == self.launched
+    }
+
+    async fn run<S, F>(self, schedule: &CaptureSchedule, mut sleep: S) -> Outcome
     where
         S: FnMut(u64) -> F,
         F: Future<Output = ()>,
     {
         let (node_id, harness) = (self.node_id, self.harness);
-        let polling_since_ms = chrono::Utc::now().timestamp_millis();
+        let polling_since_ms = self.polling_since_ms;
         let capture = Arc::new(self);
         let mut launch = None;
         let mut last_error = None;
@@ -115,7 +126,7 @@ impl Capture {
                 }
             }
             sleep(delay).await;
-            if !is_alive() {
+            if !capture.process_is_running() {
                 return Outcome::ProcessGone;
             }
             let Some(launch) = launch else { continue };
@@ -129,7 +140,11 @@ impl Capture {
                 Ok(Attempt::Replaced) => return Outcome::Replaced,
                 Ok(Attempt::Pending) => last_error = None,
                 Err(error) => {
-                    tracing::debug!("{harness} session capture: node {node_id}: {error}");
+                    if schedule.slow_polls.is_none() && last_error.is_none() {
+                        tracing::warn!("{harness} session capture: node {node_id}: {error}");
+                    } else {
+                        tracing::debug!("{harness} session capture: node {node_id}: {error}");
+                    }
                     last_error = Some(error);
                 }
             }

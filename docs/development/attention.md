@@ -345,11 +345,11 @@ Session IDs are **assigned, not captured**, for providers whose CLI accepts a ca
 
 Harnesses that publish their identity after launch (Codex, Command Code, Muse, Agy, Devin, Cline, Freebuff) share one poller, `services::identity_capture`. An adapter supplies a `CaptureSchedule` and a `find` closure that looks in its own store; Muse also passes a follow-up step that starts its watcher. The module owns the rest:
 
-- **One launch.** Polling belongs to the process incarnation that started it and ends when that process exits or is replaced. The write is `db::recover_live_cli_session_id`, conditional on the `session_started_at` read at launch, so a scan that outlives its launch cannot write to a later launch that has its own `session_started_at`.
+- **One launch.** Polling belongs to the process incarnation that started it and ends when that process exits (its terminal reader stops) or is replaced. The time that marks sessions as new is read when the harness is launched, not when the first poll runs. The write is `db::recover_live_cli_session_id`, conditional on the `session_started_at` read at launch, so a scan that outlives its launch cannot write to a later launch that has its own `session_started_at`.
 - **Another path may win.** Each attempt first reads the stored identity. When the attention webhook, the PTY sniff or the Circuit recovery probe has stored one, capture ends without a scan.
-- **Failures are retried.** A database error, an unavailable store or a refused write waits for the next poll. The give-up warning is logged once, at the end of the schedule, with the reason the last poll failed.
+- **Failures are retried.** A database error, an unavailable store or a refused write waits for the next poll. The give-up warning is logged once, at the end of the schedule, with the reason the last poll failed. A schedule without an end warns when a run of failures starts.
 
-The fast retries are followed by 10s polls for ~5 minutes on the Codex, Agy, Devin and Cline schedules and ~10 minutes on Command Code, because an on-disk identity (brain transcript, `sessions.db` row) can land well after the fast window on a slow first boot or first prompt. Freebuff polls every 10s for the life of its process.
+The fast retries are followed by 10s polls for ~5 minutes on the Codex, Agy, Devin and Cline schedules and ~10 minutes on Command Code, and by 60s polls to ~4 minutes on Muse, because an on-disk identity (brain transcript, `sessions.db` row) can land well after the fast window on a slow first boot or first prompt. Freebuff polls every 10s for the life of its process.
 
 ## Turn Counting and Node Naming
 

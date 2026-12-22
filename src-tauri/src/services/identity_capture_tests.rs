@@ -1,4 +1,5 @@
 use super::*;
+use crate::agent::process::testing::insert_standin;
 use crate::models::{EnvType, SessionStatus};
 use std::sync::Mutex;
 
@@ -39,10 +40,17 @@ fn running_node() -> Node {
     .unwrap();
     crate::db::update_agent_node_status(node.id, SessionStatus::Running).unwrap();
     launch_at(node.id, 1_000);
+    insert_standin(&PROCESS_REGISTRY, node.id);
     Node {
         _db: db,
         _root: root,
         id: node.id,
+    }
+}
+
+impl Drop for Node {
+    fn drop(&mut self) {
+        PROCESS_REGISTRY.kill_session(self.id);
     }
 }
 
@@ -66,25 +74,16 @@ fn capture(
     find: impl Fn(Launch) -> Result<Option<String>, String> + Send + Sync + 'static,
     on_identity: impl Fn(&str) -> Result<(), String> + Send + Sync + 'static,
 ) -> Capture {
-    Capture {
-        node_id,
-        harness: "test",
-        find: Box::new(find),
-        on_identity: Box::new(on_identity),
-    }
+    Capture::of_running_process(node_id, "test", find, on_identity)
 }
 
 async fn run(capture: Capture) -> (Outcome, Vec<u64>) {
     let slept = Mutex::new(Vec::new());
     let outcome = capture
-        .run(
-            &SCHEDULE,
-            |ms| {
-                slept.lock().unwrap().push(ms);
-                async {}
-            },
-            || true,
-        )
+        .run(&SCHEDULE, |ms| {
+            slept.lock().unwrap().push(ms);
+            async {}
+        })
         .await;
     (outcome, slept.into_inner().unwrap())
 }
@@ -266,17 +265,59 @@ async fn an_identity_another_node_owns_is_not_taken_and_polling_continues() {
 }
 
 #[tokio::test]
-async fn capture_stops_when_the_process_is_gone() {
-    let node = running_node();
-    let outcome = capture(
-        node.id,
-        |_| panic!("a dead process must not be scanned for"),
-        |_| Ok(()),
-    )
-    .run(&SCHEDULE, |_| async {}, || false)
-    .await;
+async fn capture_stops_when_its_process_exits_or_is_replaced() {
+    let exit: fn(i64) = |id| {
+        PROCESS_REGISTRY
+            .get(&id)
+            .unwrap()
+            .reader_alive
+            .store(false, Ordering::SeqCst)
+    };
+    let kill: fn(i64) = |id| {
+        PROCESS_REGISTRY.kill_session(id);
+    };
+    let respawn: fn(i64) = |id| {
+        PROCESS_REGISTRY.kill_session(id);
+        insert_standin(&PROCESS_REGISTRY, id);
+    };
+    for (ending, end_process) in [("exit", exit), ("kill", kill), ("respawn", respawn)] {
+        let node = running_node();
+        let (scans, scan) = counter();
+        let mut polls = 0;
+        let outcome = capture(
+            node.id,
+            move |_| {
+                scan();
+                Ok(None)
+            },
+            |_| Ok(()),
+        )
+        .run(&SCHEDULE, |_| {
+            polls += 1;
+            if polls == 2 {
+                end_process(node.id);
+            }
+            async {}
+        })
+        .await;
 
-    assert_eq!(outcome, Outcome::ProcessGone);
+        assert_eq!(outcome, Outcome::ProcessGone, "{ending}");
+        assert_eq!(*scans.lock().unwrap(), 1, "{ending}");
+    }
+}
+
+#[tokio::test]
+async fn a_capture_task_that_starts_late_still_dates_sessions_from_the_launch() {
+    let node = running_node();
+    let mut pending = capture(
+        node.id,
+        |launch| Ok(Some(launch.polling_since_ms.to_string())),
+        |_| Ok(()),
+    );
+    pending.polling_since_ms = 1_234;
+    run(pending).await;
+
+    assert_eq!(stored_id(node.id).as_deref(), Some("1234"));
 }
 
 #[tokio::test]
@@ -299,24 +340,10 @@ fn a_schedule_without_a_slow_limit_keeps_polling() {
     assert_eq!(schedule.delays().take(1_000).last(), Some(7));
 }
 
-#[test]
-fn a_respawned_process_is_not_the_launch_that_started_polling() {
-    let node = running_node();
-    crate::agent::process::testing::insert_standin(&PROCESS_REGISTRY, node.id);
-    let launched = process_incarnation(node.id);
-    PROCESS_REGISTRY.kill_session(node.id);
-    assert_eq!(process_incarnation(node.id), None);
-
-    crate::agent::process::testing::insert_standin(&PROCESS_REGISTRY, node.id);
-    assert_ne!(process_incarnation(node.id), launched);
-    PROCESS_REGISTRY.kill_session(node.id);
-}
-
 #[tokio::test]
 async fn capture_tells_the_terminal_reader_that_the_identity_is_known() {
     for stored_elsewhere in [false, true] {
         let node = running_node();
-        crate::agent::process::testing::insert_standin(&PROCESS_REGISTRY, node.id);
         if stored_elsewhere {
             assert!(crate::db::set_cli_session_id_if_missing(node.id, "from-webhook").unwrap());
         }
@@ -332,7 +359,6 @@ async fn capture_tells_the_terminal_reader_that_the_identity_is_known() {
             .unwrap()
             .cli_session_id_known
             .load(std::sync::atomic::Ordering::SeqCst);
-        PROCESS_REGISTRY.kill_session(node.id);
         assert!(known, "stored elsewhere: {stored_elsewhere}");
     }
 }
@@ -361,25 +387,54 @@ async fn an_identity_stored_during_the_last_scan_is_not_a_give_up() {
 }
 
 #[test]
-fn every_harness_keeps_polling_past_a_slow_first_prompt() {
+fn every_harness_keeps_its_polling_schedule() {
     use crate::agent::provider::adapters::{freebuff, muse};
     use crate::services::{
         agy_session, cline_session, codex_session, commandcode_session, devin_session,
     };
 
-    for (harness, schedule, window_ms) in [
-        ("agy", agy_session::CAPTURE_SCHEDULE, 307_500),
-        ("cline", cline_session::CAPTURE_SCHEDULE, 309_300),
-        ("codex", codex_session::CAPTURE_SCHEDULE, 313_500),
+    let pinned = |schedule: CaptureSchedule| {
+        (
+            schedule.fast_ms,
+            schedule.then_every_ms,
+            schedule.slow_polls,
+        )
+    };
+    let agy: &[u64] = &[500, 1_000, 2_000, 4_000];
+    let cline: &[u64] = &[400, 800, 1_600, 2_500, 4_000];
+    let codex: &[u64] = &[500, 1_000, 2_000, 4_000, 6_000];
+    let commandcode: &[u64] = &[400, 800, 1_600, 2_500, 4_000, 6_000];
+    let muse_fast: &[u64] = &[200, 500, 1_000, 2_000, 4_000, 8_000, 15_000, 30_000];
+    let none: &[u64] = &[];
+    for (harness, schedule, expected) in [
+        (
+            "agy",
+            agy_session::CAPTURE_SCHEDULE,
+            (agy, 10_000, Some(30)),
+        ),
+        (
+            "cline",
+            cline_session::CAPTURE_SCHEDULE,
+            (cline, 10_000, Some(30)),
+        ),
+        (
+            "codex",
+            codex_session::CAPTURE_SCHEDULE,
+            (codex, 10_000, Some(30)),
+        ),
         (
             "commandcode",
             commandcode_session::CAPTURE_SCHEDULE,
-            615_300,
+            (commandcode, 10_000, Some(60)),
         ),
-        ("devin", devin_session::CAPTURE_SCHEDULE, 309_300),
-        ("muse", muse::CAPTURE_SCHEDULE, 240_700),
+        (
+            "devin",
+            devin_session::CAPTURE_SCHEDULE,
+            (cline, 10_000, Some(30)),
+        ),
+        ("muse", muse::CAPTURE_SCHEDULE, (muse_fast, 60_000, Some(3))),
+        ("freebuff", freebuff::CAPTURE_SCHEDULE, (none, 10_000, None)),
     ] {
-        assert_eq!(schedule.delays().sum::<u64>(), window_ms, "{harness}");
+        assert_eq!(pinned(schedule), expected, "{harness}");
     }
-    assert_eq!(freebuff::CAPTURE_SCHEDULE.slow_polls, None);
 }

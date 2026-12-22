@@ -316,9 +316,9 @@ fn read_session_meta(path: &Path, spawn_directory: &str) -> Option<Candidate> {
 
 pub fn start_capture_poller(node_id: i64, spawn_directory: String, env_type: EnvType) {
     identity_capture::start(node_id, "codex", CAPTURE_SCHEDULE, move |launch| {
-        let Some(generation_ms) = launch.generation_ms else {
-            return Ok(None);
-        };
+        let generation_ms = launch
+            .generation_ms
+            .ok_or("this node has no recorded launch time")?;
         let dirs = sessions_dirs(env_type, &spawn_directory);
         if dirs.is_empty() {
             return Err(format!("no sessions directory for env {env_type:?}"));
