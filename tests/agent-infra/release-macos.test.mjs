@@ -154,6 +154,14 @@ test('macOS checksum rows use published release names and bytes', () => {
   }), /does not list expected updater archive/);
 });
 
+function assertBundlesWithBusyRetry(job) {
+  const overlay = '--target x86_64-apple-darwin --config src-tauri/tauri.macos-release-intel.conf.json';
+  const compile = job.indexOf(`          npm run tauri -- build --debug --no-bundle ${overlay}\n`);
+  const bundle = job.indexOf(`          node scripts/ci/retry-resource-busy.mjs -- npm run tauri -- bundle --debug ${overlay}\n`);
+  assert.notEqual(compile, -1, 'the app must compile once, outside the retry');
+  assert.ok(bundle > compile, 'only the bundling command may be retried');
+}
+
 test('native PR verification exercises the audit CLI and reports real Intel bundle filenames', () => {
   const marker = '\n  macos-candidate-audit-test:\n';
   const start = verifyWorkflow.indexOf(marker);
@@ -171,7 +179,7 @@ test('native PR verification exercises the audit CLI and reports real Intel bund
   assert.doesNotMatch(job, /shared-key: linux-rust-target/);
   assert.match(job, /runs-on: macos-15\n/);
   assert.match(job, /node --test tests\/agent-infra\/macos-candidate-audit\.test\.mjs/);
-  assert.match(job, /npm run tauri -- build --debug --target x86_64-apple-darwin/);
+  assertBundlesWithBusyRetry(job);
   assert.match(job, /Buildmesh_\$\{version\}_x64\.dmg/);
   assert.match(job, /Buildmesh\.app\.tar\.gz/);
 
@@ -201,7 +209,7 @@ test('an abandoned Apple Silicon audit job falls back to a native Intel runner',
   assert.doesNotMatch(job, /shared-key: linux-rust-target/);
   assert.match(job, /save-if: \$\{\{ github\.ref == 'refs\/heads\/main' \}\}/);
   assert.match(job, /node --test tests\/agent-infra\/macos-candidate-audit\.test\.mjs/);
-  assert.match(job, /npm run tauri -- build --debug --target x86_64-apple-darwin/);
+  assertBundlesWithBusyRetry(job);
   assert.match(job, /Buildmesh_\$\{version\}_x64\.dmg/);
   assert.match(job, /Buildmesh\.app\.tar\.gz/);
 });
@@ -293,6 +301,10 @@ test('the macOS job uses the same pinned tauri-action as the Windows job', () =>
 test('the macOS job asks for the ad-hoc overlay and a native target', () => {
   const job = jobBody('macos-release');
   assert.match(job, /args: --target \$\{\{ matrix\.target \}\} --config \$\{\{ matrix\.config \}\}/);
+});
+
+test('the macOS release job retries a failed bundle', () => {
+  assert.match(jobBody('macos-release'), /\n {10}retryAttempts: 3\n/);
 });
 
 test('the macOS job reuses the app-owned minisign key, not an Apple credential', () => {

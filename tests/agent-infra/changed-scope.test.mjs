@@ -97,6 +97,7 @@ test('scripts controlling Rust verification or supplying Rust build inputs run b
     'scripts/agent-tests.mjs',
     'scripts/ci/changed-scope.mjs',
     'scripts/ci/run-guarded.mjs',
+    'scripts/ci/retry-resource-busy.mjs',
     'scripts/rust-test-shards.mjs',
     'scripts/rust-artifact-owner.mjs',
     'scripts/ci/rust-shards.mjs',
