@@ -64,6 +64,7 @@ export function NodeCreationForm({
       dropdownKey={dropdownId('mesh', mesh.id)}
       isOpen={isDropdownOpen}
       isSpawning={isSpawning}
+      compact
       menuFooter={mesh.use_worktree ? `${modifierKey} spawns in mesh root` : undefined}
       menuLeadingAction={{ id: `prompt-library-${mesh.id}`, label: 'Choose a prompt…', onSelect: () => {
         onToggleDropdown(mesh);

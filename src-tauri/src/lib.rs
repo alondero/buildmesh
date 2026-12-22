@@ -406,6 +406,7 @@ pub fn run() {
             // default + effective-dir read for the Settings surfaces.
             commands::preferences::set_app_worktree_directory,
             commands::preferences::set_app_external_editor,
+            commands::preferences::set_app_link_target,
             commands::preferences::get_worktree_directory_config,
             // Coordinator read API (ADR-0008)
             commands::coordinator::get_coordinator_status,
@@ -533,6 +534,13 @@ pub fn run() {
             // `build-run-output-{sessionId}` event fallback.
             commands::build_run::subscribe_build_run_output,
             commands::build_run::unsubscribe_build_run_output,
+            commands::browser::show_browser,
+            commands::browser::hide_browser,
+            commands::browser::navigate_browser,
+            commands::browser::browser_action,
+            commands::browser::close_browser,
+            commands::browser::open_browser_externally,
+            commands::browser::resolve_browser_url,
             // Mesh properties
             commands::mesh_properties::get_mesh_properties,
             commands::mesh_properties::update_mesh_name,

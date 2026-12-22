@@ -21,7 +21,7 @@ struct CacheKey {
     identity: UsageIdentityFingerprint,
 }
 
-type Cache = HashMap<CacheKey, (Instant, ProviderUsage)>;
+type Cache = HashMap<CacheKey, (Instant, i64, ProviderUsage)>;
 
 // ── Miss coalescing (issue #2021) ────────────────────────────────────────
 //
@@ -49,7 +49,7 @@ type Cache = HashMap<CacheKey, (Instant, ProviderUsage)>;
 /// synchronous (`fetch` returns `UsageOutcome`); the command layer runs it on
 /// a blocking thread via `spawn_blocking`.
 pub(crate) struct Flight {
-    result: Mutex<Option<(UsageOutcome, ProviderUsage)>>,
+    result: Mutex<Option<(UsageOutcome, ProviderUsage, i64)>>,
     ready: Condvar,
 }
 
@@ -65,7 +65,7 @@ impl Flight {
     /// second publish (the guard's `Drop` after an explicit `complete`) is a
     /// no-op, so the leader's real result is never overwritten by the panic
     /// fallback.
-    fn publish(&self, value: (UsageOutcome, ProviderUsage)) {
+    fn publish(&self, value: (UsageOutcome, ProviderUsage, i64)) {
         let mut guard = self.result.lock().unwrap();
         if guard.is_none() {
             *guard = Some(value);
@@ -76,7 +76,7 @@ impl Flight {
     /// Block until the leader publishes. Spurious wakeups are handled by the
     /// `is_some` re-check inside the loop rather than by trusting one
     /// notification.
-    pub(crate) fn wait(&self) -> (UsageOutcome, ProviderUsage) {
+    pub(crate) fn wait(&self) -> (UsageOutcome, ProviderUsage, i64) {
         let mut guard = self.result.lock().unwrap();
         loop {
             if let Some(value) = guard.as_ref() {
@@ -132,7 +132,7 @@ impl<'a> LeaderGuard<'a> {
         }
     }
 
-    pub(crate) fn complete(mut self, value: (UsageOutcome, ProviderUsage)) {
+    pub(crate) fn complete(mut self, value: (UsageOutcome, ProviderUsage, i64)) {
         // Publish first, then disarm: if `publish` itself unwinds, the
         // fallback still reaches the followers rather than leaving them
         // blocked on a flight nobody will ever complete.
@@ -154,6 +154,7 @@ impl Drop for LeaderGuard<'_> {
                     reason: reason.clone(),
                 },
                 UsageOutcome::Unavailable { reason }.into_usage(self.provider),
+                super::last_known::now_epoch_secs(),
             ));
         }
         self.cache
@@ -228,15 +229,15 @@ impl UsageCache {
         &self,
         provider: &str,
         identity: &UsageIdentityFingerprint,
-    ) -> Option<ProviderUsage> {
+    ) -> Option<(ProviderUsage, i64)> {
         let guard = self.entries.lock().unwrap();
         let key = CacheKey {
             provider: provider.to_string(),
             identity: identity.clone(),
         };
-        guard.get(&key).and_then(|(instant, usage)| {
+        guard.get(&key).and_then(|(instant, read_at, usage)| {
             if instant.elapsed() < CACHE_TTL {
-                Some(usage.clone())
+                Some((usage.clone(), *read_at))
             } else {
                 None
             }
@@ -248,6 +249,7 @@ impl UsageCache {
         provider: &str,
         identity: UsageIdentityFingerprint,
         usage: ProviderUsage,
+        read_at: i64,
     ) {
         let mut guard = self.entries.lock().unwrap();
         guard.insert(
@@ -255,7 +257,7 @@ impl UsageCache {
                 provider: provider.to_string(),
                 identity,
             },
-            (Instant::now(), usage),
+            (Instant::now(), read_at, usage),
         );
     }
 

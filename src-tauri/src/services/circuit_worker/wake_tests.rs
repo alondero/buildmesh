@@ -79,7 +79,7 @@ fn the_channel_counts_the_passes_it_has_seen() {
 fn the_channel_records_which_site_raised_a_wake() {
     let wake = WorkerWake::new();
     notify_at(&wake, WakeKind::SelfWork, std::panic::Location::caller());
-    let sources = top_wake_sources(20);
+    let sources = top_wake_sources(usize::MAX);
     assert!(
         sources
             .iter()

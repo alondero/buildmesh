@@ -1,5 +1,5 @@
 import { formatError } from '../../lib/errorUtils';
-import { enterMesh, focusNode } from '../../lib/navigation';
+import { enterMesh, focusNode, revealRun } from '../../lib/navigation';
 import * as api from '../../lib/tauri/relay';
 import { useAgentNodeStore } from '../../stores/agentNodeStore';
 import { companionRunning, initializeCompanion, useCompanionStore } from '../../stores/companionStore';
@@ -32,6 +32,10 @@ export function openNode(nodeId: number): boolean {
   return focusNode(nodeId, { view: 'single' });
 }
 
+export function openRun(meshId: number, runId: number): void {
+  revealRun(meshId, runId);
+}
+
 export function backToRelay(): void {
   useUIStore.getState().setShellMode('relay');
 }
@@ -48,14 +52,6 @@ export function draftDiagnosis(card: RollupCard): void {
   const subject = card.nodeId === undefined ? card.nodeName : `${card.meshName} / ${card.nodeName}`;
   updateRelayComposer({
     draft: `@${card.meshName} Diagnose why ${subject} has stalled and say what you would do next.`,
-    composerError: '',
-    composerNotice: '',
-  });
-}
-
-export function draftSummary(meshName: string): void {
-  updateRelayComposer({
-    draft: `@${meshName} Summarize what happened in this Mesh over the last 24 hours and what needs my attention.`,
     composerError: '',
     composerNotice: '',
   });

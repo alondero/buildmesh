@@ -94,6 +94,13 @@ impl RunLineage {
         graph.is_issue_driven_autopilot_review() || Self::is_issue_review_extension(&get)
     }
 
+    pub(crate) fn is_pr_review<'a>(
+        get: impl Fn(&str) -> Option<&'a str>,
+        graph: &CircuitGraph,
+    ) -> bool {
+        graph.is_cloud_session_pr_review() || Self::is_issue_review(get, graph)
+    }
+
     fn is_issue_review_extension<'a>(get: impl Fn(&str) -> Option<&'a str>) -> bool {
         Self::is_extended(&get) && get("review.source_was_circuit_owned") == Some("1")
     }

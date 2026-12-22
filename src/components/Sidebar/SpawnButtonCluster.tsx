@@ -129,6 +129,7 @@ interface SpawnButtonClusterProps {
   menuLeadingAction?: GroupedProviderMenuProps['leadingAction'];
   /** Portals the picker for surfaces inside clipped scroll regions. */
   portalMenu?: boolean;
+  compact?: boolean;
 }
 
 export function SpawnButtonCluster({
@@ -148,6 +149,7 @@ export function SpawnButtonCluster({
   menuFooter,
   menuLeadingAction,
   portalMenu = false,
+  compact = false,
 }: SpawnButtonClusterProps) {
   // Cache the default provider id for the tooltip + quick-spawn icon so
   // we don't refetch on every render. The parent passes a fresh closure
@@ -243,7 +245,7 @@ export function SpawnButtonCluster({
           // explicitly — but only when the icon is actually showing, so
           // the bare-`+` fallback keeps its visible "+" name (WCAG 2.5.3).
           aria-label={primaryAriaLabel ?? (showsDefaultMark && defaultOption && !isSpawning ? primaryTitle : undefined)}
-          className="group flex items-center justify-center px-2 min-w-[34px] h-[28px] text-label font-medium text-text-primary hover:bg-bg-card-hover active:translate-y-px disabled:opacity-50 disabled:cursor-not-allowed transition-colors"
+          className={`group flex items-center justify-center text-label font-medium text-text-primary hover:bg-bg-card-hover active:translate-y-px disabled:opacity-50 disabled:cursor-not-allowed transition-colors ${compact ? 'px-1 min-w-[24px] h-[24px]' : 'px-2 min-w-[34px] h-[28px]'}`}
           title={isSpawning ? busyLabel : primaryTitle}
         >
           {isSpawning ? <span className="truncate">{busyLabel}</span> : showsDefaultMark && defaultOption ? (
@@ -259,7 +261,7 @@ export function SpawnButtonCluster({
             </>
           ) : <span className="truncate">{showsDefaultMark ? '+' : primaryLabel}</span>}
         </button>
-        <span className="w-px h-5 shrink-0 bg-border-strong" />
+        <span className={`w-px shrink-0 bg-border-strong ${compact ? 'h-4' : 'h-5'}`} />
         <button
           ref={triggerRef}
           data-testid="spawn-dropdown-toggle"
@@ -279,7 +281,7 @@ export function SpawnButtonCluster({
           aria-label={primaryAriaLabel
             ? `Choose provider to ${primaryAriaLabel.toLowerCase()} with`
             : 'Choose provider'}
-          className={`flex shrink-0 items-center justify-center w-[30px] h-[28px] hover:bg-bg-card-hover active:translate-y-px disabled:opacity-50 disabled:cursor-not-allowed transition-colors ${isOpen ? 'text-text-primary bg-bg-card-hover' : 'text-text-secondary'}`}
+          className={`flex shrink-0 items-center justify-center ${compact ? 'w-[24px] h-[24px]' : 'w-[30px] h-[28px]'} hover:bg-bg-card-hover active:translate-y-px disabled:opacity-50 disabled:cursor-not-allowed transition-colors ${isOpen ? 'text-text-primary bg-bg-card-hover' : 'text-text-secondary'}`}
           title="Choose provider"
         >
           <svg width="12" height="12" viewBox="0 0 12 12" fill="none" aria-hidden="true" className={`transition-transform ${isOpen ? 'rotate-180' : ''}`}>

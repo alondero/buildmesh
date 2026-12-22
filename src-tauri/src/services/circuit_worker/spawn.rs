@@ -709,6 +709,7 @@ pub(super) fn circuit_spawn_worktree_policy(
 ) -> crate::agent::spawn::WorktreePolicy {
     if source_issue.is_some()
         || is_prompt_driven_issue_review(view)
+        || view.graph.is_cloud_session_pr_review()
         || crate::circuit::lineage::RunLineage::decode(|key| view.context.get(key))
             .is_local_preset()
     {
@@ -718,11 +719,17 @@ pub(super) fn circuit_spawn_worktree_policy(
     }
 }
 
-pub(super) fn refuse_person_typed_harness(launch_harness: &str) -> Result<(), String> {
+pub(super) fn refuse_undrivable_harness(launch_harness: &str) -> Result<(), String> {
     let adapter = crate::preferences::resolve_harness_provider(launch_harness).adapter();
     if adapter.descriptor().person_submits_prompts {
         return Err(crate::agent::prompt_delivery::person_submits_prompts(
             &adapter.ui().label,
+        ));
+    }
+    if adapter.descriptor().remote_session {
+        return Err(format!(
+            "{} works on another machine, so a Circuit step cannot see it finish. Choose a local harness.",
+            adapter.ui().label
         ));
     }
     Ok(())
@@ -849,7 +856,7 @@ fn spawn_step_agent_with(
         .as_ref()
         .and_then(|c| c.resolved.as_ref())
         .map_or(provider.as_str(), |plan| plan.harness.harness.as_str());
-    refuse_person_typed_harness(launch_harness)?;
+    refuse_undrivable_harness(launch_harness)?;
     // Staging happens before the delivery decision so every later use sees the
     // text the agent will actually receive. The turn it opens is recorded
     // against the agent id once that id is known. A harness with no lifecycle

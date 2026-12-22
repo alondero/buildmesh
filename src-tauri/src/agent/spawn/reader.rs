@@ -51,10 +51,23 @@ pub(crate) enum PostExitAction {
 
 pub(crate) fn person_resumes_after_exit(
     action: PostExitAction,
-    person_submits_prompts: bool,
+    suspends_on_exit: bool,
 ) -> PostExitAction {
     match action {
-        PostExitAction::MarkIdle if person_submits_prompts => PostExitAction::MarkSuspended,
+        PostExitAction::MarkIdle if suspends_on_exit => PostExitAction::MarkSuspended,
+        other => other,
+    }
+}
+
+pub(crate) fn remote_exit_action(
+    action: PostExitAction,
+    resume_attempt: bool,
+    session_known: bool,
+) -> PostExitAction {
+    match action {
+        PostExitAction::MarkErrorResumeFailed if !resume_attempt && session_known => {
+            PostExitAction::MarkSuspended
+        }
         other => other,
     }
 }
@@ -344,7 +357,9 @@ pub(super) struct ReaderStart {
     /// A plain terminal harness (Terminal) gets a bare status flip on exit;
     /// an agent harness does not (see [`post_exit_action`]).
     pub is_plain_terminal: bool,
-    pub person_submits_prompts: bool,
+    pub suspends_on_exit: bool,
+    pub remote_session: bool,
+    pub extract_session_id: crate::session_capture::SessionIdExtractor,
     /// The registry generation `register_agent` returned, used by the
     /// epilogue's compare-and-remove reap (issue #1531).
     pub generation: u64,
@@ -397,7 +412,9 @@ pub(super) fn start_reader(
         spawned_at,
         needs_session_capture,
         is_plain_terminal,
-        person_submits_prompts,
+        suspends_on_exit,
+        remote_session,
+        extract_session_id,
         generation,
         resume_attempt,
     } = start;
@@ -430,7 +447,8 @@ pub(super) fn start_reader(
     // folded into the wrapper. Initialise pre-armed when the caller
     // already knows no capture is needed (e.g. providers like Anthropic
     // that we pre-assigned a UUID to).
-    let mut chunk_capture = crate::session_capture::ChunkCapture::default();
+    let mut chunk_capture =
+        crate::session_capture::ChunkCapture::with_extractor(extract_session_id);
     if !needs_session_capture
         || (db::is_initialized() && db::cli_session_id_present(session_id).unwrap_or(false))
     {
@@ -552,8 +570,17 @@ pub(super) fn start_reader(
                 deliberate_kill.load(Ordering::SeqCst),
                 elapsed,
             ),
-            person_submits_prompts,
+            suspends_on_exit,
         );
+        let action = if remote_session {
+            remote_exit_action(
+                action,
+                resume_attempt,
+                db::cli_session_id_present(session_id).unwrap_or(false),
+            )
+        } else {
+            action
+        };
         // Issue #2137 — a `--resume <id>` that dies this soon after process
         // creation cannot have been resumed: the stored id names a
         // conversation that was never persisted, so the row would otherwise
@@ -564,8 +591,9 @@ pub(super) fn start_reader(
         // must run at most once per exit — hence the single call here, with
         // the pure decisions in [`should_count_resume_failure`] and
         // [`classify_post_exit`].
-        let verdict = should_count_resume_failure(action, resume_attempt, elapsed)
-            .then(|| super::resume_guard::note_unusable_resume(session_id));
+        let verdict = (!remote_session
+            && should_count_resume_failure(action, resume_attempt, elapsed))
+        .then(|| super::resume_guard::note_unusable_resume(session_id));
         if verdict.is_none() {
             // This exit was not judged unusable, so earlier strikes no longer
             // describe the node — and a deliberate kill means the user is

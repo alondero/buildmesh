@@ -26,7 +26,7 @@ import { useNodeGlance } from '../../hooks/useNodeGlance';
 import { getNodeGlance } from '../../lib/tauri/agentNode';
 import { nodeProviderHoverTitle } from '../../lib/nodeLaunchHover';
 import { nodeIdentity } from '../../lib/nodeIdentity';
-import { NodeIdentityBranch } from '../shared/NodeIdentityMeta';
+import { copyIdentityValue } from '../shared/CopyValueButton';
 import type { AgentNode } from '../../types/generated/AgentNode';
 
 // Issue #776 — Regenerate is the entry point for the new "restart this
@@ -94,7 +94,7 @@ const GLANCE_CLOSE_DELAY_MS = 150;
 
 function NodeItemView({ node, providerList, onSelectNode, onDeleteNode, overlapMarker }: NodeItemProps) {
   const identity = nodeIdentity(node);
-  const showIdentity = identity.isWorktree && identity.displayDiffersFromSlug;
+  const worktreeBranchSlug = identity.isWorktree ? identity.worktreeSlug : null;
   const signalCapabilities = signalCapabilitiesForNode(node, providerList);
   const limitedLiveStatus = hasLimitedLiveStatus(signalCapabilities);
   const providerHoverTitle = nodeProviderHoverTitle(node);
@@ -175,10 +175,15 @@ function NodeItemView({ node, providerList, onSelectNode, onDeleteNode, overlapM
     itemCount: (providerList ?? []).length,
   });
 
-  type ContextMenuAction = 'regenerate' | 'startFresh' | 'pin';
+  type ContextMenuAction = 'regenerate' | 'startFresh' | 'pin' | 'copyBranch';
   const menuActions: ContextMenuAction[] = useMemo(
-    () => ['regenerate', ...(showStartFresh ? (['startFresh'] as const) : []), 'pin'],
-    [showStartFresh],
+    () => [
+      'regenerate',
+      ...(showStartFresh ? (['startFresh'] as const) : []),
+      'pin',
+      ...(worktreeBranchSlug ? (['copyBranch'] as const) : []),
+    ],
+    [showStartFresh, worktreeBranchSlug],
   );
 
   const getParentMenuItems = useCallback((): HTMLButtonElement[] => {
@@ -481,21 +486,6 @@ function NodeItemView({ node, providerList, onSelectNode, onDeleteNode, overlapM
         }}
         className="min-w-0 truncate text-text-primary font-sans text-left text-label"
       />
-        {showIdentity && (
-          <span
-            onPointerDown={event => event.stopPropagation()}
-            onDoubleClick={event => event.stopPropagation()}
-            className="mt-0.5 flex min-w-0 items-center"
-          >
-            <NodeIdentityBranch
-              identity={identity}
-              copyable
-              showRoot={false}
-              testId="node-item-identity"
-              copyButtonTestId="node-item-identity-copy-branch"
-            />
-          </span>
-        )}
       </div>
       {overlapMarker && (
         <span
@@ -509,7 +499,7 @@ function NodeItemView({ node, providerList, onSelectNode, onDeleteNode, overlapM
         </span>
       )}
       {node.is_pinned && <PinnedNodeMarker onMeshTint />}
-      {lostConversation && <MissingSessionIdBadge />}
+      {lostConversation && <MissingSessionIdBadge compact />}
       {showRestart && (
         <button
           type="button"
@@ -786,6 +776,27 @@ function NodeItemView({ node, providerList, onSelectNode, onDeleteNode, overlapM
             <PinIcon size={14} filled={node.is_pinned} />
             {node.is_pinned ? 'Unpin node' : 'Pin node'}
           </button>
+          {worktreeBranchSlug && (
+            <button
+              type="button"
+              role="menuitem"
+              tabIndex={menuActions[activeIndex] === 'copyBranch' ? 0 : -1}
+              onClick={(event) => {
+                event.stopPropagation();
+                closeContextMenu();
+                void copyIdentityValue(worktreeBranchSlug, 'branch name');
+              }}
+              title="Copy the immutable branch name of this worktree"
+              data-testid="context-copy-branch"
+              className="w-full text-left px-3 py-1.5 text-label text-text-secondary hover:bg-bg-card-hover flex items-center gap-2"
+            >
+              <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                <rect x="8" y="8" width="12" height="12" rx="2" />
+                <path d="M16 8V6a2 2 0 0 0-2-2H6a2 2 0 0 0-2 2v8a2 2 0 0 0 2 2h2" />
+              </svg>
+              Copy branch name
+            </button>
+          )}
         </div>,
         document.body,
       )}

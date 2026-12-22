@@ -41,6 +41,7 @@ vi.mock('../../src/hooks/useOpenPr', async (importOriginal) => {
   return { ...actual, invalidateOpenPrForNode: invalidateMock };
 });
 
+import { registerLinkOpener } from '../../src/lib/openLink';
 import { PrPill } from '../../src/components/AgentNodeView/PrPill';
 import type { OpenPr } from '../../src/types/generated/OpenPr';
 import { useAgentNodeStore } from '../../src/stores/agentNodeStore';
@@ -173,6 +174,17 @@ describe('PrPill merge menu', () => {
     openPillMenu();
     fireEvent.click(screen.getByText(/Open on GitHub/));
     expect(openUrlMock).toHaveBeenCalledWith(OPEN_PR.url);
+  });
+
+  it('opens the PR on its own node when links open in Buildmesh', () => {
+    const openInBuildmesh = vi.fn(() => true);
+    const unregister = registerLinkOpener(openInBuildmesh);
+    renderPill();
+    openPillMenu();
+    fireEvent.click(screen.getByText(/Open on GitHub/));
+    unregister();
+    expect(openInBuildmesh).toHaveBeenCalledWith(OPEN_PR.url, NODE_ID);
+    expect(openUrlMock).not.toHaveBeenCalled();
   });
 
   it('merge requires confirm then calls mergePr and invalidates the chip cache', async () => {

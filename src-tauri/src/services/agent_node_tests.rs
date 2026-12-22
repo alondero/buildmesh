@@ -3059,6 +3059,40 @@ fn regenerate_apply_blocking_from(
 }
 
 #[test]
+fn regenerate_refuses_to_move_a_worktree_node_to_a_cloud_session() {
+    let prefs_dir = tempfile::tempdir().unwrap();
+    let store = crate::preferences::PreferencesStore::new(prefs_dir.path().into());
+    let _db = crate::db::test_support::isolated();
+    let mesh_id = fresh_mesh();
+    let regenerate_as_cloud = |path: &str, use_worktree: bool| {
+        let node = create(NodeCreateParams {
+            mesh_id,
+            path,
+            branch: "main",
+            provider: Some("anthropic"),
+            source_issue: None,
+            source_pr: None,
+            source_pr_pinned_sha: None,
+            use_worktree_override: Some(use_worktree),
+            name_override: None,
+            head_repo_owner: None,
+            head_repo_clone_url: None,
+            configuration: None,
+            initial_prompt: None,
+            operation: None,
+        })
+        .unwrap();
+        regenerate_apply_blocking_from(&store, node.id, "anthropic", "claude-cloud")
+    };
+    assert!(matches!(
+        regenerate_as_cloud("/tmp/buildmesh_regen_cloud_worktree", true),
+        Err(AgentNodeError::InvalidConfiguration(message)) if message.contains("cloud session")
+    ));
+    let on_the_checkout = regenerate_as_cloud("/tmp/buildmesh_regen_cloud_checkout", false);
+    assert!(on_the_checkout.is_ok(), "{on_the_checkout:?}");
+}
+
+#[test]
 fn regenerate_apply_blocking_writes_provider_and_decides_resume() {
     let prefs_dir = tempfile::tempdir().unwrap();
     let store = crate::preferences::PreferencesStore::new(prefs_dir.path().into());

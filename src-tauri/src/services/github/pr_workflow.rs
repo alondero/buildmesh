@@ -290,6 +290,13 @@ pub(crate) fn get_current_branch_blocking(session_id: i64) -> Result<String, Str
     Ok(repo_info(&env::node_git_path(&node).host_path)?.branch)
 }
 
+fn is_remote_node(node: &crate::models::AgentNode) -> bool {
+    crate::agent::provider::resolve_node_provider(node)
+        .adapter()
+        .descriptor()
+        .remote_session
+}
+
 /// Sync core for [`get_open_pr_for_node`](crate::commands::pr::get_open_pr_for_node) — see [`get_repo_issues_blocking`](crate::services::github::feeds::get_repo_issues_blocking).
 pub(crate) fn get_open_pr_for_node_blocking(node_id: i64) -> Result<OpenPrLookup, String> {
     let node = db::get_agent_node_by_id(node_id).map_err(|e| e.to_string())?;
@@ -323,7 +330,17 @@ pub(crate) fn get_open_pr_for_node_blocking(node_id: i64) -> Result<OpenPrLookup
         Err(_) => return Ok(empty(remote_state)),
     };
 
-    let pr = match resolve_open_pr(&info, &client) {
+    let found = match crate::services::claude_cloud::pull_requests::cloud_session_of(&node) {
+        Some(id) => info.owner_repo.as_ref().map_or(Ok(None), |(owner, repo)| {
+            crate::services::claude_cloud::pull_requests::find_open_pr_of_session(
+                &client, owner, repo, id,
+            )
+            .map_err(|error| error.to_string())
+        }),
+        None if is_remote_node(&node) => Ok(None),
+        None => resolve_open_pr(&info, &client),
+    };
+    let pr = match found {
         Ok(Some(p)) => p,
         Ok(None) => return Ok(empty(remote_state)),
         Err(e) => {

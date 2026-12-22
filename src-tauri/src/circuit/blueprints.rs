@@ -34,6 +34,7 @@ impl CircuitGraph {
                 | CircuitNodeKind::Interval { .. }
                 | CircuitNodeKind::GithubIssueLabel { .. }
                 | CircuitNodeKind::GithubPullRequestLabel { .. }
+                | CircuitNodeKind::CloudSessionPullRequest { .. }
         ));
         Self {
             version: CIRCUIT_GRAPH_VERSION,
@@ -350,6 +351,70 @@ impl CircuitGraph {
                 outcome("review_retry", "review_exhausted", StepOutcome::Failed),
                 edge("re_review", "review_round"),
             ],
+        }
+    }
+
+    pub const CLOUD_FEEDBACK_MESSAGE: &'static str = "Buildmesh review round {{cloud.round}} of {{cloud.max_rounds}} requested changes on PR #{{pr.number}} ({{pr.url}}) at commit {{pr.head_sha}}. Read the latest review on the pull request, check each finding against the code, fix the valid ones, reply on the pull request where you disagree, then run the relevant checks and push to the same branch. Do not merge. Until the last round, Buildmesh reviews your next pushed commit.";
+
+    pub fn cloud_session_pr_review(max_rounds: i32) -> Self {
+        let reviewer = || Some("reviewer".to_string());
+        let notify = |message: &str| K::Notify {
+            message: message.to_string(),
+        };
+        let nodes = vec![
+            ("trigger", K::CloudSessionPullRequest { max_rounds }),
+            ("collaborator_gate", K::CollaboratorCheck { require_approval: true }),
+            ("reviewer", K::SpawnAgentNode {
+                prompt: Self::pr_review_prompt(),
+                name: None, provider: None, model: None, effort: None,
+                extra_args: None, timeout_seconds: None,
+            }),
+            ("verdict", K::ReviewVerdict { target_node_id: reviewer() }),
+            ("send_feedback", K::GithubAction {
+                action: GithubActionKind::MessageCloudSession,
+                open_pr_policy: None,
+                label: None,
+                comment: Some(Self::CLOUD_FEEDBACK_MESSAGE.to_string()),
+            }),
+            ("close_changes", K::CloseAgentNode { target_node_id: reviewer() }),
+            ("changes_sent", notify("Review round {{cloud.round}} of {{cloud.max_rounds}} requested changes on PR #{{pr.number}} ({{pr.title}}). The cloud session was told to fix them. After the last round, check its next push yourself.")),
+            ("close_unsent", K::CloseAgentNode { target_node_id: reviewer() }),
+            ("changes_unsent", notify("Review of PR #{{pr.number}} ({{pr.title}}) needs attention: changes were requested, but the cloud session could not be told ({{cloud.message_error}}). The findings are on the pull request.")),
+            ("close_approved", K::CloseAgentNode { target_node_id: reviewer() }),
+            ("approved", notify("Review approved for PR #{{pr.number}} ({{pr.title}}). It is ready for you to merge.")),
+        ];
+        let always = |from, to| (from, to, EdgeCondition::Always);
+        let on = |from, to, outcome| (from, to, EdgeCondition::OnOutcome(outcome));
+        let edges = vec![
+            always("trigger", "collaborator_gate"),
+            always("collaborator_gate", "reviewer"),
+            always("reviewer", "verdict"),
+            on("verdict", "send_feedback", O::Working),
+            on("send_feedback", "close_changes", O::Completed),
+            always("close_changes", "changes_sent"),
+            on("send_feedback", "close_unsent", O::Failed),
+            always("close_unsent", "changes_unsent"),
+            on("verdict", "close_approved", O::Completed),
+            always("close_approved", "approved"),
+        ];
+        Self {
+            version: CIRCUIT_GRAPH_VERSION,
+            blueprint: Some(CircuitBlueprintKind::CloudSessionPrReview),
+            nodes: nodes
+                .into_iter()
+                .map(|(id, kind)| CircuitNode {
+                    id: id.into(),
+                    kind,
+                })
+                .collect(),
+            edges: edges
+                .into_iter()
+                .map(|(from, to, condition)| CircuitEdge {
+                    from: from.into(),
+                    to: to.into(),
+                    condition,
+                })
+                .collect(),
         }
     }
 

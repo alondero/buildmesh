@@ -105,7 +105,7 @@ export default async function ({ page }) {
         console.log(
           `[compact-controls] ${where}: mesh title ${titleBox.width.toFixed(2)}x${titleBox.height.toFixed(2)}px, `
           + `expand toggle ${expandBox.width.toFixed(2)}x${expandBox.height.toFixed(2)}px, `
-          + `gap ${(expandBox.y - (titleBox.y + titleBox.height)).toFixed(2)}px`,
+          + `gap ${(expandBox.x - (titleBox.x + titleBox.width)).toFixed(2)}px`,
         );
 
         expect(titleBox.width, `mesh title width (${where})`).toBeGreaterThanOrEqual(MIN_TARGET);
@@ -113,12 +113,10 @@ export default async function ({ page }) {
         expect(expandBox.width, `expand toggle width (${where})`).toBeGreaterThanOrEqual(MIN_TARGET);
         expect(expandBox.height, `expand toggle height (${where})`).toBeGreaterThanOrEqual(MIN_TARGET);
 
-        // The two adjacent hit areas must not overlap: the title's bottom
-        // edge ends above the toggle's top edge.
         expect(
-          titleBox.y + titleBox.height,
+          titleBox.x + titleBox.width,
           `mesh title and expand toggle overlap (${where})`,
-        ).toBeLessThanOrEqual(expandBox.y + 0.5);
+        ).toBeLessThanOrEqual(expandBox.x + 0.5);
       }
     }
   }

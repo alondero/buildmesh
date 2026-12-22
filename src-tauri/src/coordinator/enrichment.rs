@@ -252,6 +252,9 @@ fn scrub_glance(
     };
     scrub(&mut glance.last_prompt);
     scrub(&mut glance.last_message);
+    for text in &mut glance.said {
+        *text = SecretScrubber::scrub(text);
+    }
     for activity in &mut glance.activity {
         scrub(&mut activity.target);
     }

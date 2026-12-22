@@ -36,6 +36,7 @@ use crate::circuit::model::{CircuitGraph, CircuitNodeKind};
 use crate::circuit::security::{gate_trigger, CircuitTrigger, GateDecision};
 use crate::db;
 use crate::models::AutopilotCircuit;
+use crate::services::claude_cloud::pull_requests as cloud_prs;
 use crate::services::github::GitHubClient;
 
 /// GitHub poll cadence (issue #1208: "~120s, on-demand capable").
@@ -190,6 +191,9 @@ fn run_github_poll_pass() {
                 }
                 CircuitNodeKind::GithubPullRequestLabel { label } => {
                     ingest_pull_requests(&circuit, label);
+                }
+                CircuitNodeKind::CloudSessionPullRequest { max_rounds } => {
+                    ingest_cloud_pull_requests(&circuit, *max_rounds);
                 }
                 _ => {}
             }
@@ -361,6 +365,145 @@ fn ingest_pull_requests(circuit: &AutopilotCircuit, label: &str) {
             ctx
         })
     });
+}
+
+fn ingest_cloud_pull_requests(circuit: &AutopilotCircuit, max_rounds: i32) {
+    let Some((owner, repo, client)) = repo_client_for(circuit) else {
+        return;
+    };
+    if let Err(error) = mint_cloud_runs(
+        circuit,
+        max_rounds,
+        &owner,
+        &repo,
+        &client,
+        cloud_prs::head_is_settled,
+    ) {
+        tracing::warn!(
+            "circuits: cloud session PR poll for {} on {owner}/{repo} failed: {error}",
+            circuit.name
+        );
+    }
+}
+
+pub(crate) fn mint_cloud_runs(
+    circuit: &AutopilotCircuit,
+    max_rounds: i32,
+    owner: &str,
+    repo: &str,
+    client: &GitHubClient,
+    settled: impl Fn(i64, i64, &str) -> bool,
+) -> Result<(), String> {
+    let nodes = db::list_agent_nodes_by_mesh(circuit.mesh_id).map_err(|e| e.to_string())?;
+    let sessions = cloud_prs::MeshSessions::from_nodes(&nodes);
+    let earlier: Vec<cloud_prs::EarlierRun> = db::circuit::list_circuit_run_identities(circuit.id)
+        .map_err(|e| e.to_string())?
+        .into_iter()
+        .map(|(id, identity, state)| cloud_prs::EarlierRun {
+            id,
+            identity,
+            finished: db::circuit::is_terminal_run_state(&state),
+        })
+        .collect();
+    let mut started = false;
+    for pr in client
+        .list_open_pull_requests(owner, repo)
+        .map_err(|e| e.to_string())?
+    {
+        let Some(next) = cloud_prs::next_round(pr.number, &pr.head_sha, max_rounds, &earlier)
+        else {
+            continue;
+        };
+        let context = cloud_run_context(
+            circuit, max_rounds, owner, repo, client, &pr, &sessions, next, &settled,
+        );
+        match context {
+            Ok(Some(context)) => {
+                let identity = cloud_prs::identity(pr.number, &pr.head_sha);
+                let run_id = db::create_circuit_run(
+                    circuit.id,
+                    circuit.mesh_id,
+                    &identity,
+                    &context.to_json()?,
+                )
+                .map_err(|e| e.to_string())?;
+                started = true;
+                tracing::info!(
+                    "circuits: circuit {} triggered by {identity} → run {run_id}",
+                    circuit.id
+                );
+            }
+            Ok(None) => {}
+            Err(error) => tracing::warn!(
+                "circuits: cloud session PR #{} on {owner}/{repo} was skipped this pass: {error}",
+                pr.number
+            ),
+        }
+    }
+    if started {
+        super::circuit_worker::wake_circuit_worker_durable();
+    }
+    Ok(())
+}
+
+#[allow(clippy::too_many_arguments)]
+fn cloud_run_context(
+    circuit: &AutopilotCircuit,
+    max_rounds: i32,
+    owner: &str,
+    repo: &str,
+    client: &GitHubClient,
+    pr: &crate::services::github::PullRequest,
+    sessions: &cloud_prs::MeshSessions,
+    next: cloud_prs::NextRound,
+    settled: impl Fn(i64, i64, &str) -> bool,
+) -> Result<Option<CircuitContext>, String> {
+    let previous = match next.previous_run {
+        Some(run_id) => db::circuit::circuit_run_context(run_id).map_err(|e| e.to_string())?,
+        None => None,
+    };
+    let reviewed = previous
+        .as_ref()
+        .and_then(|context| context.get("pr.head_sha"));
+    if reviewed.is_some_and(|sha| sha.eq_ignore_ascii_case(&pr.head_sha)) {
+        return Ok(None);
+    }
+    let Some(session_id) =
+        cloud_prs::session_for_pr(client, owner, repo, pr, sessions).map_err(|e| e.to_string())?
+    else {
+        return Ok(None);
+    };
+    if !settled(circuit.id, pr.number, &pr.head_sha) {
+        return Ok(None);
+    }
+    let decision = gate_trigger(client, &CircuitTrigger::from_pull_request(owner, repo, pr))
+        .map_err(|e| e.to_string())?;
+    let mut ctx = base_context(circuit);
+    ctx.with_pr(PrContext {
+        number: pr.number,
+        title: &pr.title,
+        body: &pr.body,
+        author: &pr.author,
+        url: &pr.html_url,
+        head_ref: &pr.head_ref,
+        labels: &[],
+    });
+    ctx.with_collaborator_gate(matches!(decision, GateDecision::AutoRun));
+    ctx.set("pr.head_sha", pr.head_sha.as_str());
+    ctx.set(
+        "cloud.session_url",
+        super::claude_cloud::session_url(&session_id),
+    );
+    ctx.set("cloud.session_id", session_id);
+    ctx.set("cloud.round", next.round.to_string());
+    ctx.set("cloud.max_rounds", max_rounds.to_string());
+    if let Some(report) = previous
+        .as_ref()
+        .and_then(|context| context.get("review.previous_report"))
+    {
+        ctx.set("review.previous_report", report);
+    }
+    Ok(Some(ctx))
 }
 
 /// Resolve the circuit's mesh origin to `(owner, repo, client)`, or log
@@ -750,3 +893,7 @@ mod tests {
 #[cfg(test)]
 #[path = "circuit_triggers_interval_tests.rs"]
 mod interval_tests;
+
+#[cfg(test)]
+#[path = "circuit_triggers_cloud_tests.rs"]
+mod cloud_tests;

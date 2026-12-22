@@ -996,14 +996,42 @@ describe('GridNodeHeader durable node identity (issue #2987)', () => {
     telemetryMock.mockReturnValue(null);
   });
 
-  it('shows the semantic display name and immutable branch slug together in the live header', async () => {
+  it('shows the semantic display name in the title bar without a branch chip', async () => {
     render(<GridNodeHeader nodeId={WORKTREE_NODE.id} onBuildRun={() => {}} />);
 
     expect(screen.getByText('lanky-knotty-bank')).toBeTruthy();
-    const identity = screen.getByTestId('grid-node-identity');
-    expect(identity.textContent).toBe('branch: upgraded-nipping-buzzard');
-    expect(identity.getAttribute('data-worktree-slug')).toBe('upgraded-nipping-buzzard');
-    fireEvent.click(screen.getByTestId('grid-node-identity-copy-branch'));
+    expect(screen.queryByTestId('grid-node-identity')).toBeNull();
+    expect(screen.queryByTestId('grid-node-identity-copy-branch')).toBeNull();
+    expect(screen.getByTestId('grid-node-header').textContent).not.toContain('branch:');
+  });
+
+  it('puts the immutable branch slug in the node name tooltip', () => {
+    render(<GridNodeHeader nodeId={WORKTREE_NODE.id} onBuildRun={() => {}} />);
+
+    expect(screen.getByTitle('lanky-knotty-bank — branch upgraded-nipping-buzzard')).toBeTruthy();
+  });
+
+  it('keeps the plain name tooltip when the display name already matches the branch slug', () => {
+    const matching = {
+      ...WORKTREE_NODE,
+      id: 33,
+      name: 'bold-keen-brook',
+      worktree_name: 'bold-keen-brook',
+      worktree_path: '/repos/demo/.worktrees/bold-keen-brook',
+    };
+    seedAgentNodes([matching], matching.id);
+    render(<GridNodeHeader nodeId={matching.id} onBuildRun={() => {}} />);
+
+    expect(screen.getByTitle('bold-keen-brook')).toBeTruthy();
+    expect(screen.queryByTitle(/ — branch /)).toBeNull();
+  });
+
+  it('keeps the branch slug copyable from the details popover', async () => {
+    render(<GridNodeHeader nodeId={WORKTREE_NODE.id} onBuildRun={() => {}} />);
+
+    fireEvent.click(screen.getByRole('button', { name: 'Agent node actions' }));
+    expect(screen.getByTestId('grid-node-details-identity').textContent).toContain('branch: upgraded-nipping-buzzard');
+    fireEvent.click(screen.getByTestId('grid-node-details-identity-copy-branch'));
     await waitFor(() => expect(writeText).toHaveBeenCalledWith('upgraded-nipping-buzzard'));
   });
 
@@ -1019,7 +1047,8 @@ describe('GridNodeHeader durable node identity (issue #2987)', () => {
     render(<GridNodeHeader nodeId={manual.id} onBuildRun={() => {}} />);
 
     expect(screen.getByText('Auth refresh follow-up')).toBeTruthy();
-    expect(screen.getByTestId('grid-node-identity').textContent).toBe('branch: bold-keen-brook');
+    expect(screen.queryByTestId('grid-node-identity')).toBeNull();
+    expect(screen.getByTitle('Auth refresh follow-up — branch bold-keen-brook')).toBeTruthy();
 
     fireEvent.click(screen.getByRole('button', { name: 'Agent node actions' }));
     const details = screen.getByTestId('grid-node-details-identity');

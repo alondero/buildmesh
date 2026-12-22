@@ -32,7 +32,7 @@ vi.mock('../../src/lib/tauri/relay', () => ({
 }));
 
 import {
-  loadDigest, markChannelRead, markRelayRead, matchesFilter, mergeRelayMessages, needsYouCount, refreshStream,
+  RELAY_KINDS, markChannelRead, markRelayRead, matchesKinds, mergeRelayMessages, needsYouCount, refreshStream,
   resetRelayStoreForTests, useRelayStore, watchRelay,
 } from '../../src/stores/relayStore';
 
@@ -43,7 +43,7 @@ const entry = (id: string, seq: number, at: number, category: RelayCategory = 'p
 });
 
 const rollup = (overrides: Partial<FleetRollup> = {}): FleetRollup => ({
-  generatedAt: 1, needsYou: [], stalled: [], active: [], idle: [], relayUnread: 0, ...overrides,
+  generatedAt: 1, needsYou: [], stalled: [], working: [], active: [], idle: [], relayUnread: 0, ...overrides,
 });
 
 let stop: (() => void) | undefined;
@@ -80,14 +80,18 @@ describe('Relay stream state', () => {
     expect(mergeRelayMessages(merged, [entry('q', 1, 100, 'needs_you')])[1].resolvedAt).toBe(300);
   });
 
-  it('files each category under one filter and everything under All', () => {
-    const filed = (category: RelayCategory) =>
-      (['needs_you', 'outcomes', 'companion'] as const).filter(filter => matchesFilter(entry('x', 1, 1, category), filter));
+  it('files each category under its event types and everything under no choice', () => {
+    const filed = (category: RelayCategory) => RELAY_KINDS.map(kind => kind.id).filter(kind => matchesKinds(entry('x', 1, 1, category), [kind]));
     expect(filed('needs_you')).toEqual(['needs_you']);
     expect(filed('blocked')).toEqual(['needs_you']);
-    for (const category of ['failed', 'pr_merged', 'circuit_outcome', 'check_in'] as const) expect(filed(category)).toEqual(['outcomes']);
-    for (const category of ['companion', 'action', 'directive', 'reply'] as const) expect(filed(category)).toEqual(['companion']);
-    expect(matchesFilter(entry('x', 1, 1, 'failed'), 'all')).toBe(true);
+    expect(filed('progress')).toEqual(['updates']);
+    expect(filed('check_in')).toEqual(['updates']);
+    expect(filed('pr_merged')).toEqual(['merged']);
+    expect(filed('circuit_outcome')).toEqual(['circuits']);
+    expect(filed('failed')).toEqual(['failed']);
+    expect(filed('reply')).toEqual(['updates', 'messages']);
+    for (const category of ['companion', 'action', 'directive'] as const) expect(filed(category)).toEqual(['messages']);
+    expect(matchesKinds(entry('x', 1, 1, 'failed'), [])).toBe(true);
   });
 
   it('asks only for rows after the last sequence it holds', async () => {
@@ -210,14 +214,5 @@ describe('rollup helpers', () => {
     expect(needsYouCount(null)).toBe(0);
     const card = { key: 'k', meshId: 1, meshName: 'api', nodeName: 'n', signal: 'question' as const, text: 't', sinceMs: 1 };
     expect(needsYouCount(rollup({ needsYou: [card, { ...card, key: 'k2' }] }))).toBe(2);
-  });
-
-  it('loads a digest only when asked and reports a failure', async () => {
-    expect(ipc.relayDigest).not.toHaveBeenCalled();
-    ipc.relayDigest.mockRejectedValueOnce(new Error('Mesh 9 not found'));
-    loadDigest(9);
-    expect(useRelayStore.getState().digests[9]).toMatchObject({ loading: true });
-    await vi.waitFor(() => expect(useRelayStore.getState().digests[9].loading).toBe(false));
-    expect(useRelayStore.getState().digests[9].error).toContain('Mesh 9 not found');
   });
 });

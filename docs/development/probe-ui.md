@@ -53,7 +53,7 @@ Search and the provider/status filters narrow the chosen Mesh, Pinned, or All No
 
 On first launch after this change, saved Filtered mode becomes All Nodes and retains its active filters, preserving cross-Mesh results. Filters saved while another mode was active were dormant and are cleared during migration; sorting is retained. Subsequent searches persist across reloads. The Mesh selection and the active Agent Node are persisted WITH the View Mode as one versioned navigation snapshot (#2793), so a relaunch restores the scope the user left; Mesh Grid still asks for a Mesh when there is nothing to restore, and never widens the scope on its own.
 
-The `ViewModeSwitcher` in the title bar shows the available views (below 1700px a single labelled `ViewSelector` names the View Mode and scope and holds both pickers, #2421; that tier is a JS tier, so it scales with the interface text size — 2550px at 150%). The adjacent scope indicator doubles as the Mesh picker, so choosing a Mesh moves the canvas and the Mesh-owned Probe destinations together (#2074, #2077). In grid modes, the node count reflects the current filters, and the Filters control shows the total, such as "3/12". Deleting the Mesh the canvas was showing announces the move (#2076).
+The `ViewSelector` in the title bar names the current View Mode and scope at every width and holds both pickers (#2421, [ADR 0078](../adr/0078-attention-tiers-for-a-human-on-the-loop.md)). Its panel doubles as the Mesh picker, so choosing a Mesh moves the canvas and the Mesh-owned Probe destinations together (#2074, #2077). In grid modes, the node count reflects the current filters, and the Filters control shows the total, such as "3/12". Deleting the Mesh the canvas was showing announces the move (#2076).
 
 `src/lib/navigation.ts` owns desktop navigation across the mesh, agent activity,
 View Mode and Probe stores. `focusNode` can keep the current grid, follow the
@@ -284,7 +284,10 @@ settled rendering, and fails on page errors, error-boundary fallback text,
 React key/hook warnings, unexpected console errors, or visible mock-fixture
 failure text. Settings panes, Probe destinations, mesh creation, the canvas
 spawn menu, Circuits, Remote Access, the empty-mesh path and the corrupted
-preferences recovery state are the covered surfaces.
+preferences recovery state are the covered surfaces. Its Settings checks also
+pin the dialog's fixed shell: outer bounds stay the same across the registered
+tabs at 1440x900 and 900x600, and scrolling the General pane leaves the title
+row, tab rail, and scroller bounds in place.
 
 The shared mock responses live in `scripts/ui-mock/default-fixtures.ts` and use
 generated wire types with `satisfies`; a missing required field fails the
@@ -966,8 +969,9 @@ untracked changes, returning conflicting paths without writing either worktree
 or index. Both base-conflict and pair-conflict checks snapshot the working tree
 into a temporary tree in the object database so uncommitted edits are included.
 The report itself stays cheap for the sidebar: the same cached read powers the
-small `!` marker on Agent Node rows in `MeshItem`/`NodeItem`, whose title names
-the overlap, stale base, or base conflict; collapsed or offscreen Meshes do not
+small `!` marker on Agent Node rows in `MeshItem`/`NodeItem`, drawn only for a
+`ready` or `completed` node that conflicts with the Base Ref
+(`nodeOverlapMarker`); collapsed or offscreen Meshes do not
 fetch it. Report freshness follows the Git query cache through
 `useMeshOverlapReport` (dual-keyed by Mesh id and subscribed to both the Mesh
 path and effective worktree directory, with the same 5-second bus window as

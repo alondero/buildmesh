@@ -93,6 +93,8 @@ pub enum Provider {
     /// See `agent::provider::adapters::perch`.
     Perch,
     Devin,
+    #[serde(rename = "claude-cloud")]
+    ClaudeCloud,
     /// Plain shell terminal (PowerShell on Windows, `sh` on macOS/Linux,
     /// routed through `wsl.exe` on WSL meshes). No LLM agent loop.
     /// See `agent::provider::adapters::terminal`.
@@ -118,6 +120,7 @@ impl Provider {
             Provider::Cline,
             Provider::Perch,
             Provider::Devin,
+            Provider::ClaudeCloud,
             Provider::Terminal,
         ]
     }
@@ -163,6 +166,7 @@ impl Provider {
             "cline" => Some(Provider::Cline),
             "perch" => Some(Provider::Perch),
             "devin" => Some(Provider::Devin),
+            "claude-cloud" => Some(Provider::ClaudeCloud),
             "terminal" => Some(Provider::Terminal),
             _ => None,
         }
@@ -188,6 +192,7 @@ impl Provider {
             Provider::Cline => &adapters::CLINE,
             Provider::Perch => &adapters::PERCH,
             Provider::Devin => &adapters::DEVIN,
+            Provider::ClaudeCloud => &adapters::CLAUDE_CLOUD,
             Provider::Terminal => &adapters::TERMINAL,
         }
     }
@@ -211,6 +216,7 @@ impl std::fmt::Display for Provider {
             Provider::Cline => write!(f, "cline"),
             Provider::Perch => write!(f, "perch"),
             Provider::Devin => write!(f, "devin"),
+            Provider::ClaudeCloud => write!(f, "claude-cloud"),
             Provider::Terminal => write!(f, "terminal"),
         }
     }

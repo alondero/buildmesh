@@ -20,6 +20,7 @@
 
 pub mod agy;
 pub mod anthropic;
+pub mod claude_cloud;
 pub mod cline;
 pub mod codex;
 pub mod commandcode;
@@ -41,6 +42,7 @@ pub mod terminal;
 
 pub use agy::AGY;
 pub use anthropic::ANTHROPIC;
+pub use claude_cloud::CLAUDE_CLOUD;
 pub use cline::CLINE;
 pub use codex::CODEX;
 pub use commandcode::COMMANDCODE;

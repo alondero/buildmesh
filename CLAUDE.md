@@ -27,7 +27,7 @@ terminals and Windows/WSL support.
 | Windows/WSL paths | [Windows](docs/development/windows.md) |
 | Agent launch, naming or shell choice | [Agent Nodes](docs/development/agent-nodes.md), [providers](docs/development/providers.md) |
 | New provider, Tauri command, HTTP route or user workflow | [Common-change checklists](docs/development/README.md#common-change-checklists) |
-| UI, theme or Probe tabs | [DESIGN.md](DESIGN.md), [Probe checklist](docs/development/probe-ui-checklist.md), [UI verification](.claude/skills/verify-ui/SKILL.md) |
+| Any visible UI, theme or Probe tabs | [DESIGN.md](DESIGN.md#what-the-interface-is-for), [Probe checklist](docs/development/probe-ui-checklist.md), [UI verification](.claude/skills/verify-ui/SKILL.md) |
 | Review or review repairs | [Review skill](.claude/skills/review/SKILL.md), [self-review](docs/agents/self-review.md) |
 | Instructions, hooks, CI or documentation | [Enforcement](docs/agents/engineering-reference.md#enforcement-and-maintenance), [documentation standards](docs/documentation-standards.md) |
 | GitHub issues or triage | [Issue tracker](docs/agents/issue-tracker.md), [labels](docs/agents/triage-labels.md) |

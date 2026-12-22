@@ -66,6 +66,9 @@ pub struct TranscriptGlance {
     /// harness-agnostic "last sign of life".
     #[ts(type = "number | null")]
     pub updated_at_ms: Option<i64>,
+    #[serde(skip)]
+    #[ts(skip)]
+    pub said: Vec<String>,
 }
 
 /// Describe a tool call without knowing the harness: the first input field
@@ -201,6 +204,13 @@ pub(crate) fn from_parsed(
         activity,
         tool_calls_since_prompt: calls.len(),
         updated_at_ms,
+        said: since_prompt
+            .iter()
+            .filter(|turn| turn.role == "assistant")
+            .map(|turn| turn.text.trim())
+            .filter(|text| !text.is_empty())
+            .map(str::to_string)
+            .collect(),
     }
 }
 

@@ -21,7 +21,7 @@
  * `remoteAccessOpen`), the same source of truth App's `?` key and TitleBar's
  * header buttons already use — no window-event side channel.
  */
-import { openUrl } from '@tauri-apps/plugin-opener';
+import { openLink } from '../../lib/openLink';
 import type { Mesh } from '../../types/generated/Mesh';
 import type { ViewMode } from '../../stores/uiStore';
 import type { SpawnOption } from '../../lib/groups';
@@ -114,10 +114,10 @@ export function runOmnibarCommand(id: string, ctx: OmnibarActionContext): boolea
       useUIStore.getState().openHelpSupport('report');
       return true;
     case 'open-user-guide':
-      void openUrl(USER_GUIDE_URL).catch(console.error);
+      openLink(USER_GUIDE_URL);
       return true;
     case 'open-troubleshooting':
-      void openUrl(TROUBLESHOOTING_URL).catch(console.error);
+      openLink(TROUBLESHOOTING_URL);
       return true;
     case 'show-cheatsheet':
       useUIStore.getState().openCheatsheet();

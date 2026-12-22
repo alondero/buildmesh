@@ -46,7 +46,7 @@ impl ResultContract {
     }
 }
 
-const REVIEWED_COMMIT: &str = "Reviewed commit: ";
+use crate::review_contract::{reviewed_commit, REVIEWED_COMMIT};
 const HARNESS_REVIEWED_TREE: &str = "If this repository provides the Buildmesh development harness (`npm run harness`), run `npm run harness -- review --show` in the checkout you review before inspecting the change, and include its `currentContentTree` value in your final report as `Reviewed content tree: <currentContentTree>`, after any line your report must begin with (such as `Reviewed commit:`) and before the result line. If the code changes during your review, inspect the new change and capture the hash again.";
 const PR_METADATA_CHECK: &str = "Before publishing or handing the PR back for review, compare its title and description with the full change against its target base and the verification you actually ran. Check the proposed text before opening a new PR. For an existing PR, read the current title and body and update any stale text, preserving applicable issue links. Verify the published title and description on GitHub before reporting READY. If this repository provides the Buildmesh development harness, run `npm run harness -- pr-preflight <PR URL>` from the implementation checkout and add `--ci-run <id>` if citing a GitHub Actions run. Resolve any reported problems before handoff.";
 
@@ -108,9 +108,9 @@ pub(super) fn prompt(view: &RunView, node_id: &str, prompt: &str) -> String {
         return prompt.to_owned();
     };
     let mut dispatched = prompt.to_owned();
-    let issue_review = RunLineage::is_issue_review(|key| view.context.get(key), &view.graph);
+    let pr_review = RunLineage::is_pr_review(|key| view.context.get(key), &view.graph);
     if suffix == ResultContract::Review {
-        if issue_review {
+        if pr_review {
             let pr_url = view
                 .context
                 .get("pr.url")
@@ -131,7 +131,7 @@ pub(super) fn prompt(view: &RunView, node_id: &str, prompt: &str) -> String {
         dispatched.push_str(HARNESS_REVIEWED_TREE);
         let local_review =
             RunLineage::decode(|key| view.context.get(key)).uses_borrowed_review_turns();
-        if issue_review || local_review {
+        if pr_review || local_review {
             let rereview = reprompts_reviewer(view, node_id);
             let fallback = if rereview {
                 view.context.get("node.reviewer.output")
@@ -173,14 +173,6 @@ pub(super) fn prompt(view: &RunView, node_id: &str, prompt: &str) -> String {
     format!("{}\n\n{}", dispatched, suffix.text())
 }
 
-fn reviewed_commit(output: &str) -> Option<&str> {
-    output
-        .lines()
-        .find(|line| !line.trim().is_empty())?
-        .strip_prefix(REVIEWED_COMMIT)
-        .filter(|sha| sha.len() == 40 && sha.bytes().all(|byte| byte.is_ascii_hexdigit()))
-}
-
 pub(super) fn verify_pr_review_report(
     view: &RunView,
     node_id: &str,
@@ -188,7 +180,7 @@ pub(super) fn verify_pr_review_report(
     verify: impl FnOnce(&str) -> Result<(), String>,
 ) -> Result<(), String> {
     if !is_reviewer_verdict_gate(view, node_id)
-        || !RunLineage::is_issue_review(|key| view.context.get(key), &view.graph)
+        || !RunLineage::is_pr_review(|key| view.context.get(key), &view.graph)
     {
         return Ok(());
     }

@@ -491,6 +491,7 @@ dependencies = [
  "which",
  "windows-core",
  "windows-sys 0.101.0",
+ "wry",
 ]
 
 [[package]]

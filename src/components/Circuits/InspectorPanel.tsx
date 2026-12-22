@@ -534,6 +534,7 @@ export function InspectorPanel(props: InspectorPanelProps) {
               <option value="open_pr">Open PR</option>
               <option value="close_issue">Close issue</option>
               <option value="confirm_pr_merged">Confirm PR merged</option>
+              <option value="message_cloud_session">Message cloud session</option>
             </select>
           </Field>
           {kind.action === 'confirm_pr_merged' && (
@@ -541,6 +542,13 @@ export function InspectorPanel(props: InspectorPanelProps) {
               Reads the pull request on GitHub; nothing is changed. Route the Completed
               outcome to what should follow a merge, and the Failed outcome to what should
               happen when GitHub does not report it as merged.
+            </p>
+          )}
+          {kind.action === 'message_cloud_session' && (
+            <p className="text-micro text-text-muted" data-testid="inspector-message-cloud-help">
+              Sends this message with your own Claude CLI to the cloud session that raised the
+              pull request. Route the Failed outcome to what should happen when Claude refuses it.
+              If the result is unknown, the run waits for you and never sends it twice.
             </p>
           )}
           {kind.action === 'open_pr' && (
@@ -568,13 +576,13 @@ export function InspectorPanel(props: InspectorPanelProps) {
               />
             </Field>
           )}
-          {kind.action === 'post_comment' && (
-            <Field label="Comment">
+          {(kind.action === 'post_comment' || kind.action === 'message_cloud_session') && (
+            <Field label={kind.action === 'post_comment' ? 'Comment' : 'Message'}>
               <MustacheTextarea
                 value={kind.comment ?? ''}
                 onChange={(comment) => onChange({ ...kind, comment: comment || null })}
                 rows={4}
-                ariaLabel="GitHub comment"
+                ariaLabel={kind.action === 'post_comment' ? 'GitHub comment' : 'Cloud session message'}
                 testId="inspector-comment"
                 reachable={reachable}
               />
@@ -658,6 +666,25 @@ export function InspectorPanel(props: InspectorPanelProps) {
         </Field>
       )}
 
+      {kind.type === 'cloud_session_pull_request' && (
+        <Field label="Review rounds per PR">
+          <NumberField
+            value={kind.max_rounds}
+            min={1}
+            max={10}
+            ariaLabel="Review rounds per PR"
+            testId="inspector-cloud-rounds"
+            onCommit={(n) => {
+              if (n !== null) onChange({ ...kind, max_rounds: n });
+            }}
+          />
+          <p className="text-micro text-text-muted mt-1">
+            Runs once for each push to a pull request that a Claude cloud session opened in this
+            repository, once the branch has been quiet for a few minutes.
+          </p>
+        </Field>
+      )}
+
       {/* #1219 review feedback: the trigger-type select for root nodes
           is the missing piece that lets a Manual author rewire to
           Interval / GitHub-Issue / GitHub-PR without deleting the
@@ -683,6 +710,7 @@ export function InspectorPanel(props: InspectorPanelProps) {
             <option value="interval">Interval</option>
             <option value="github_issue_label">GitHub issue label</option>
             <option value="github_pull_request_label">GitHub PR label</option>
+            <option value="cloud_session_pull_request">Cloud session PR</option>
           </select>
         </Field>
       )}

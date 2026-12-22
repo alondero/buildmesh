@@ -41,6 +41,7 @@ tauri = { version = "2", features = ["devtools"] }
 # rule in docs/development/supply-chain.md#when-no-fixed-release-exists, dated
 # evidence in docs/archive/2026-10/rustsec-zbus-unmaintained-2026-10.md.
 tauri-plugin-opener = "2"
+wry = { version = "0.58", default-features = false, features = ["os-webview", "x11"] }
 tauri-plugin-shell = "2"
 tauri-plugin-dialog = "2"
 serde = { version = "1", features = ["derive"] }

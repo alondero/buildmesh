@@ -30,6 +30,7 @@ for (const width of [192, 240, 256, 480]) {
     if (!before) throw new Error('Missing spawn button bounds');
     const cardBefore = await card.boundingBox();
     if (!cardBefore) throw new Error('Missing mesh card bounds');
+    await expect(card.locator('[data-mesh-status-line]')).toHaveCount(0);
     const sampleFrames = () => spawn.evaluate(async element => {
       const samples = [];
       for (let frame = 0; frame < 24; frame++) {
@@ -45,10 +46,6 @@ for (const width of [192, 240, 256, 480]) {
     expect(frames.every(frame => Math.abs(frame.y - before.y) < 1), 'spawn button must not move vertically').toBe(true);
     expect((await card.boundingBox())?.height).toBe(cardBefore.height);
 
-    const status = card.getByText('No agents yet', { exact: true });
-    expect(await status.evaluate(element => {
-      return element.getBoundingClientRect().height <= parseFloat(getComputedStyle(element).lineHeight);
-    }), 'empty status must occupy one line').toBe(true);
     const pickerBounds = await picker.boundingBox();
     if (!pickerBounds) throw new Error('Missing provider picker bounds');
     expect(pickerBounds.width).toBeGreaterThanOrEqual(24);

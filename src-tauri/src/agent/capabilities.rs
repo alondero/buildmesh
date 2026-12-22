@@ -250,6 +250,7 @@ pub struct HarnessDescriptor {
     pub display_modes: Vec<DisplayModeOption>,
     pub prefill_auto_submits: bool,
     pub person_submits_prompts: bool,
+    pub remote_session: bool,
 }
 
 impl Default for HarnessDescriptor {
@@ -271,6 +272,7 @@ impl Default for HarnessDescriptor {
             display_modes: Vec::new(),
             prefill_auto_submits: false,
             person_submits_prompts: false,
+            remote_session: false,
         }
     }
 }
@@ -292,7 +294,10 @@ impl HarnessDescriptor {
         self.display_modes.first().map(|m| m.id.clone())
     }
     pub fn supports_result_file_handoff(&self) -> bool {
-        !self.is_plain_terminal && !self.person_submits_prompts
+        !self.is_plain_terminal && !self.person_submits_prompts && !self.remote_session
+    }
+    pub fn suspends_on_exit(&self) -> bool {
+        self.person_submits_prompts || self.remote_session
     }
 }
 

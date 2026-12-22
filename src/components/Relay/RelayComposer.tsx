@@ -2,7 +2,7 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import { useAgentNodeStore } from '../../stores/agentNodeStore';
 import { companionRunning, useCompanionStore } from '../../stores/companionStore';
 import { useMeshStore } from '../../stores/meshStore';
-import { setRelayFilter, updateRelayComposer, useRelayStore } from '../../stores/relayStore';
+import { setRelayMeshFilter, showAllRelayKinds, updateRelayComposer, useRelayStore } from '../../stores/relayStore';
 import { findMentionTrigger } from '../Mesh/meshChatMentions';
 import { routingWorld, sendRelayDraft } from './relayActions';
 import { mentionOptions, routeComposer, type ComposerRoute, type MentionOption } from './relayRouting';
@@ -66,8 +66,9 @@ export function RelayComposer() {
     }
     setBusyPrompt(false);
     if (result !== 'sent') return;
-    const filter = useRelayStore.getState().filter;
-    if (filter !== 'all' && filter !== 'companion') setRelayFilter('all');
+    const { kinds } = useRelayStore.getState();
+    if (kinds.length > 0 && !kinds.includes('messages')) showAllRelayKinds();
+    setRelayMeshFilter(null);
   };
 
   return <div className="shrink-0 border-t border-border-subtle bg-bg-surface px-3 py-2" data-testid="relay-composer">

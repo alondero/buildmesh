@@ -933,9 +933,9 @@ pub fn on_pty_eof_suspended(
 pub fn on_killed(
     sink: &dyn SessionLifecycleSink,
     node_id: i64,
-    person_submits_prompts: bool,
+    suspends_on_exit: bool,
 ) -> Result<(), String> {
-    if !person_submits_prompts {
+    if !suspends_on_exit {
         return on_idle(sink, node_id);
     }
     let mut payload = LifecycleChangedPayload::new(
@@ -951,12 +951,12 @@ pub fn on_killed(
     Ok(())
 }
 
-pub(crate) fn node_person_submits_prompts(node_id: i64) -> bool {
+pub(crate) fn node_suspends_on_exit(node_id: i64) -> bool {
     db::get_agent_node_by_id(node_id).ok().is_some_and(|node| {
         crate::agent::provider::resolve_node_provider(&node)
             .adapter()
             .descriptor()
-            .person_submits_prompts
+            .suspends_on_exit()
     })
 }
 

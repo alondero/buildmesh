@@ -109,31 +109,3 @@ export function selectViewMode(mode: ViewMode): void {
   }
   useUIStore.getState().setViewMode(mode);
 }
-
-export function ViewModeSwitcher() {
-  const viewMode = useUIStore(state => state.viewMode);
-
-  return (
-    <div role="group" aria-label="View mode" className="flex items-center gap-1">
-      {VIEW_MODE_SEGMENTS.map(({ mode, label }) => {
-        const active = viewMode === mode;
-        return (
-          <button
-            key={mode}
-            type="button"
-            aria-pressed={active}
-            aria-label={label}
-            onClick={() => selectViewMode(mode)}
-            className={`inline-flex min-h-[24px] items-center px-2 py-1.5 rounded-md text-meta font-sans font-medium whitespace-nowrap transition-colors ${
-              active
-                ? 'bg-bg-card text-accent-cyan'
-                : 'text-text-secondary hover:text-text-primary hover:bg-bg-card'
-            }`}
-          >
-            {label}
-          </button>
-        );
-      })}
-    </div>
-  );
-}

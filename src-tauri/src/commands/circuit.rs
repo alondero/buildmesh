@@ -1,12 +1,5 @@
 //! Circuit IPC surface (spec #1205 / walking skeleton #1206).
 //!
-//! Minimal milestone-1 contract: list / create / enable / delete
-//! circuits, Trigger Now, and read back runs with their step ledger. The
-//! walking-skeleton blueprint is built server-side
-//! ([`CircuitGraph::walking_skeleton`]) so the AST stays canonical in
-//! Rust — the throwaway Probe-tab authoring only sends a name and a
-//! prompt.
-//!
 //! This module is an **adapter**, not the owner. The Circuit control
 //! workflows live in [`crate::services::circuit_control`], so the mobile HTTP
 //! routes and this file are two doors onto one implementation (issue #2673).
@@ -331,6 +324,9 @@ pub fn create_circuit(
             };
             CircuitGraph::issue_driven_autopilot_review(label)
         }
+        CircuitBlueprintKind::CloudSessionPrReview => CircuitGraph::cloud_session_pr_review(
+            crate::circuit::model::DEFAULT_CLOUD_REVIEW_ROUNDS,
+        ),
     };
     graph.validate()?;
     let graph_json = graph.to_json()?;
@@ -341,7 +337,9 @@ pub fn create_circuit(
     // ingests on the very next worker tick.
     if matches!(
         validated.trigger_kind,
-        CircuitTriggerKind::GithubIssueLabel | CircuitTriggerKind::GithubPrLabel
+        CircuitTriggerKind::GithubIssueLabel
+            | CircuitTriggerKind::GithubPrLabel
+            | CircuitTriggerKind::CloudSessionPr
     ) {
         crate::services::circuit_triggers::request_github_poll();
     }

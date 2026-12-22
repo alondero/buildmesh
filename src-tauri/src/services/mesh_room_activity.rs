@@ -1,5 +1,6 @@
 use std::collections::{BTreeSet, HashMap};
 use std::sync::mpsc::{self, Receiver, RecvTimeoutError, Sender};
+use std::sync::LazyLock;
 use std::time::{Duration, Instant};
 
 use tauri::AppHandle;
@@ -31,6 +32,32 @@ const GITHUB_CHECK_SPACING: Duration = Duration::from_secs(60);
 const GITHUB_SWEEP_INTERVAL: Duration = Duration::from_secs(600);
 const TRANSCRIPT_SETTLE_DELAY: Duration = Duration::from_secs(5);
 const CIRCUIT_RUN_SCAN_LIMIT: i64 = 100;
+const MAX_CATCH_UP: usize = 8;
+const SUBSTANTIVE_CHARS: usize = 120;
+const FINDING_CHARS: usize = 40;
+
+static FINDING: LazyLock<regex::Regex> = LazyLock::new(|| {
+    regex::Regex::new(
+        r"(?i)\b(found|spotted|root cause|turns out|fixed|fixing|the (issue|problem|bug|cause) (is|was))\b",
+    )
+    .expect("the finding pattern is valid")
+});
+
+pub(crate) fn is_substantive(text: &str) -> bool {
+    let text = text.trim();
+    if text.ends_with(':') {
+        return false;
+    }
+    let chars = text.chars().count();
+    chars >= SUBSTANTIVE_CHARS || (chars >= FINDING_CHARS && FINDING.is_match(text))
+}
+
+fn same_message(recorded: &str, said: &str) -> bool {
+    recorded == said
+        || recorded
+            .strip_suffix('…')
+            .is_some_and(|start| !start.is_empty() && said.starts_with(start))
+}
 
 pub(crate) trait RoomWriter {
     fn post(
@@ -209,11 +236,19 @@ pub(crate) fn transcript_message(
         return None;
     }
     let transcript = glance.transcript.as_ref()?;
-    let said = transcript
+    let preview = transcript
         .last_message
         .as_deref()
         .filter(|text| !text.is_empty())?;
-    if !transcript.message_after_prompt || latest_text == Some(said) {
+    let said = transcript
+        .said
+        .last()
+        .map(String::as_str)
+        .filter(|full| same_message(preview, full))
+        .unwrap_or(preview);
+    if !transcript.message_after_prompt
+        || latest_text.is_some_and(|recorded| same_message(recorded, said))
+    {
         return None;
     }
     let at = transcript.updated_at_ms.unwrap_or(glance.observed_at_ms);
@@ -230,6 +265,37 @@ pub(crate) fn transcript_message(
     message.node_id = Some(node.id);
     message.event = Some(RoomEvent::Transcript);
     Some(message)
+}
+
+fn catch_up_messages(
+    latest: &RoomMessage,
+    said: &[String],
+    recorded: Option<&str>,
+) -> Vec<RoomMessage> {
+    let Some((_, earlier)) = said.split_last().filter(|(last, _)| **last == latest.text) else {
+        return Vec::new();
+    };
+    let unread = recorded
+        .and_then(|text| earlier.iter().rposition(|said| same_message(text, said)))
+        .map_or(0, |index| index + 1);
+    let fresh: Vec<&String> = earlier[unread..]
+        .iter()
+        .filter(|text| is_substantive(text))
+        .collect();
+    let fresh = &fresh[fresh.len().saturating_sub(MAX_CATCH_UP)..];
+    fresh
+        .iter()
+        .enumerate()
+        .map(|(index, text)| {
+            let at = latest.at - (fresh.len() - index) as i64;
+            RoomMessage {
+                id: format!("transcript/{}/{at}", latest.node_id.unwrap_or_default()),
+                text: text.to_string(),
+                at,
+                ..latest.clone()
+            }
+        })
+        .collect()
 }
 
 fn is_open_card(id: &str, number: i64) -> bool {
@@ -368,12 +434,24 @@ pub(crate) fn node_pull_request<'a>(
     })
 }
 
+pub(crate) fn run_outcome(name: &str, outcome: &str, subject: Option<&str>) -> String {
+    match subject {
+        Some(subject) => format!("{name} {outcome}: {subject}"),
+        None => format!("{name} {outcome}"),
+    }
+}
+
 pub(crate) fn circuit_message(run: &FinishedCircuitRun, at: i64) -> RoomMessage {
+    let outcome = match run.state.as_str() {
+        "completed" => "finished",
+        "cancelled" => "was cancelled",
+        other => other,
+    };
     let mut message = room_line(
         format!("circuit/{}/{}", run.run_id, run.state),
         "Circuits".to_string(),
         RoomMessageKind::System,
-        format!("Circuit run #{} {}: {}", run.run_id, run.state, run.name),
+        run_outcome(&run.name, outcome, run.work.subject()),
         at,
     );
     message.event = Some(RoomEvent::Circuit);
@@ -381,6 +459,13 @@ pub(crate) fn circuit_message(run: &FinishedCircuitRun, at: i64) -> RoomMessage 
         run_id: run.run_id,
         name: run.name.clone(),
         state: run.state.clone(),
+        subject: run.work.subject().map(str::to_string),
+        last_step: run.last_step.clone().filter(|_| run.state != "completed"),
+        node_id: run.work.node_id,
+        node_name: run.work.node_name.clone(),
+        duration_ms: ledger_timestamp_ms(&run.created_at)
+            .map(|started| at - started)
+            .filter(|duration| *duration >= 0),
     });
     message
 }
@@ -423,15 +508,18 @@ pub(crate) fn record_transcript(
     let latest =
         db::latest_room_message_with_prefix(node.mesh_id, &format!("transcript/{}/", node.id))
             .map_err(mesh_room::db_error)?;
-    match transcript_message(
-        node,
-        glance,
-        latest.as_ref().map(|message| message.text.as_str()),
-        horizon_ms,
-    ) {
-        Some(message) => post_new(writer, node.mesh_id, message),
-        None => Ok(false),
+    let recorded = latest.as_ref().map(|message| message.text.as_str());
+    let Some(message) = transcript_message(node, glance, recorded, horizon_ms) else {
+        return Ok(false);
+    };
+    let said = glance
+        .transcript
+        .as_ref()
+        .map_or(&[][..], |transcript| transcript.said.as_slice());
+    for earlier in catch_up_messages(&message, said, recorded) {
+        post_new(writer, node.mesh_id, earlier)?;
     }
+    post_new(writer, node.mesh_id, message)
 }
 
 pub(crate) fn post_open_pull_request(
@@ -521,7 +609,25 @@ fn record_finished_run(
     if horizon_ms.is_some_and(|horizon| at < horizon) {
         return Ok(false);
     }
-    post_new(writer, run.mesh_id, circuit_message(run, at))
+    let known =
+        db::room_message(run.mesh_id, &circuit_message(run, at).id).map_err(mesh_room::db_error)?;
+    let unnamed = known
+        .as_ref()
+        .and_then(|message| message.circuit.as_ref())
+        .is_some_and(|circuit| circuit.subject.is_none());
+    if known.is_some() && !unnamed {
+        return Ok(false);
+    }
+    let mut run = run.clone();
+    if let (None, Some(node_id)) = (&run.work.title, run.work.node_id) {
+        run.work.title =
+            db::latest_pull_request_title(run.mesh_id, node_id).map_err(mesh_room::db_error)?;
+    }
+    if unnamed && run.work.subject().is_none() {
+        return Ok(false);
+    }
+    writer.post(run.mesh_id, circuit_message(&run, at), unnamed, Vec::new())?;
+    Ok(true)
 }
 
 pub(crate) fn record_circuit_run(
@@ -862,6 +968,20 @@ fn run_github(app: &AppHandle, queue: Receiver<i64>) {
     }
 }
 
+fn cloud_node_branch(node: AgentNode, (owner, repo): (String, String)) -> Option<NodeBranch> {
+    use crate::services::claude_cloud::pull_requests;
+    let session = pull_requests::cloud_session_of(&node)?;
+    let client = crate::services::github::GitHubClient::new().ok()?;
+    let pr = pull_requests::find_open_pr_of_session(&client, &owner, &repo, session)
+        .map_err(|error| tracing::debug!(%error, "Mesh Channel skipped a cloud node"))
+        .ok()??;
+    Some(NodeBranch {
+        node,
+        branch: pr.head_ref,
+        owner: Some(owner),
+    })
+}
+
 fn check_mesh_pull_requests(writer: &dyn RoomWriter, mesh_id: i64) -> Result<(), String> {
     use crate::services::github::{feeds, repository};
     let [open, closed] = PULL_REQUEST_FEEDS.map(|state| {
@@ -874,6 +994,13 @@ fn check_mesh_pull_requests(writer: &dyn RoomWriter, mesh_id: i64) -> Result<(),
         .filter(|node| node.status != SessionStatus::Archived)
         .filter_map(|node| {
             let info = repository::repo_info(&crate::env::node_git_path(&node).host_path).ok()?;
+            if crate::agent::provider::resolve_node_provider(&node)
+                .adapter()
+                .descriptor()
+                .remote_session
+            {
+                return cloud_node_branch(node, info.owner_repo?);
+            }
             Some(NodeBranch {
                 owner: info.owner_repo.map(|(owner, _)| owner),
                 branch: info.branch,

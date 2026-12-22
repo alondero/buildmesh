@@ -129,7 +129,7 @@ export function ProjectSettingsCommandsSection() {
       <ProbeSection
         title="Custom mesh commands"
         testId="project-settings-custom-commands"
-        description="One-line commands shown in the mesh context menu and run in a terminal at the mesh root."
+        description="One-line commands shown in the mesh context menu and run in a terminal at the mesh root. A web address or an HTML file opens in a Browser tab instead."
       >
         <div data-testid="custom-commands-editor">
           {form.customCommands.map((row, index) => (
@@ -147,7 +147,7 @@ export function ProjectSettingsCommandsSection() {
                 type="text"
                 value={row.command}
                 onChange={(e) => updateCustomCommand(index, { command: e.target.value })}
-                placeholder="git pull && npm run build"
+                placeholder="git pull && npm run build, or docs/index.html"
                 className="min-w-0 flex-[1.4] basis-36 bg-bg-overlay border border-border-subtle rounded-md px-2 py-1.5 text-meta text-text-primary placeholder:text-text-muted focus:outline-none focus:border-accent-cyan"
               />
               <button

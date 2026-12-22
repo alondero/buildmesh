@@ -59,6 +59,7 @@ mod tests;
 
 #[cfg(test)]
 pub use model::BillingMode;
+pub use model::LinkTarget;
 pub use model::{
     ApiSurface, AppPreferences, HarnessConfigValue, HarnessProfile, ModelTiers,
     PairingVerification, PairingVerificationStatus, ProviderAccount, ProviderPairing,

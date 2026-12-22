@@ -134,11 +134,11 @@ describe('BuildRunDropdown', () => {
       expect(menu).toBeTruthy();
     });
 
-    it('marks every action as a menuitem (Build, Run, Terminal)', () => {
+    it('marks every action as a menuitem (Build, Run, Terminal, Browser)', () => {
       const onBuildRun = vi.fn();
       render(<BuildRunDropdown node={NODE} onBuildRun={onBuildRun} />);
       openMenu();
-      expect(screen.getAllByRole('menuitem')).toHaveLength(3);
+      expect(screen.getAllByRole('menuitem')).toHaveLength(4);
       expect(screen.getByRole('menuitem', { name: 'Build' })).toBeTruthy();
       expect(screen.getByRole('menuitem', { name: 'Run' })).toBeTruthy();
       expect(screen.getByRole('menuitem', { name: 'Terminal' })).toBeTruthy();
@@ -171,7 +171,7 @@ describe('BuildRunDropdown', () => {
       const trigger = screen.getByLabelText('Open build menu');
       fireEvent.click(trigger);
       const items = screen.getAllByRole('menuitem');
-      expect(items).toHaveLength(3);
+      expect(items).toHaveLength(4);
       expect(document.activeElement).toBe(items[0]);
       // Press Escape — menu closes, focus returns to trigger.
       fireEvent.keyDown(document.activeElement!, { key: 'Escape' });

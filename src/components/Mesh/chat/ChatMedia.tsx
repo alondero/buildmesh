@@ -1,5 +1,5 @@
 import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react';
-import { openUrl } from '@tauri-apps/plugin-opener';
+import { openLink } from '../../../lib/openLink';
 import { Modal, ModalCloseButton } from '../../shared/Modal';
 import { SafeLink } from '../../shared/SafeLink';
 import { openChatFileInEditor, readChatFilePreview, readChatImage, type ChatFilePreview, type ChatFileStatus } from '../../../lib/tauri/files';
@@ -132,7 +132,7 @@ export function WebImage({ src, alt }: { src: string; alt?: string }) {
   return <>
     <Thumbnail src={src} alt={alt ?? ''} title={src} onOpen={() => setOpen(true)} onError={() => setFailed(true)} />
     {open && <ImageLightbox src={src} alt={label} onClose={() => setOpen(false)}
-      action={<button type="button" className={ACTION} onClick={() => { openUrl(src).catch(console.error); }}>Open in browser</button>} />}
+      action={<button type="button" className={ACTION} onClick={event => openLink(src, { element: event.currentTarget })}>Open in browser</button>} />}
   </>;
 }
 
