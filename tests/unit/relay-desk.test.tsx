@@ -576,6 +576,28 @@ describe('Relay stream', () => {
     expect(bright(rows()[1])).toBe(text);
   });
 
+  it('keeps the rail unbroken when it names the same source again, and breaks it for a new source or day', async () => {
+    const noon = new Date(NOW).setHours(12, 0, 0, 0);
+    const minute = 60_000;
+    const midnight = new Date(noon + 24 * 60 * minute).setHours(0, 0, 0, 0);
+    backend.messages = [
+      progress(1, 10, 1, 'Working.', noon),
+      { ...asked, seq: 2, message: { ...asked.message, at: noon + minute } },
+      progress(3, 10, 1, 'Carrying on.', noon + 2 * minute),
+      progress(4, 10, 1, 'Still going.', noon + 12 * minute),
+      progress(5, 20, 2, 'Other node.', noon + 13 * minute),
+      progress(6, 20, 2, 'Late.', midnight - minute),
+      progress(7, 20, 2, 'Early.', midnight + minute),
+    ];
+    await desk();
+    const flags = (name: string) => rows().map(entry => entry.dataset[name] === 'true');
+    expect(flags('continued')).toEqual([false, false, true, false, false, false, false]);
+    expect(flags('runStart')).toEqual([true, false, false, false, true, false, true]);
+    expect(rows().map(entry => entry.classList.contains('mt-2'))).toEqual(flags('runStart'));
+    expect(within(rows()[6]).getByRole('button', { name: 'fix-nav' })).toBeTruthy();
+    expect(rows()[6].closest('li')?.querySelector('[role="separator"]')).toBeTruthy();
+  });
+
   it('names a node again after the user writes to it', async () => {
     backend.messages = [progress(1, 10, 1, 'Before.', NOW - 3_000), {
       seq: 2, category: 'directive', meshId: 1,
@@ -593,6 +615,20 @@ describe('Relay stream', () => {
     expect(headlineOf('Run `a | b` first.\nThen stop.')).toBe('Run a | b first. Then stop.');
     expect(headlineOf('| Job | State |\n|---|---|')).toContain('Job | State');
     expect(splitLead('Fixed v1.2.3, e.g. the parser. Next is the suite.')).toEqual(['Fixed v1.2.3, e.g. the parser.', ' Next is the suite.']);
+    for (const [lead, rest] of [
+      ['Done.', ' Next step is bigger.'],
+      ['All green.', ' Waiting on two approvals. Then ship.'],
+      ['Fixed the parser, e.g. The tests pass.', ' Next.'],
+      ['Compared it with the old one, i.e. The slow path!', ' Next.'],
+      ['See Fig. 2 and No. 7.', ' Next.'],
+      ['No.', ' That path is unused.'],
+      ['He said "stop."', ' Then it stopped.'],
+      ['Scan: due', ' · Pair: playing'],
+      ['1. Rebase the branch.', ' Then test.'],
+      ['Done.', ' npm test passes. All good.'],
+      ['Moved the parser, lexer etc. into one file.', ' Next.'],
+      ['Hold on... still running.', ' Next.'],
+    ]) expect(splitLead(lead + rest)).toEqual([lead, rest]);
     expect(splitLead('One sentence only')).toEqual(['One sentence only', '']);
   });
 

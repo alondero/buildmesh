@@ -42,9 +42,21 @@ export function headlineOf(text: string): string {
   return headline;
 }
 
+const ABBREVIATION = /(?:^|[\s("'])(?:e\.g|i\.e|cf|vs|approx|Dr|Mr|Mrs|Ms)\.$/i;
+const NUMBERED = /(?:^|[\s("'])(?:Fig|No|Nos|Sec|Vol)\.$/i;
+const MID_SENTENCE = /(?:\betc\.|\.\.\.)$/i;
+const LIST_NUMBER = /^\d+\.$/;
+
 export function splitLead(headline: string): [lead: string, rest: string] {
-  const end = /^.{12,}?(?:[.!?]["')]?(?= [^\sa-z])|(?= · ))/.exec(headline)?.[0].length;
-  return end === undefined ? [headline, ''] : [headline.slice(0, end), headline.slice(end)];
+  for (const match of headline.matchAll(/[.!?]["')]*(?= \S)|(?= · )/g)) {
+    const end = match.index + match[0].length;
+    const lead = headline.slice(0, end);
+    const rest = headline.slice(end);
+    if (ABBREVIATION.test(lead) || LIST_NUMBER.test(lead) || (NUMBERED.test(lead) && /^ \d/.test(rest))
+      || (MID_SENTENCE.test(lead) && /^ [a-z]/.test(rest))) continue;
+    return [lead, rest];
+  }
+  return [headline, ''];
 }
 
 const RUN_MS = 10 * 60_000;
@@ -56,21 +68,26 @@ function sourceKey({ meshId, message }: RelayMessage): string {
   return JSON.stringify([message.kind === 'user' || message.kind === 'assistant' ? message.kind : 'node', meshId, node]);
 }
 
-export function continuedRows(entries: RelayMessage[]): Set<string> {
-  const continued = new Set<string>();
-  let head: RelayMessage | undefined;
+export interface RowSource {
+  startsRun: boolean;
+  named: boolean;
+}
+
+export function rowSources(entries: RelayMessage[]): Map<string, RowSource> {
+  const sources = new Map<string, RowSource>();
+  let previous: RelayMessage | undefined;
+  let namedAt = 0;
   for (const entry of entries) {
-    const urgent = entry.category === 'needs_you' || entry.category === 'blocked' || entry.category === 'failed'
-      || entry.message.circuit?.state === 'failed';
-    const age = head === undefined ? 0 : entry.message.at - head.message.at;
-    if (head !== undefined && !urgent && sourceKey(head) === sourceKey(entry) && age < RUN_MS
-      && new Date(head.message.at).toDateString() === new Date(entry.message.at).toDateString()) {
-      continued.add(entry.message.id);
-    } else {
-      head = entry;
-    }
+    const { category, message } = entry;
+    const urgent = category === 'needs_you' || category === 'blocked' || category === 'failed' || message.circuit?.state === 'failed';
+    const startsRun = previous === undefined || sourceKey(previous) !== sourceKey(entry)
+      || new Date(previous.message.at).toDateString() !== new Date(message.at).toDateString();
+    const named = startsRun || urgent || message.at - namedAt >= RUN_MS;
+    if (named) namedAt = message.at;
+    sources.set(message.id, { startsRun, named });
+    previous = entry;
   }
-  return continued;
+  return sources;
 }
 
 export function latestUpdates(messages: RelayMessage[]): Map<number, string> {

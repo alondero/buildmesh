@@ -20,7 +20,8 @@ interface RelayRowProps {
   entry: RelayMessage;
   decisions: ActionDecisions;
   fullMessages: boolean;
-  continued: boolean;
+  named: boolean;
+  startsRun: boolean;
 }
 
 function iconOf({ category, resolvedAt, message }: RelayMessage): RelayIconKind {
@@ -157,16 +158,16 @@ function Rail({ entry: { meshId, message } }: { entry: RelayMessage }) {
 }
 
 export const RelayRow = memo(function RelayRow(props: RelayRowProps) {
-  const { entry, continued } = props;
+  const { entry, named, startsRun } = props;
   const icon = iconOf(entry);
   const resolvable = entry.category === 'needs_you' || entry.category === 'blocked';
-  return <article data-testid={`relay-row-${entry.message.id}`} data-category={entry.category} data-continued={continued || undefined}
+  return <article data-testid={`relay-row-${entry.message.id}`} data-category={entry.category} data-continued={!named || undefined} data-run-start={startsRun || undefined}
     data-resolved={(resolvable && entry.resolvedAt !== undefined) || undefined}
-    className={`relative grid grid-cols-[auto_3px_minmax(0,1fr)] gap-x-3 px-1 text-label ${continued ? '' : 'mt-2'} ${icon === 'waiting' ? 'bg-accent-amber/10' : 'hover:bg-bg-card/60'}`}>
+    className={`relative grid grid-cols-[auto_3px_minmax(0,1fr)] gap-x-3 px-1 text-label ${startsRun ? 'mt-2' : ''} ${icon === 'waiting' ? 'bg-accent-amber/10' : 'hover:bg-bg-card/60'}`}>
     <span className="flex h-6 items-center"><Time at={entry.message.at} /></span>
     <Rail entry={entry} />
     <div className="grid min-w-0 gap-x-4 @4xl/relay:grid-cols-[minmax(0,18rem)_minmax(0,1fr)]">
-      {continued ? <span className="sr-only">Same source as above</span> : <div className="min-w-0 self-start">{sourceOf(entry)}</div>}
+      {named ? <div className="min-w-0 self-start">{sourceOf(entry)}</div> : <span className="sr-only">Same source as above</span>}
       <div className="flex min-w-0 gap-2 self-start @4xl/relay:col-start-2">
         <span className="flex h-6 shrink-0 items-center"><RelayIcon kind={icon} /></span>
         <div className="min-w-0 max-w-[110ch] flex-1 py-[2px] leading-5">{contentOf(props)}</div>

@@ -992,12 +992,12 @@ The Probe panel opens beside Relay as it does beside the workspace.
 - **One row shape.** Time, source, icon, then what happened in words that read
   without the icon (**Merged**, **Needs you:**, **Stopped:**). The source is a
   fixed column when Relay is wide and sits above the text when it is narrow. It
-  is the node name in semibold `text-label` with its Mesh below in `text-meta`,
-  so a name never reads as part of the message.
+  is the node name in semibold `text-label` with its Mesh in `text-meta`: below
+  the name when Relay is wide, beside it when it is narrow and both fit.
 - **A run names its source once.** Rows that follow each other from one source
-  share an unbroken rail and draw the source on the first row only. It is drawn
-  again after ten minutes, on a new day, and on every row that waits on the
-  person or reports a failure. A screen reader hears that the source is the same.
+  share an unbroken rail and draw the source on the first row. It is drawn again,
+  without breaking the rail, after ten minutes and on a question, a blocked run
+  or a failure, answered or not. A new source or a day divider starts a new run. A screen reader hears that the source is the same.
 - **The first sentence leads.** Message text is `text-label` in a column of at
   most 110ch. Its first sentence is `text-primary` and the rest `text-secondary`;
   an open question is `text-primary` throughout.

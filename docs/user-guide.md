@@ -691,10 +691,11 @@ anything, so keeping it open uses no tokens.
 
 ### The timeline
 
-Each row has a time, the node it came from with its Mesh below, an icon, and
-what happened. The bar beside the name has the Mesh's colour. When one node
+Each row has a time, the node it came from with its Mesh below (beside it in a
+narrow window), an icon, and what happened. The bar beside the name has the Mesh's colour. When one node
 reports several times in a row, its name is on the first row and the bar carries
-on down. The icon says what kind of event it is:
+on down. The name appears again after ten minutes, on a new day, and on
+a question or a failure. The icon says what kind of event it is:
 
 | Icon | Event |
 |---|---|
