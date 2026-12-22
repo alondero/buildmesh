@@ -54,6 +54,23 @@ class NativeScreensTest {
         compose.onNodeWithText("Resets:", substring = true).assertDoesNotExist()
     }
 
+    @Test fun usageCardNamesThePeakRateOfEachGroupOfModels() {
+        val row = Json.parseToJsonElement("""
+            [{"name":"MiniMax","meter":{"provider":"minimax","usageTracked":true,"peakHours":[
+              {"label":"MiniMax Code models","note":"","peak":[{"startMinute":0,"endMinute":10080}]},
+              {"label":"DeepSeek Flash","note":"","peak":[]}
+            ],"usage":{
+              "provider":"minimax","loggedIn":true,"windows":[
+                {"label":"5-hour","usedPercent":40.0,"resetsAt":null}
+              ],"balance":null,"meters":[],"detail":null,"error":null
+            }}}]
+        """.trimIndent()).objects().single()
+        compose.setContent { BuildmeshTheme { UsageCard(row) } }
+        compose.onNode(hasText("MiniMax Code models") and hasText("Peak")).assertIsDisplayed()
+        compose.onNode(hasText("DeepSeek Flash") and hasText("Off-peak")).assertIsDisplayed()
+        compose.onNodeWithContentDescription("Off-peak hours").assertExists()
+    }
+
     @Test fun usageResetChipKeepsTickingBeyondADay() {
         val resetAt = Instant.now().plusSeconds(2 * 24 * 3600L + 5 * 3600L + 4L).toString()
         val row = Json.parseToJsonElement("""

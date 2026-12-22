@@ -78,6 +78,7 @@ import type { ApiSurface } from '../../types/generated/ApiSurface';
 import type { UsageWindow } from '../../types/generated/UsageWindow';
 import type { UsageAmount } from '../../types/generated/UsageAmount';
 import type { UsageSample } from '../../types/generated/UsageSample';
+import type { PeakSchedule } from '../../types/generated/PeakSchedule';
 import type { UsageMeter } from '../../types/generated/UsageMeter';
 import type { ProviderUsage } from '../../types/generated/ProviderUsage';
 import type { BillingBalance } from '../../types/generated/BillingBalance';
@@ -101,6 +102,7 @@ export type {
   PairingVerification,
   UsageWindow,
   UsageAmount, UsageSample,
+  PeakSchedule,
   UsageMeter,
   ProviderUsage,
   BillingBalance,

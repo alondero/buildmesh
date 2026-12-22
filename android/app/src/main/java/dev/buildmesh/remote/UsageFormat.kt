@@ -96,6 +96,26 @@ internal fun getUsageAmountPacePercent(resetsAt: String?, nowMs: Long): Double? 
     return getUsageMonthPacePercent(resetsAtMs, nowMs)
 }
 
+private const val USAGE_MINUTE_MS = 60_000L
+private const val USAGE_WEEK_MINUTES = 7 * 24 * 60L
+private const val USAGE_FIRST_MONDAY_MINUTE = 4 * 24 * 60L
+
+internal data class UsagePeakSpan(val start: Long, val end: Long)
+
+internal data class UsagePeakState(val isPeak: Boolean, val changesAtMs: Long?)
+
+internal fun getUsagePeakState(spans: List<UsagePeakSpan>, nowMs: Long): UsagePeakState {
+    val nowMinute = Math.floorDiv(nowMs, USAGE_MINUTE_MS)
+    val minuteOfWeek = Math.floorMod(nowMinute - USAGE_FIRST_MONDAY_MINUTE, USAGE_WEEK_MINUTES)
+    fun isPeakAt(minute: Long) = spans.any { minute >= it.start && minute < it.end }
+    val isPeak = isPeakAt(minuteOfWeek)
+    val wait = spans
+        .flatMap { listOf(it.start, it.end % USAGE_WEEK_MINUTES) }
+        .filter { isPeakAt(it) != isPeak }
+        .minOfOrNull { Math.floorMod(it - minuteOfWeek, USAGE_WEEK_MINUTES) }
+    return UsagePeakState(isPeak, wait?.let { (nowMinute + it) * USAGE_MINUTE_MS })
+}
+
 internal fun formatUsageAmount(value: Double, unit: String): String {
     val formatted = String.format(Locale.US, "%.2f", value)
     return if (Regex("^[A-Z]{3}$").matches(unit)) "$unit $formatted" else "$formatted $unit"

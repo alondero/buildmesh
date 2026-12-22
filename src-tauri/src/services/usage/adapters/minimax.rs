@@ -9,6 +9,7 @@
 use crate::preferences::ProviderAccount;
 use crate::services::usage::adapter::{api_key_for, fetch_usage, UsageAdapter};
 use crate::services::usage::outcome::{ResponsePolicy, UsageOutcome, UsageReading};
+use crate::services::usage::peak_hours::{self, PeakSchedule};
 use crate::services::usage::types::UsagePage;
 use crate::services::usage::types::{UsageError, UsageWindow};
 use serde::Deserialize;
@@ -22,6 +23,13 @@ impl UsageAdapter for MinimaxAdapter {
             "https://platform.minimax.io/console/plan",
             "View usage",
         ))
+    }
+
+    fn peak_hours(&self) -> Vec<PeakSchedule> {
+        vec![
+            peak_hours::minimax_models(),
+            peak_hours::deepseek("DeepSeek Flash"),
+        ]
     }
 
     fn id(&self) -> &'static str {

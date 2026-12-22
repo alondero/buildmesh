@@ -33,6 +33,8 @@ import { ProviderIcon } from '../Providers/ProviderIcon';
 import { SafeLink } from '../shared/SafeLink';
 import { OpenExternalIcon } from '../shared/OpenExternalIcon';
 import { ClockIcon } from '../shared/ClockIcon';
+import { describePeakState, isFullyPeak, type PeakState } from '../../lib/peakHours';
+import { usePeakStates } from '../../hooks/usePeakStates';
 import { formatRelativeAge, formatResetCountdown, formatResetDuration } from '../../lib/time';
 import { getUsageAmountPacePercent, getUsageWindowPacePercent, inferUsageWindowDurationMs, MONTH_MS } from '../../lib/usagePace';
 import { UsageBurnCard } from './UsageBurnCard';
@@ -319,6 +321,31 @@ export function LastKnownNote({ cachedAt }: { cachedAt: number }) {
   );
 }
 
+function PeakHours({ states }: { states: PeakState[] }) {
+  return (
+    <div className="mb-2 space-y-1">
+      {states.map(state => {
+        const { schedule, isPeak } = state;
+        const { text, label, title } = describePeakState(state);
+        return (
+          <div key={schedule.label} data-testid="usage-peak-row" data-peak={isPeak} className="flex justify-between items-center gap-2 text-micro" title={title}>
+            <span className="text-text-secondary truncate min-w-0">{schedule.label}</span>
+            <span
+              role="img"
+              aria-label={label}
+              className={`px-1 py-px rounded-md tabular-nums whitespace-nowrap cursor-default shrink-0 ring-1 ring-inset ${isPeak
+                ? 'bg-status-warning/10 text-status-warning-strong ring-status-warning/30'
+                : 'bg-bg-card text-text-muted ring-border-subtle'}`}
+            >
+              {text}
+            </span>
+          </div>
+        );
+      })}
+    </div>
+  );
+}
+
 /** One provider's read-only Usage Meter row on the glanceable surface.
  *  Pairs an account (for name + icon + enabled state) with the matching
  *  `ProviderMeters` row from `get_provider_meters`. The optional
@@ -344,6 +371,10 @@ export function UsagePanel({
   // login; the login names the panel and its controls.
   const login = meter.login;
   const subject = login ? `${account.name} (${login.label})` : account.name;
+
+  const readable = account.enabled && meter.usage != null && meter.usage.loggedIn && !meter.usage.error;
+  const peakStates = usePeakStates(readable ? meter.peakHours ?? [] : []);
+  const fullyPeak = isFullyPeak(peakStates);
 
   const renderBody = () => {
     // Disabled-but-visible (e.g. the Settings-side AccountCard's row): no
@@ -423,7 +454,8 @@ export function UsagePanel({
 
   return (
     <div
-      className="border border-border-subtle rounded-lg p-3.5 bg-bg-card/30"
+      className={`border rounded-lg p-3.5 ${fullyPeak ? 'border-status-warning/30 bg-status-warning-bg' : 'border-border-subtle bg-bg-card/30'}`}
+      data-fully-peak={fullyPeak || undefined}
       data-testid={login && login.id !== 'default' ? `usage-panel-${account.id}-${login.id}` : `usage-panel-${account.id}`}
     >
       <div className="flex items-center gap-2 mb-2 min-w-0" data-testid="usage-panel-header">
@@ -483,6 +515,7 @@ export function UsagePanel({
         )}
       </div>
 
+      {peakStates.length > 0 && <PeakHours states={peakStates} />}
       {renderBody()}
     </div>
   );

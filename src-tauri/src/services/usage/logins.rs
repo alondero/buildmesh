@@ -63,6 +63,7 @@ pub(crate) fn login_row(
     let row = |usage: ProviderUsage, cached_at: Option<i64>| ProviderMeters {
         provider: LOGIN_PROVIDER.to_string(),
         usage_page: super::catalog::usage_page(LOGIN_PROVIDER, Some(&usage)),
+        peak_hours: super::catalog::peak_hours(LOGIN_PROVIDER),
         usage_tracked: true,
         usage: Some(usage),
         cached_at,

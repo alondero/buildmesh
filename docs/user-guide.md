@@ -102,6 +102,14 @@ readings and is labelled with it (for example **Last 47m**). To measure your
 current rate, refresh, wait at least five minutes and refresh again. Weekly and
 monthly forecasts use a rate over six hours or more, or the window average.
 
+Some providers charge more at certain times of day. On their meters, the
+**Usage** tab shows the current rate and how long it lasts: **Peak · 2h** or
+**Off-peak · 5h**. Hover the row for the local time it changes and the provider's
+terms. MiniMax has separate rows for its own models and DeepSeek Flash, because
+they keep different hours. When every rate on a meter is at peak, the whole meter
+turns amber: use that provider sparingly if the work can wait. MiniMax's off-peak
+rate applies in MiniMax Code only.
+
 On the **Usage** tab, the external-link icon beside the provider name opens the
 provider's usage page in your system browser — hover it to see which page it
 opens. The link

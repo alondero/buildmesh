@@ -40,6 +40,7 @@
 //! catalog) is the sole mint site of the wire shape.
 
 use super::outcome::{ResponsePolicy, UsageEnrichmentPatch, UsageOutcome, UsageReading};
+use super::peak_hours::PeakSchedule;
 use super::types::{UsageError, UsagePage};
 use crate::preferences::ProviderAccount;
 use crate::services::http_client::blocking_client_builder;
@@ -94,6 +95,9 @@ pub(crate) trait UsageAdapter: Send + Sync {
     /// Provider-owned page for this meter's billing identity, when available.
     fn usage_page(&self) -> Option<UsagePage> {
         None
+    }
+    fn peak_hours(&self) -> Vec<PeakSchedule> {
+        Vec::new()
     }
     fn native_harness(&self) -> Option<&'static str> {
         None

@@ -17,6 +17,7 @@ use super::adapters::{
 use super::cache::{FlightTicket, LeaderGuard};
 use super::last_known::now_epoch_secs;
 use super::outcome::UsageOutcome;
+use super::peak_hours::PeakSchedule;
 use super::types::{ProviderUsage, UsagePage};
 use crate::preferences::ProviderAccount;
 use std::collections::HashSet;
@@ -97,6 +98,10 @@ pub(crate) fn usage_page(provider_id: &str, usage: Option<&ProviderUsage>) -> Op
         return None;
     }
     dispatch(provider_id).and_then(|adapter| adapter.usage_page())
+}
+
+pub(crate) fn peak_hours(provider_id: &str) -> Vec<PeakSchedule> {
+    dispatch(provider_id).map_or_else(Vec::new, |adapter| adapter.peak_hours())
 }
 
 pub(crate) fn configured_keyed_provider_ids(accounts: &[ProviderAccount]) -> HashSet<String> {

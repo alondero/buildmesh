@@ -9,6 +9,7 @@ use crate::preferences::ProviderAccount;
 use crate::services::http_client::blocking_client_builder;
 use crate::services::usage::adapter::{api_key_for, UsageAdapter};
 use crate::services::usage::outcome::UsageOutcome;
+use crate::services::usage::peak_hours::{self, PeakSchedule};
 use crate::services::usage::types::UsagePage;
 use crate::services::usage::types::{BillingBalance, UsageError};
 use serde::Deserialize;
@@ -22,6 +23,10 @@ impl UsageAdapter for DeepseekAdapter {
             "https://platform.deepseek.com/",
             "Open console",
         ))
+    }
+
+    fn peak_hours(&self) -> Vec<PeakSchedule> {
+        vec![peak_hours::deepseek("DeepSeek models")]
     }
 
     fn id(&self) -> &'static str {

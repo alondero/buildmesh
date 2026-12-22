@@ -10,6 +10,7 @@
 //! catalog table can dispatch through the [`crate::services::usage::adapter::UsageAdapter`]
 //! seam without pulling in any provider's HTTP code.
 
+use super::peak_hours::PeakSchedule;
 use serde::{Deserialize, Serialize};
 use std::env;
 use std::path::PathBuf;
@@ -150,6 +151,9 @@ pub struct ProviderMeters {
     #[serde(default, rename = "usagePage", skip_serializing_if = "Option::is_none")]
     #[ts(optional, rename = "usagePage")]
     pub usage_page: Option<UsagePage>,
+    #[serde(default, rename = "peakHours", skip_serializing_if = "Vec::is_empty")]
+    #[ts(optional, rename = "peakHours", as = "Option<Vec<PeakSchedule>>")]
+    pub peak_hours: Vec<PeakSchedule>,
     /// Whether Buildmesh ships a usage fetcher for this provider. `false` →
     /// the UI shows "usage not tracked" (camelCase on the wire).
     #[serde(rename = "usageTracked")]

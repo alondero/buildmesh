@@ -596,6 +596,9 @@ fn fixtures() -> Vec<Fixture> {
                     provider: "anthropic".to_string(),
                     usage_tracked: true,
                     usage_page: None,
+                    peak_hours: vec![crate::services::usage::peak_hours::deepseek(
+                        "Example models",
+                    )],
                     cached_at: Some(1_700_000_000),
                     login: None,
                     history: Vec::new(),

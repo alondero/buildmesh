@@ -6,6 +6,8 @@ import type { MobileProviderUsage } from '../../types/generated/MobileProviderUs
 import type { UsageMeter } from '../../types/generated/UsageMeter';
 import type { UsageAmount } from '../../types/generated/UsageAmount';
 import { getUsageAmountPacePercent, getUsageWindowPacePercent } from '../../lib/usagePace';
+import { describePeakState, isFullyPeak, type PeakState } from '../../lib/peakHours';
+import { usePeakStates } from '../../hooks/usePeakStates';
 import { formatRelativeAge, formatResetCountdown, formatResetDuration } from '../../lib/time';
 import { OpenExternalIcon } from '../../components/shared/OpenExternalIcon';
 import { ClockIcon } from '../../components/shared/ClockIcon';
@@ -123,13 +125,29 @@ function ExplicitMeter({ meter }: { meter: UsageMeter }) {
   }
 }
 
+function PeakHours({ states }: { states: PeakState[] }) {
+  return <div className="usage-peak">
+    {states.map(state => {
+      const { schedule, isPeak } = state;
+      const { text, label } = describePeakState(state);
+      return <div key={schedule.label} className="usage-label-row" data-testid="usage-peak-row" data-peak={isPeak}>
+        <span className="usage-label">{schedule.label}</span>
+        <span role="img" aria-label={label} className={`usage-peak-chip${isPeak ? ' is-peak' : ''}`}>{text}</span>
+      </div>;
+    })}
+  </div>;
+}
+
 export function UsageCard({ row: { name, meter } }: { row: MobileProviderUsage }) {
   const usage = meter.usage;
   const balance = usage?.balance;
   const balanceRenders = balance != null && (balance.remaining !== 0 || balance.monthlySpend != null);
   const hasMeters = (usage?.windows.length ?? 0) > 0 || balanceRenders || (usage?.meters.length ?? 0) > 0;
-  return <section className="usage-card" aria-label={`${name} usage`}>
+  const readable = usage != null && usage.loggedIn && !usage.error;
+  const peakStates = usePeakStates(readable ? meter.peakHours ?? [] : []);
+  return <section className={`usage-card${isFullyPeak(peakStates) ? ' is-peak' : ''}`} aria-label={`${name} usage`}>
     <div className="usage-value"><h2>{name}</h2>{meter.usagePage?.url ? <a href={meter.usagePage.url} target="_blank" rel="noreferrer" style={{ display: "inline-flex", alignItems: "center", gap: 4 }}>Provider website<OpenExternalIcon /></a> : meter.usagePage ? <span style={{ color: "var(--text-dim)", fontSize: textSize(13), lineHeight: 1.2 }}>Provider website</span> : null}</div>
+    {peakStates.length > 0 && <PeakHours states={peakStates} />}
     {!meter.usageTracked ? <>
       <p>Usage not tracked</p>
       <p className="usage-note">Buildmesh has no usage integration for {name}.</p>

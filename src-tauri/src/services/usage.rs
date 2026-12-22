@@ -32,6 +32,7 @@ pub(crate) mod catalog;
 pub(crate) mod last_known;
 pub(crate) mod logins;
 pub(crate) mod outcome;
+pub mod peak_hours;
 pub mod types;
 
 // Re-export the wire types the command layer still reaches for, so existing

@@ -207,6 +207,15 @@ fn assemble_meters_drops_undetected_natives_and_marks_generic_untracked() {
     assert!(anthropic.usage_tracked);
     assert!(anthropic.usage.is_some());
 
+    assert!(anthropic.peak_hours.is_empty());
+    let minimax = &rows[1];
+    let groups: Vec<_> = minimax
+        .peak_hours
+        .iter()
+        .map(|schedule| schedule.label.as_str())
+        .collect();
+    assert_eq!(groups, ["MiniMax Code models", "DeepSeek Flash"]);
+
     let glm = rows.iter().find(|r| r.provider == "glm").unwrap();
     assert!(!glm.usage_tracked);
     assert!(glm.usage.is_none());
@@ -898,6 +907,7 @@ fn history_goes_to_the_row_it_was_recorded_for() {
     let row = |login: Option<&str>, reading: bool| ProviderMeters {
         provider: "codex".to_string(),
         usage_page: None,
+        peak_hours: Vec::new(),
         usage_tracked: true,
         usage: reading.then(|| usage("codex")),
         cached_at: None,

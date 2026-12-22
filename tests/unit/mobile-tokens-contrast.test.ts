@@ -92,6 +92,17 @@ describe('mobile text contrast (WCAG AA)', () => {
     }
   });
 
+  it.each(['dark', 'light'])('peak chip and card text clear 4.5:1 on the amber wash in the %s theme', theme => {
+    const css = theme === 'dark' ? MOBILE_CSS : MOBILE_CSS.slice(MOBILE_CSS.indexOf(':root[data-theme="light"]'));
+    const token = (name: string) => new RegExp(`--${name}\\s*:\\s*([^;]+);`).exec(css)![1].trim();
+    const card = compositeOver(token('amber-wash'), token('surface'));
+    const chip = compositeOver(token('amber-wash'), card);
+    expect(contrastRatio(token('amber-strong'), chip)).toBeGreaterThanOrEqual(4.5);
+    for (const tier of MOBILE_TEXT_TIERS) {
+      expect(contrastRatio(token(tier), card)).toBeGreaterThanOrEqual(4.5);
+    }
+  });
+
   it('the text hierarchy stays monotonic on --bg', () => {
     const bg = readMobileVar('bg');
     const primary = contrastRatio(readMobileVar('text'), bg);

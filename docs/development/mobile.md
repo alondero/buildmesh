@@ -27,10 +27,13 @@ reset time in its accessible name; it ticks each minute and disappears once the
 reset passes or is unparsable, and an amount meter without a percentage places
 the chip on its own row. Each bar carries the vertical period pace tick
 ("Period N% elapsed"), hidden when the label's period or reset is unknown.
+A provider with [peak hours](providers.md) shows one row per group of models with
+its current rate and the time to the next change, and its card takes the amber
+wash while every group is at peak.
 Amounts format 3-letter currencies as a prefix, a wallet hides a zero remaining
 row, a balance with zero remaining and no monthly spend adds no rows, and
 last-known readings use relative age. `UsageFormat.kt` mirrors the desktop
-`src/lib/time.ts` and `src/lib/usagePace.ts` helpers for the Android client.
+`src/lib/time.ts`, `src/lib/usagePace.ts` and `src/lib/peakHours.ts` helpers for the Android client.
 
 ## Node Glance on the phone
 

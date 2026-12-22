@@ -148,6 +148,7 @@ fn assemble_meters(
                 return Some(ProviderMeters {
                     provider: a.id.clone(),
                     usage_page: None,
+                    peak_hours: Vec::new(),
                     usage_tracked: tracked,
                     usage: None,
                     cached_at: None,
@@ -161,6 +162,7 @@ fn assemble_meters(
                 return Some(ProviderMeters {
                     provider: a.id.clone(),
                     usage_page: None,
+                    peak_hours: Vec::new(),
                     usage_tracked: false,
                     usage: None,
                     cached_at: None,
@@ -200,6 +202,7 @@ fn assemble_meters(
                         return Some(ProviderMeters {
                             provider: a.id.clone(),
                             usage_page: None,
+                            peak_hours: Vec::new(),
                             usage_tracked: tracked,
                             usage: Some(last_known.usage.clone()),
                             cached_at: Some(last_known.cached_at),
@@ -212,6 +215,7 @@ fn assemble_meters(
                 return Some(ProviderMeters {
                     provider: a.id.clone(),
                     usage_page: None,
+                    peak_hours: Vec::new(),
                     usage_tracked: tracked,
                     usage: Some(usage?.clone()),
                     cached_at: None,
@@ -229,6 +233,7 @@ fn assemble_meters(
             Some(ProviderMeters {
                 provider: a.id.clone(),
                 usage_page: None,
+                peak_hours: Vec::new(),
                 usage_tracked: tracked,
                 usage: Some(last_known.usage.clone()),
                 cached_at: Some(last_known.cached_at),
@@ -239,6 +244,7 @@ fn assemble_meters(
         })
         .map(|mut meter| {
             meter.usage_page = usage::catalog::usage_page(&meter.provider, meter.usage.as_ref());
+            meter.peak_hours = usage::catalog::peak_hours(&meter.provider);
             meter
         })
         .collect()

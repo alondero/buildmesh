@@ -43,6 +43,24 @@ OAuth login.
 Never derive remaining allowance from local requests or MSP token/context
 events, and never fold it into a Meta Model API pay-as-you-go wallet.
 
+**Peak hours.** A provider that publishes a higher rate at some times of day
+returns its schedules from `UsageAdapter::peak_hours`; the constants
+are in `services/usage/peak_hours.rs`. Each `PeakSchedule` names a group
+of models and lists its peak spans as minutes of the UTC week, so clients read
+the state from their own clock (`src/lib/peakHours.ts`, mirrored by
+`getUsagePeakState` in `UsageFormat.kt`) and it changes without a refetch.
+Fixed UTC minutes hold all year because the providers publish these hours in
+UTC or China Standard Time, which has no daylight saving. Off-peak is
+15:00-01:00 UTC daily for MiniMax's models
+([offer](https://platform.minimax.io/docs/m-plan/off-peak-offer)); peak is
+01:00-04:00 and 06:00-10:00 UTC, Monday to Friday, for DeepSeek
+([pricing](https://api-docs.deepseek.com/quick_start/pricing)).
+MiniMax has two groups, its own models in MiniMax Code and DeepSeek Flash; DeepSeek has one.
+MiniMax's off-peak offer covers MiniMax Code only and has no announced end date.
+DeepSeek also treats Chinese public holidays as off-peak; that calendar is not
+modelled, so those days can show as peak, and the row's tooltip on the desktop
+says so. When a provider changes its hours, update the constants and their test.
+
 **OpenCode Go usage.** The native adapter reads
 `GET https://opencode.ai/inference/go/v1/usage`. `usage.rolling`, `.weekly`, and
 `.monthly` supply the 5-hour, Weekly, and Monthly percentages and reset

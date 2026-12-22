@@ -2,6 +2,54 @@
   {
     "meter": {
       "cachedAt": 1700000000,
+      "peakHours": [
+        {
+          "label": "Example models",
+          "note": "Off-peak is half the peak rate. Chinese public holidays are off-peak all day.",
+          "peak": [
+            {
+              "endMinute": 240,
+              "startMinute": 60
+            },
+            {
+              "endMinute": 600,
+              "startMinute": 360
+            },
+            {
+              "endMinute": 1680,
+              "startMinute": 1500
+            },
+            {
+              "endMinute": 2040,
+              "startMinute": 1800
+            },
+            {
+              "endMinute": 3120,
+              "startMinute": 2940
+            },
+            {
+              "endMinute": 3480,
+              "startMinute": 3240
+            },
+            {
+              "endMinute": 4560,
+              "startMinute": 4380
+            },
+            {
+              "endMinute": 4920,
+              "startMinute": 4680
+            },
+            {
+              "endMinute": 6000,
+              "startMinute": 5820
+            },
+            {
+              "endMinute": 6360,
+              "startMinute": 6120
+            }
+          ]
+        }
+      ],
       "provider": "anthropic",
       "usage": {
         "balance": {

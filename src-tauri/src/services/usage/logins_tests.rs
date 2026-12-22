@@ -53,6 +53,7 @@ fn row(provider: &str, login: Option<MeterLogin>) -> ProviderMeters {
     ProviderMeters {
         provider: provider.into(),
         usage_page: None,
+        peak_hours: Vec::new(),
         usage_tracked: true,
         usage: Some(usage(1.0)),
         cached_at: None,

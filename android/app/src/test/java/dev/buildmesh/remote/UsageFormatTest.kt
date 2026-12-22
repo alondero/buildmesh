@@ -79,6 +79,17 @@ class UsageFormatTest {
         assertNull(getUsageAmountPacePercent(after(62 * day), now))
     }
 
+    @Test fun peakStateFollowsTheUtcWeekAndNamesTheNextChange() {
+        val spans = (0L..4L).flatMap { d ->
+            listOf(UsagePeakSpan(d * 1440 + 60, d * 1440 + 240), UsagePeakSpan(d * 1440 + 360, d * 1440 + 600))
+        }
+        fun at(value: String) = Instant.parse(value).toEpochMilli()
+        assertEquals(UsagePeakState(true, at("2026-12-21T04:00:00Z")), getUsagePeakState(spans, at("2026-12-21T01:00:00Z")))
+        assertEquals(UsagePeakState(false, at("2026-12-21T06:00:00Z")), getUsagePeakState(spans, at("2026-12-21T04:00:30Z")))
+        assertEquals(UsagePeakState(false, at("2026-12-28T01:00:00Z")), getUsagePeakState(spans, at("2026-12-25T10:00:00Z")))
+        assertEquals(UsagePeakState(false, null), getUsagePeakState(emptyList(), now))
+    }
+
     @Test fun amountsUseCurrencyPrefixAndRelativeAgeMatchesTheDesktop() {
         assertEquals("USD 0.00", formatUsageAmount(0.0, "USD"))
         assertEquals("USD 25.00", formatUsageAmount(25.0, "USD"))
