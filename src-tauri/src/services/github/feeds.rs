@@ -472,17 +472,33 @@ pub(crate) fn get_pr_mergeability_blocking(
     })
 }
 
-pub(crate) fn get_pr_merge_state_blocking(
+/// Lazily resolved GitHub handle for looking up pull request states in one Mesh.
+/// Resolves the mesh, remote, and client at most once per check.
+pub(crate) struct PullRequestStateLookup {
     mesh_id: i64,
-    pr_number: i64,
-) -> Result<PullRequestMergeState, String> {
-    let mesh = db::get_mesh_by_id(mesh_id).map_err(|e| e.to_string())?;
-    let (owner, repo) = resolve_github_owner_repo(&mesh)?;
+    target: Option<Result<(GitHubClient, String, String), String>>,
+}
 
-    let client = GitHubClient::new().map_err(|e| e.to_string())?;
-    client
-        .pull_request_merge_state(&owner, &repo, pr_number)
-        .map_err(|e| e.to_string())
+impl PullRequestStateLookup {
+    pub(crate) fn new(mesh_id: i64) -> Self {
+        Self {
+            mesh_id,
+            target: None,
+        }
+    }
+
+    pub(crate) fn get(&mut self, pr_number: i64) -> Result<PullRequestMergeState, String> {
+        let ready = self.target.get_or_insert_with(|| {
+            let mesh = db::get_mesh_by_id(self.mesh_id).map_err(|e| e.to_string())?;
+            let (owner, repo) = resolve_github_owner_repo(&mesh)?;
+            let client = GitHubClient::new().map_err(|e| e.to_string())?;
+            Ok((client, owner, repo))
+        });
+        let (client, owner, repo) = ready.as_ref().map_err(Clone::clone)?;
+        client
+            .pull_request_merge_state(owner, repo, pr_number)
+            .map_err(|e| e.to_string())
+    }
 }
 
 /// Sync core for [`get_prs_mergeability`](crate::commands::pr::get_prs_mergeability) — see [`get_repo_issues_blocking`](crate::services::github::feeds::get_repo_issues_blocking).

@@ -578,7 +578,8 @@ pub(crate) fn record_pull_requests(
     branches: &[NodeBranch],
     open: &[GitHubPullRequest],
     closed: &[GitHubPullRequest],
-    lookup: impl Fn(i64) -> Result<PullRequestMergeState, String>,
+    lookup_cursor: &mut Option<i64>,
+    lookup: impl FnMut(i64) -> Result<PullRequestMergeState, String>,
     now_ms: i64,
 ) -> Result<(), RoomError> {
     let horizon = now_ms - ACTIVITY_BACKFILL_MS;
@@ -625,15 +626,27 @@ pub(crate) fn record_pull_requests(
         };
         post_closed_pull_request(writer, mesh_id, &summary, &mut room, now_ms)?;
     }
-    settle_unlisted_cards(writer, mesh_id, open, &mut room, lookup, now_ms)
+    settle_unlisted_cards(
+        writer,
+        mesh_id,
+        open,
+        closed,
+        &mut room,
+        lookup_cursor,
+        lookup,
+        now_ms,
+    )
 }
 
+#[allow(clippy::too_many_arguments)]
 fn settle_unlisted_cards(
     writer: &dyn RoomWriter,
     mesh_id: i64,
     open: &[GitHubPullRequest],
+    closed: &[GitHubPullRequest],
     room: &mut Vec<RoomMessage>,
-    lookup: impl Fn(i64) -> Result<PullRequestMergeState, String>,
+    lookup_cursor: &mut Option<i64>,
+    mut lookup: impl FnMut(i64) -> Result<PullRequestMergeState, String>,
     now_ms: i64,
 ) -> Result<(), RoomError> {
     let mut unlisted: Vec<RoomPullRequest> = Vec::new();
@@ -643,12 +656,23 @@ fn settle_unlisted_cards(
         };
         if is_open_card(&message.id, pr.number)
             && !open.iter().any(|listed| listed.number == pr.number)
+            && !closed.iter().any(|listed| listed.number == pr.number)
             && !unlisted.iter().any(|known| known.number == pr.number)
         {
             unlisted.push(pr.clone());
         }
     }
-    for pr in unlisted.into_iter().take(MAX_CARD_LOOKUPS) {
+    unlisted.sort_by_key(|pr| pr.number);
+    let total = unlisted.len();
+    if total == 0 {
+        return Ok(());
+    }
+    let start = lookup_cursor
+        .and_then(|last| unlisted.iter().position(|pr| pr.number > last))
+        .unwrap_or(0);
+    for offset in 0..total.min(MAX_CARD_LOOKUPS) {
+        let pr = unlisted[(start + offset) % total].clone();
+        *lookup_cursor = Some(pr.number);
         let found = match lookup(pr.number) {
             Ok(found) => found,
             Err(error) => {
@@ -1027,9 +1051,11 @@ fn github_sweep_meshes() -> Vec<i64> {
 
 fn run_github(app: &AppHandle, queue: Receiver<i64>) {
     let mut schedule = GithubSchedule::new(GITHUB_CHECK_SPACING, GITHUB_SWEEP_INTERVAL);
+    let mut lookup_cursors: HashMap<i64, Option<i64>> = HashMap::new();
     loop {
         for mesh_id in schedule.take_due(Instant::now(), &github_sweep_meshes) {
-            if let Err(error) = check_mesh_pull_requests(app, mesh_id) {
+            let cursor = lookup_cursors.entry(mesh_id).or_default();
+            if let Err(error) = check_mesh_pull_requests(app, mesh_id, cursor) {
                 tracing::debug!(mesh_id, %error, "Mesh Channel skipped a pull request check");
             }
         }
@@ -1055,7 +1081,11 @@ fn cloud_node_branch(node: AgentNode, (owner, repo): (String, String)) -> Option
     })
 }
 
-fn check_mesh_pull_requests(writer: &dyn RoomWriter, mesh_id: i64) -> Result<(), String> {
+fn check_mesh_pull_requests(
+    writer: &dyn RoomWriter,
+    mesh_id: i64,
+    lookup_cursor: &mut Option<i64>,
+) -> Result<(), String> {
     use crate::services::github::{feeds, repository};
     let [open, closed] = PULL_REQUEST_FEEDS.map(|state| {
         feeds::get_repo_pulls_blocking(mesh_id, state.to_string(), None).map(|feed| feed.items)
@@ -1081,13 +1111,15 @@ fn check_mesh_pull_requests(writer: &dyn RoomWriter, mesh_id: i64) -> Result<(),
             })
         })
         .collect();
+    let mut pr_lookup = feeds::PullRequestStateLookup::new(mesh_id);
     record_pull_requests(
         writer,
         mesh_id,
         &branches,
         &open,
         &closed,
-        |number| feeds::get_pr_merge_state_blocking(mesh_id, number),
+        lookup_cursor,
+        |number| pr_lookup.get(number),
         now_ms(),
     )
     .map_err(String::from)

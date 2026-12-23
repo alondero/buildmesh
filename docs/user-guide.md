@@ -455,7 +455,9 @@ The conversation shows what each node reports:
   chat shows an open pull request. It reads the repository's recently closed
   pull requests, so merges from the last three days appear even if Buildmesh
   was closed when they happened. A card already in the chat is updated however
-  long ago its pull request was merged or closed. When a pull request is
+  long ago its pull request was merged or closed (older plain lines without
+  pull request details only settle when GitHub's recently closed list names
+  them). When a pull request is
   re-opened, its card shows as open again at the next check, if a node is
   still on its branch.
 - **Questions** appear as amber cards. When the agent listed its answers,
