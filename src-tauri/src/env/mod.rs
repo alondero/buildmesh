@@ -86,6 +86,13 @@ pub(crate) mod test_helpers {
 
     static NEXT_TEST_DIR: AtomicUsize = AtomicUsize::new(0);
 
+    #[cfg(windows)]
+    pub(crate) fn to_msys_style(p: &Path) -> String {
+        let s = p.to_str().unwrap().replace('\\', "/");
+        let drive = s.chars().next().unwrap().to_ascii_lowercase();
+        format!("/{}{}", drive, &s[2..])
+    }
+
     pub(crate) fn write_executable(path: &Path, contents: impl AsRef<[u8]>) {
         #[cfg(unix)]
         {

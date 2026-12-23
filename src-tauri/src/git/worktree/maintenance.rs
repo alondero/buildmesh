@@ -206,6 +206,7 @@ pub fn move_git_worktree(
 /// git.exe unconverted.
 pub fn reset_warm_worktree(worktree_path: &str, sha: &str) -> Result<(), String> {
     let host = to_host_path(worktree_path);
+    heal_warm_worktree_links(&host);
 
     let mut cmd = crate::process_util::git_command();
     cmd.arg("-C").arg(&host).arg("reset").arg("--hard").arg(sha);
@@ -220,6 +221,12 @@ pub fn reset_warm_worktree(worktree_path: &str, sha: &str) -> Result<(), String>
         ));
     }
     Ok(())
+}
+
+pub(super) fn heal_warm_worktree_links(host_path: &str) {
+    if let Err(error) = sanitize_git_worktree(host_path, EnvType::Windows) {
+        tracing::warn!("Could not repair the Git links of warm worktree {host_path}: {error}");
+    }
 }
 
 /// Convert a worktree link-file path to the target environment's format
