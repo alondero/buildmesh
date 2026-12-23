@@ -91,7 +91,7 @@ export const REFRESH_IF_STALE_MS = 10_000;
 export function createAgentNodeStore() {
   return create<AgentNodeState>((set, get) => {
   let circuitOwnershipsRevision = 0;
-  const runtime: AgentNodeRuntime = { nodeRevision: 0, spawnRequests: new Map() };
+  const runtime: AgentNodeRuntime = { nodeRevision: 0, spawnRequests: new Map(), pageCreation: Promise.resolve() };
   let lastFetchedAtMs = 0;
   const optimisticLedger = createOptimisticFieldLedger({
     onFieldWrite: () => { runtime.nodeRevision += 1; },
@@ -120,6 +120,7 @@ export function createAgentNodeStore() {
         api.listCircuitAgentOwnerships().catch(() => null),
         api.listSemanticTurns().catch(() => null),
       ]);
+      await runtime.pageCreation;
       if (observedNodeRevision !== runtime.nodeRevision) {
         void fetchAgentNodes();
         return;

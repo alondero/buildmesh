@@ -3,9 +3,11 @@ import { createPortal } from 'react-dom';
 import { useAnchoredPosition } from '../../hooks/useAnchoredPosition';
 import { useAriaMenu } from '../../hooks/useAriaMenu';
 import { useClickOutside } from '../../hooks/useClickOutside';
+import { writeTextToClipboard } from '../../lib/clipboard';
+import { addToast } from '../../stores/toastStore';
 
-export function PromptActions({ name, custom, disabled, onEdit, onDuplicate, onDelete }: {
-  name: string; custom: boolean; disabled: boolean;
+export function PromptActions({ name, body, custom, disabled, onEdit, onDuplicate, onDelete }: {
+  name: string; body: string; custom: boolean; disabled: boolean;
   onEdit: () => void; onDuplicate: () => void; onDelete: () => void;
 }) {
   const id = useId();
@@ -17,7 +19,13 @@ export function PromptActions({ name, custom, disabled, onEdit, onDuplicate, onD
   useClickOutside(open ? id : null, () => setOpen(false));
   useAnchoredPosition(trigger, menu, open, { align: 'end' });
   useAriaMenu({ rootRef: menu, activeIndex, setActiveIndex, enabled: open, onClose: close });
+  const copy = async () => {
+    const copied = await writeTextToClipboard(body);
+    if (copied) addToast('Prompts', `Copied “${name}” to the clipboard.`, 'success');
+    else addToast('Prompts', `Couldn't copy “${name}”: the clipboard is not available here.`, 'error');
+  };
   const actions = [
+    { label: 'Copy prompt', run: () => { void copy(); } },
     ...(custom ? [{ label: 'Edit saved prompt', run: onEdit }] : []),
     { label: 'Duplicate', run: onDuplicate },
     ...(custom ? [{ label: 'Delete prompt', run: onDelete }] : []),

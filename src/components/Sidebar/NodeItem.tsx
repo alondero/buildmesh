@@ -8,6 +8,8 @@ import { canResumeSuspendedNode, hasLostConversation } from '../../lib/suspended
 import { MissingSessionIdBadge } from '../shared/MissingSessionIdBadge';
 import { getMeshColor } from '../../lib/meshColors';
 import type { SpawnOption } from '../../lib/groups';
+import { isPageNode, useBrowserStore } from '../../stores/browserStore';
+import { BrowserIcon } from '../shared/BrowserIcon';
 import { ProviderIcon } from '../Providers/ProviderIcon';
 import { RegenerateProviderMenu } from '../Providers/RegenerateProviderMenu';
 import { InlineEditableText } from '../shared/InlineEditableText';
@@ -104,6 +106,7 @@ function NodeItemView({ node, providerList, onSelectNode, onDeleteNode, overlapM
   // re-renders only the rows whose bit actually changed; every other row's
   // selector result is identical and zustand skips the render.
   const isActive = useAgentNodeStore((s) => s.activeNodeId === node.id);
+  const showsOnlyPage = useBrowserStore((s) => isPageNode(node.id, s));
   const circuitOwnership = useAgentNodeStore((s) => s.circuitOwnerships[node.id]);
   const circuitPresentation = getCircuitNodePresentation(node, circuitOwnership);
   const isCircuitManaged = hasActiveCircuitOwnership(circuitOwnership);
@@ -248,7 +251,9 @@ function NodeItemView({ node, providerList, onSelectNode, onDeleteNode, overlapM
       />
       {/* Issue #1364 §3 — node-level status-reporting fault (see GridNodeHeader). */}
       {isSignalHealthProblem(node.signal_health, signalCapabilities) && <SignalHealthBadge compact health={node.signal_health} capabilities={signalCapabilities} />}
-      <ProviderIcon providerId={node.provider} title={limitedLiveStatus ? `${providerHoverTitle}: limited live status` : providerHoverTitle} className="h-3 w-3 opacity-90" />
+      {showsOnlyPage
+        ? <BrowserIcon title="Web page" className="h-3 w-3 opacity-90" />
+        : <ProviderIcon providerId={node.provider} title={limitedLiveStatus ? `${providerHoverTitle}: limited live status` : providerHoverTitle} className="h-3 w-3 opacity-90" />}
       <div className="min-w-0 flex-1 flex flex-col">
       <InlineEditableText
         // `id` anchors the menu's `aria-labelledby` to a name-only

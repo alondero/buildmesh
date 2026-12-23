@@ -13,6 +13,9 @@ const api = vi.hoisted(() => ({
 const opener = vi.hoisted(() => ({ openUrl: vi.fn(async () => {}) }));
 const stream = vi.hoisted(() => ({ notify: null as ((update: unknown) => void) | null }));
 vi.mock('../../src/lib/tauri/browser', () => api);
+const createAgentNode = vi.hoisted(() => vi.fn(async (..._args: unknown[]) =>
+  ({ id: 7, mesh_id: 1, name: 'Docs', provider: 'terminal', status: 'idle', position: 7 })));
+vi.mock('../../src/lib/tauri/agentNode', async (original) => ({ ...(await original<object>()), createAgentNode }));
 vi.mock('@tauri-apps/plugin-opener', () => opener);
 vi.mock('../../src/lib/streams/browserStream', () => ({
   subscribeBrowserUpdates: (listener: (update: unknown) => void) => { stream.notify = listener; return () => {}; },
@@ -28,7 +31,7 @@ import {
 import { isBrowserTarget, launchMeshRootAction } from '../../src/lib/meshCommands';
 import { openLink } from '../../src/lib/openLink';
 import { useAgentNodeStore } from '../../src/stores/agentNodeStore';
-import { useBrowserStore } from '../../src/stores/browserStore';
+import { isPageNode, useBrowserStore } from '../../src/stores/browserStore';
 import { useNodeActivityStore } from '../../src/stores/nodeActivityStore';
 
 const node = (id: number, patch: Partial<AgentNode> = {}) =>
@@ -43,7 +46,7 @@ beforeEach(async () => {
   await settle();
   vi.clearAllMocks();
   localStorage.clear();
-  useBrowserStore.setState({ tabs: {}, linkTarget: 'system' });
+  useBrowserStore.setState({ tabs: {}, pageNodeIds: [], linkTarget: 'system' });
   useNodeActivityStore.setState({ selections: {}, utilities: {}, groups: [] });
   useAgentNodeStore.setState({
     nodesById: { 1: node(1), 2: node(2) }, nodeIds: [1, 2], activeNodeId: 2, circuitOwnerships: {},
@@ -288,30 +291,38 @@ describe('URL mesh commands', () => {
     }
   });
 
-  it('opens a new node on the page, then reuses it', async () => {
+  it('opens a node on the page without starting a shell, then reuses it', async () => {
     const mesh = { id: 1, name: 'Mesh', path: '/repo' } as never;
     const action = { kind: 'custom', command: { name: 'Docs', command: 'docs/index.html' } } as const;
     const spawnAgent = vi.fn(async () => {});
-    const selectProviderForMesh = vi.fn(async () => {
-      const created = node(7, { name: 'Docs', provider: 'terminal' });
-      useAgentNodeStore.setState(s => ({ nodesById: { ...s.nodesById, 7: created } }));
-      return created;
+    useAgentNodeStore.setState({ spawnAgent } as never);
+    useAgentNodeStore.setState(s => ({ nodesById: { ...s.nodesById, 2: node(2, { name: 'Docs', provider: 'terminal' }) } }));
+    openBrowserTab(2, 'https://example.com/other');
+    const unmarked: unknown[] = [];
+    const stop = useAgentNodeStore.subscribe(state => {
+      if (state.nodesById[7] && !isPageNode(7, useBrowserStore.getState())) unmarked.push(state.nodesById[7]);
     });
-    useAgentNodeStore.setState({ spawnAgent, selectProviderForMesh } as never);
     await launchMeshRootAction(mesh, action);
+    stop();
+    expect(unmarked).toEqual([]);
     expect(api.resolveBrowserUrl).toHaveBeenCalledWith(1, null, 'docs/index.html');
-    expect(useNodeActivityStore.getState().selections[7]?.browser).toBe(true);
-    expect(spawnAgent).toHaveBeenCalledWith(7, 'terminal', { fresh: true });
+    expect(createAgentNode.mock.calls).toEqual([
+      [1, 'Mesh', '/repo', 'main', 'terminal', false, undefined, undefined, undefined, 'Docs'],
+    ]);
+    expect(isPageNode(7, useBrowserStore.getState())).toBe(true);
+    expect(JSON.parse(localStorage.getItem('buildmesh.page-nodes')!)).toEqual([7]);
+    expect(useAgentNodeStore.getState().activeNodeId).toBe(7);
     await launchMeshRootAction(mesh, action);
-    expect(selectProviderForMesh).toHaveBeenCalledTimes(1);
+    expect(createAgentNode).toHaveBeenCalledTimes(1);
+    expect(spawnAgent).not.toHaveBeenCalled();
+    closeBrowserTab(7);
+    expect(JSON.parse(localStorage.getItem('buildmesh.page-nodes')!)).toEqual([]);
   });
 
   it('creates no node when the file is missing', async () => {
     api.resolveBrowserUrl.mockRejectedValueOnce(new Error('There is no file named x.html'));
-    const selectProviderForMesh = vi.fn();
-    useAgentNodeStore.setState({ selectProviderForMesh } as never);
     await expect(launchMeshRootAction({ id: 1 } as never,
       { kind: 'custom', command: { name: 'X', command: 'x.html' } })).rejects.toThrow('no file');
-    expect(selectProviderForMesh).not.toHaveBeenCalled();
+    expect(createAgentNode).not.toHaveBeenCalled();
   });
 });

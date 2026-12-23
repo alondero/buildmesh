@@ -1278,15 +1278,6 @@ fn move_git_worktree_refuses_an_occupied_target() {
 
 // ── sanitize (unix-style link corruption, 2026-07-17 gh252 incident) ─────
 
-/// Turn `F:\a\b` into the Git-Bash-style `/f/a/b` an MSYS-flavoured git
-/// writes into worktree link files.
-#[cfg(windows)]
-fn to_msys_style(p: &Path) -> String {
-    let s = p.to_str().unwrap().replace('\\', "/");
-    let drive = s.chars().next().unwrap().to_ascii_lowercase();
-    format!("/{}{}", drive, &s[2..])
-}
-
 /// A worktree whose link files carry Git-Bash-style `/f/...` paths opens
 /// fine under the Git CLI but is NotFound to libgit2 — which made the
 /// autopilot wrap-up verifier report a healthy, PR'd worktree as broken.
@@ -1304,12 +1295,15 @@ fn sanitize_repairs_unix_style_links_on_both_sides_for_libgit2() {
 
     fs::write(
         wt.join(".git"),
-        format!("gitdir: {}\n", to_msys_style(&admin_dir)),
+        format!(
+            "gitdir: {}\n",
+            crate::env::test_helpers::to_msys_style(&admin_dir)
+        ),
     )
     .unwrap();
     fs::write(
         admin_dir.join("gitdir"),
-        format!("{}/.git\n", to_msys_style(&wt)),
+        format!("{}/.git\n", crate::env::test_helpers::to_msys_style(&wt)),
     )
     .unwrap();
     assert!(

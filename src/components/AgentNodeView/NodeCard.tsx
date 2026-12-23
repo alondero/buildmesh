@@ -7,7 +7,7 @@ import { selectedActivityMember } from '../../hooks/useScope';
 import { activityRootId, activityStatus, indexAgentNodes } from '../../lib/nodeActivities';
 import { resolveCircuitOutcome } from '../../lib/circuitNodePresentation';
 import { useNodeActivityStore, type UtilityMode } from '../../stores/nodeActivityStore';
-import { useBrowserStore, type BrowserTab } from '../../stores/browserStore';
+import { isPageNode, useBrowserStore, type BrowserTab } from '../../stores/browserStore';
 import { closeBrowserTab, openBrowserTab } from '../../lib/browserTabs';
 import { AgentTerminal } from '../Terminal/Terminal';
 import { GridNodeHeader } from './GridNodeHeader';
@@ -98,6 +98,11 @@ function NodeCardView({ nodeId, memberIds: memberIdsProp, isActive, onActivate, 
     const label = browserLabels[index];
     return label === undefined ? [] : [[id, label] as const];
   })), [stableMemberIds, browserLabels]);
+  const pageMembers = useBrowserStore(useShallow(s => stableMemberIds.map(id => isPageNode(id, s))));
+  const pageNodeIds = useMemo(
+    () => new Set(stableMemberIds.filter((_, index) => pageMembers[index])),
+    [stableMemberIds, pageMembers],
+  );
   const showBrowser = useNodeActivityStore(s => s.showBrowser);
   const closeUtility = useNodeActivityStore(s => s.closeUtility);
   const showOverview = useNodeActivityStore(s => s.showOverview);
@@ -108,7 +113,8 @@ function NodeCardView({ nodeId, memberIds: memberIdsProp, isActive, onActivate, 
   const selectedId = selectedActivityMember(members, activeNodeId, selection?.nodeId, nodeId);
   const selectedUtilityMode = utilities.get(selectedId);
   const showingUtility = selection?.nodeId === selectedId && !!selection?.utility && !!selectedUtilityMode;
-  const showingBrowser = selection?.nodeId === selectedId && !!selection?.browser && browsers.has(selectedId);
+  const showingBrowser = browsers.has(selectedId) && !showingUtility
+    && (pageNodeIds.has(selectedId) || (selection?.nodeId === selectedId && !!selection?.browser));
   const focusRequest = useNodeActivityStore(s => {
     const request = s.terminalFocusRequests[selectedId];
     return request !== undefined && request.sequence > (s.consumedTerminalFocusRequests[selectedId] ?? 0) ? request : null;
@@ -182,7 +188,7 @@ function NodeCardView({ nodeId, memberIds: memberIdsProp, isActive, onActivate, 
   const memberIndex = indexAgentNodes(members);
   const grouped = new Set(members.map(member => activityRootId(member.id,
     memberIndex, outcomeSources.circuitOwnerships))).size > 1;
-  const hasTabs = members.length > 1 || members.some(n => utilities.get(n.id) || browsers.has(n.id)) || runId !== null;
+  const hasTabs = members.length > 1 || members.some(n => utilities.get(n.id) || (browsers.has(n.id) && !pageNodeIds.has(n.id))) || runId !== null;
   const choose = (id: number, utility = false, focusTerminal = true) => {
     setKeyboardSelection(focusTerminal ? null : { nodeId: id, utility });
     // activateNode owns the cross-store transition. The terminal receives a
@@ -252,7 +258,7 @@ function NodeCardView({ nodeId, memberIds: memberIdsProp, isActive, onActivate, 
       {hasTabs && (
         <NodeActivityTabs rootId={nodeId} members={members} utilities={utilities}
           selectedId={selectedId} showingUtility={showingUtility} onSelect={choose} onClose={closeTab}
-          browsers={browsers} showingBrowser={showingBrowser} onSelectBrowser={showBrowser} onCloseBrowser={closeBrowserTab}
+          browsers={browsers} pageNodeIds={pageNodeIds} showingBrowser={showingBrowser} onSelectBrowser={showBrowser} onCloseBrowser={closeBrowserTab}
           grouped={grouped} onUngroup={ungroupNode}
           overview={runId === null ? undefined : {
             selected: showingOverview,

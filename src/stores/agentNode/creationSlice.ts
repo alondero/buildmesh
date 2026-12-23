@@ -1,10 +1,11 @@
 import type { AgentNodeState, SetAgentNodeState, GetAgentNodeState, AgentNodeRuntime } from './types';
 import type { AgentNode } from '../../types/generated/AgentNode';
 import { formatError } from '../../lib/errorUtils';
+import { useBrowserStore } from '../browserStore';
 import * as api from '../../lib/tauri/agentNode';
 
 
-export function createCreationSlice(set: SetAgentNodeState, get: GetAgentNodeState, runtime: AgentNodeRuntime): Pick<AgentNodeState, 'createAgentNode' | 'adoptAgentNode' | 'selectProviderForMesh'> {
+export function createCreationSlice(set: SetAgentNodeState, get: GetAgentNodeState, runtime: AgentNodeRuntime): Pick<AgentNodeState, 'createAgentNode' | 'createPageNode' | 'adoptAgentNode' | 'selectProviderForMesh'> {
   return {
   createAgentNode: async (meshId, name, path, branch, provider?: string, useWorktree?: boolean, configurationId?: string, initialPrompt?: string, loginId?: string, nameOverride?: string): Promise<AgentNode> => {
     try {
@@ -14,6 +15,22 @@ export function createCreationSlice(set: SetAgentNodeState, get: GetAgentNodeSta
         nodeIds: [...state.nodeIds, node.id],
       }));
       return node;
+    } catch (e) {
+      set({ error: formatError(e) });
+      throw e;
+    }
+  },
+
+  createPageNode: async (mesh, name, url) => {
+    const creation = api.createAgentNode(mesh.id, mesh.name, mesh.path, 'main', 'terminal', false,
+      undefined, undefined, undefined, name).then((node) => {
+      useBrowserStore.getState().put(node.id, url, true);
+      get().adoptAgentNode(node);
+      return node;
+    });
+    runtime.pageCreation = Promise.allSettled([runtime.pageCreation, creation]);
+    try {
+      return await creation;
     } catch (e) {
       set({ error: formatError(e) });
       throw e;

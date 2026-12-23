@@ -815,6 +815,7 @@ pub fn provision_for_spawn(
 
     let warm_result: Result<Option<ProvisionOutcome>, (String, super::warm::ClaimedWarmEntry)> =
         if let Some(entry) = warm_entry_for_cleanup {
+            super::maintenance::heal_warm_worktree_links(&crate::env::to_host_path(&entry.path));
             let branch_name = ctx
                 .node
                 .worktree_name

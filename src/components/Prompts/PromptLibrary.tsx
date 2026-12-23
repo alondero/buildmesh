@@ -166,7 +166,7 @@ export function PromptLibrary({ mesh: contextMesh, providers }: { mesh: Mesh | n
               <PromptSpawnButton meshId={mesh?.id ?? null} promptId={prompt.id} name={prompt.name}
                 meshes={meshes} providers={promptProviders} busy={spawningId === prompt.id} disabled={busy || meshes.length === 0 || promptProviders.length === 0}
                 onSpawn={(providerId, configurationId, loginId, pickedMesh) => { const selected = pickedMesh ?? mesh; if (selected) return spawn({ prompt, mesh: selected, providerId, configurationId, loginId }); }} />
-              <PromptActions name={prompt.name} custom={custom} disabled={busy || saved === null}
+              <PromptActions name={prompt.name} body={prompt.body} custom={custom} disabled={busy || saved === null}
                 onEdit={() => setEditor({ prompt, mode: 'edit' })}
                 onDuplicate={() => setEditor({ prompt: { ...prompt, name: `${prompt.name.slice(0, 113)} (copy)` }, mode: 'duplicate' })}
                 onDelete={() => setDeleting(prompt)} />

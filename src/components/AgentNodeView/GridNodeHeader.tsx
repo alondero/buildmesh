@@ -27,6 +27,8 @@ import { StalledInputBadge } from '../shared/StalledInputBadge';
 import type { SpawnOption } from '../../lib/groups';
 import { getMeshColor } from '../../lib/meshColors';
 import type { CircuitAgentOwnership } from '../../types/generated/CircuitAgentOwnership';
+import { isPageNode, useBrowserStore } from '../../stores/browserStore';
+import { BrowserIcon } from '../shared/BrowserIcon';
 import { ProviderIcon } from '../Providers/ProviderIcon';
 import { RegenerateProviderMenu } from '../Providers/RegenerateProviderMenu';
 import { InlineEditableText } from '../shared/InlineEditableText';
@@ -107,6 +109,7 @@ export const HEADER_TIER_BREAKPOINTS = {
 
 export function GridNodeHeader({ nodeId, titleNodeId = nodeId, activity, attentionOutcome, onReveal, onBuildRun, onOpenBrowser, dragHandleProps }: GridNodeHeaderProps) {
   const node = useAgentNodeStore(s => s.nodesById[nodeId]);
+  const showsOnlyPage = useBrowserStore(s => isPageNode(nodeId, s));
   const titleNode = useAgentNodeStore(s => s.nodesById[titleNodeId]);
   const renameAgentNode = useAgentNodeStore(s => s.renameAgentNode);
   const deleteAgentNode = useAgentNodeStore(s => s.deleteAgentNode);
@@ -212,7 +215,8 @@ export function GridNodeHeader({ nodeId, titleNodeId = nodeId, activity, attenti
         <NodeStatusGlyph shape={statusGlyphShape} colorClass={statusGlyphColor}
           statusLabel={statusGlyphLabel} statusTitle={statusGlyphTitle}
           circuit={circuitPresentation} action={circuitRunAction} />
-        {!activity && <ProviderIcon providerId={node.provider} title={limitedLiveStatus ? `${providerHoverTitle}: limited live status` : providerHoverTitle} className="h-3.5 w-3.5 shrink-0" />}
+        {!activity && showsOnlyPage && <BrowserIcon title="Web page" className="h-3.5 w-3.5 text-text-secondary" />}
+        {!activity && !showsOnlyPage && <ProviderIcon providerId={node.provider} title={limitedLiveStatus ? `${providerHoverTitle}: limited live status` : providerHoverTitle} className="h-3.5 w-3.5 shrink-0" />}
         <span onPointerDown={event => event.stopPropagation()} onDoubleClick={event => event.stopPropagation()}
           title={showTitleIdentity ? `${titleNode.name} — branch ${titleIdentity.worktreeSlug}` : titleNode.name}
           className="min-w-0 truncate text-label font-semibold text-text-primary">

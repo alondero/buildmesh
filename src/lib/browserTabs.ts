@@ -109,7 +109,8 @@ export function closeBrowserTab(nodeId: number): void {
 export function pruneBrowserTabs(validNodeIds: ReadonlySet<number>): void {
   nodesLoaded ||= validNodeIds.size > 0;
   if (!nodesLoaded) return;
-  const stale = Object.keys(useBrowserStore.getState().tabs).map(Number)
+  const { tabs, pageNodeIds } = useBrowserStore.getState();
+  const stale = [...new Set([...Object.keys(tabs).map(Number), ...pageNodeIds])]
     .filter(id => !validNodeIds.has(id));
   if (stale.length > 0) release(stale);
 }
@@ -136,7 +137,21 @@ function openPreferredLink(url: string, sourceNodeId?: number): boolean {
   return nodeId !== null && openBrowserTab(nodeId, url);
 }
 
+function clearStartedPageNodes(): void {
+  const { nodesById } = useAgentNodeStore.getState();
+  const { pageNodeIds, clearPageNodes } = useBrowserStore.getState();
+  const started = pageNodeIds.filter(id => {
+    const node = nodesById[id];
+    return node && (node.provider !== 'terminal' || node.status !== 'idle');
+  });
+  if (started.length > 0) clearPageNodes(started);
+}
+
 export function startBrowserTabs(): () => void {
+  clearStartedPageNodes();
+  const stopWatchingNodes = useAgentNodeStore.subscribe((state, previous) => {
+    if (state.nodesById !== previous.nodesById) clearStartedPageNodes();
+  });
   void enqueue(null, () => api.closeBrowser(null));
   const { linkTargetRevision } = useBrowserStore.getState();
   void getAppPreferences().then((preferences) => {
@@ -146,6 +161,7 @@ export function startBrowserTabs(): () => void {
   const unregister = registerLinkOpener(openPreferredLink);
   const unsubscribe = subscribeBrowserUpdates(applyUpdate);
   return () => {
+    stopWatchingNodes();
     unregister();
     unsubscribe();
   };

@@ -60,6 +60,25 @@ profile's include revokes its derived grants; a later launch may recreate it
 after verifying the repository and worktree again. See
 [the trust policy](adr/0046-wsl-linked-worktree-trust.md).
 
+## Worktree launch fails with "gitfile does not point to a valid repository"
+
+On Windows, this means the worktree's `.git` file holds a path such as
+`/f/src/project/...`, written by an MSYS2 Git (devkitPro and MSYS2 both ship
+one). Git for Windows cannot follow that path. Buildmesh prefers Git for
+Windows and repairs these links on pre-warmed worktrees when it uses them, so
+retry the node first.
+
+If the error persists, repair the worktree in PowerShell from the repository
+root, using the folder named in the error:
+
+```powershell
+git worktree repair .worktrees/<name>
+```
+
+This rewrites the link and leaves the worktree's files and commits alone. If
+new worktrees keep getting such paths, run `where.exe git` and check that Git
+for Windows is installed and listed first, then restart Buildmesh.
+
 ## macOS blocks the app at first launch
 
 The early-access macOS app is signed ad hoc without an Apple Developer ID

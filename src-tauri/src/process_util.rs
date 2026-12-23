@@ -79,40 +79,60 @@ pub fn git_command() -> Command {
 fn git_program() -> std::ffi::OsString {
     if cfg!(windows) {
         if let Some(resolved) = crate::agent::detection::resolve_spawn_binary("git") {
-            return prefer_native_git(resolved, &|path| path.is_file()).into_os_string();
+            return prefer_native_git(resolved, native_git_candidates(), &|path| path.is_file())
+                .into_os_string();
         }
     }
     std::ffi::OsString::from("git")
 }
 
-fn prefer_native_git(
-    git: std::path::PathBuf,
-    is_file: &dyn Fn(&std::path::Path) -> bool,
-) -> std::path::PathBuf {
-    let in_msys_bin = git
-        .parent()
-        .and_then(std::path::Path::file_name)
-        .is_some_and(|name| name.to_string_lossy().eq_ignore_ascii_case("bin"))
-        && git
-            .ancestors()
-            .nth(2)
+fn native_git_candidates() -> Vec<std::path::PathBuf> {
+    let on_path = std::env::var_os("PATH")
+        .map(|path| std::env::split_paths(&path).collect::<Vec<_>>())
+        .unwrap_or_default()
+        .into_iter()
+        .map(|dir| dir.join("git.exe"));
+    let installed = [
+        ("ProgramFiles", "Git/cmd/git.exe"),
+        ("ProgramW6432", "Git/cmd/git.exe"),
+        ("LOCALAPPDATA", "Programs/Git/cmd/git.exe"),
+    ]
+    .into_iter()
+    .filter_map(|(base, git)| Some(std::path::PathBuf::from(std::env::var_os(base)?).join(git)));
+    on_path.chain(installed).collect()
+}
+
+fn is_msys_git(git: &std::path::Path) -> bool {
+    let named = |level: usize, names: &[&str]| {
+        git.ancestors()
+            .nth(level)
             .and_then(std::path::Path::file_name)
             .is_some_and(|name| {
-                let name = name.to_string_lossy();
-                name.eq_ignore_ascii_case("usr") || name.eq_ignore_ascii_case("mingw64")
-            });
-    if !in_msys_bin {
-        return git;
-    }
-    let Some(root) = git.ancestors().nth(3) else {
-        return git;
+                names
+                    .iter()
+                    .any(|expected| name.to_string_lossy().eq_ignore_ascii_case(expected))
+            })
     };
-    let native = root.join("cmd").join("git.exe");
-    if is_file(&native) {
-        native
-    } else {
-        git
+    named(1, &["bin"]) && named(2, &["usr", "mingw64"])
+}
+
+fn prefer_native_git(
+    git: std::path::PathBuf,
+    candidates: impl IntoIterator<Item = std::path::PathBuf>,
+    is_file: &dyn Fn(&std::path::Path) -> bool,
+) -> std::path::PathBuf {
+    if !is_msys_git(&git) {
+        return git;
     }
+    let sibling = git
+        .ancestors()
+        .nth(3)
+        .map(|root| root.join("cmd").join("git.exe"));
+    sibling
+        .into_iter()
+        .chain(candidates)
+        .find(|candidate| !is_msys_git(candidate) && is_file(candidate))
+        .unwrap_or(git)
 }
 
 /// Run a `Command` to completion with a wall-clock timeout. If the child

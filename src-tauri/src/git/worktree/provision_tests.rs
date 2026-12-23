@@ -634,6 +634,81 @@ fn provision_for_spawn_upgraded_for_manual_spawn() {
     );
 }
 
+#[cfg(windows)]
+fn write_msys_gitlink(root: &Path, worktree: &Path) {
+    let name = worktree.file_name().unwrap();
+    let admin = root.join(".git").join("worktrees").join(name);
+    fs::write(
+        worktree.join(".git"),
+        format!(
+            "gitdir: {}\n",
+            crate::env::test_helpers::to_msys_style(&admin)
+        ),
+    )
+    .unwrap();
+}
+
+#[cfg(windows)]
+#[test]
+fn manual_claim_heals_a_pool_entry_linked_by_an_msys_git() {
+    let td = TestDir::new("manual_msys_link");
+    let root = td.path();
+    init_repo_with_commit(root, &[("f.txt", "v1\n")]);
+    let pool = make_pool_entry(root, "msys-manual-fox");
+    write_msys_gitlink(root, &pool);
+    let ctx = make_ctx(
+        empty_node(root, Some("msys-manual-fox")),
+        SpawnSource::Manual,
+        pool.to_string_lossy().to_string(),
+        Some(claimed_warm(&pool, "msys-manual-fox")),
+    );
+
+    let outcome = provision_for_spawn(ctx, &ProvisionHooks::default(), &NullSink)
+        .expect("a claim must heal the entry's link and provision it");
+
+    assert!(matches!(outcome, ProvisionOutcome::Upgraded { .. }));
+    let repo = git2::Repository::open(&pool).unwrap();
+    assert_eq!(repo.head().unwrap().shorthand().unwrap(), "msys-manual-fox");
+}
+
+#[cfg(windows)]
+#[test]
+fn issue_claim_heals_a_pool_entry_linked_by_an_msys_git() {
+    let td = TestDir::new("issue_msys_link");
+    let root = td.path();
+    init_repo_with_commit(root, &[("f.txt", "v1\n")]);
+    let pool = make_pool_entry(root, "msys-issue-fox");
+    write_msys_gitlink(root, &pool);
+    let target = pool.with_file_name("gh7-msys-link");
+    let ctx = make_ctx(
+        empty_node(root, Some("gh7-msys-link")),
+        SpawnSource::Issue,
+        target.to_string_lossy().to_string(),
+        Some(claimed_warm(&pool, "msys-issue-fox")),
+    );
+
+    let outcome = provision_for_spawn(ctx, &ProvisionHooks::default(), &NullSink).unwrap();
+
+    assert!(
+        matches!(outcome, ProvisionOutcome::Adopted { .. }),
+        "the warm entry must be adopted, got {outcome:?}"
+    );
+    assert!(!pool.exists());
+}
+
+#[cfg(windows)]
+#[test]
+fn refresh_heals_a_pool_entry_linked_by_an_msys_git() {
+    let td = TestDir::new("refresh_msys_link");
+    let root = td.path();
+    init_repo_with_commit(root, &[("f.txt", "v1\n")]);
+    let pool = make_pool_entry(root, "msys-refresh-fox");
+    write_msys_gitlink(root, &pool);
+
+    crate::git::worktree::reset_warm_worktree(pool.to_str().unwrap(), "HEAD")
+        .expect("a refresh must heal the entry's link and reset it");
+}
+
 /// Detached-mode Manual warm claim is a no-op on the `git checkout`
 /// side (the pool already cut the entry detached), but
 /// `.worktreeinclude` re-application still runs. Pin the no-op so a

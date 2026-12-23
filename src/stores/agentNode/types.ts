@@ -37,6 +37,7 @@ export interface AgentNodeState {
   fetchAgentNodes: () => Promise<void>;
   refreshIfStale: (nodeIds?: number[]) => Promise<void>;
   createAgentNode: (meshId: number, name: string, path: string, branch: string, provider?: string, useWorktree?: boolean, configurationId?: string, initialPrompt?: string, loginId?: string, nameOverride?: string) => Promise<AgentNode>;
+  createPageNode: (mesh: { id: number; name: string; path: string }, name: string, url: string) => Promise<AgentNode>;
   adoptAgentNode: (node: AgentNode) => void;
   selectProviderForMesh: (meshId: number, meshName: string, meshPath: string, providerId: string, useWorktree?: boolean, initialPrompt?: string, configurationId?: string, loginId?: string, onCreated?: (node: AgentNode) => void, launchOptions?: MeshRootLaunchOptions) => Promise<AgentNode>;
   deleteAgentNode: (id: number) => Promise<void>;
@@ -81,4 +82,5 @@ export type GetAgentNodeState = StoreApi<AgentNodeState>['getState'];
 export interface AgentNodeRuntime {
   nodeRevision: number;
   spawnRequests: Map<number, symbol>;
+  pageCreation: Promise<unknown>;
 }

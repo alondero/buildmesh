@@ -6,6 +6,7 @@ import { activityMemberRole } from '../../lib/nodeActivities';
 import { useAriaMenu } from '../../hooks/useAriaMenu';
 import { useClickOutside } from '../../hooks/useClickOutside';
 import { useAnchoredPosition } from '../../hooks/useAnchoredPosition';
+import { BrowserIcon } from '../shared/BrowserIcon';
 import { ProviderIcon } from '../Providers/ProviderIcon';
 import { PinnedNodeMarker } from '../shared/PinIcon';
 import type { OverviewTabStatus } from './overviewTabStatus';
@@ -21,6 +22,7 @@ interface NodeActivityTabsProps {
   onSelect: (id: number, utility?: boolean, focusTerminal?: boolean) => void;
   onClose: (id: number) => void;
   browsers?: ReadonlyMap<number, string>;
+  pageNodeIds?: ReadonlySet<number>;
   showingBrowser?: boolean;
   onSelectBrowser?: (id: number) => void;
   onCloseBrowser?: (id: number) => void;
@@ -39,11 +41,7 @@ interface NodeActivityTabsProps {
 
 type ActivityTab = { key: string; member: AgentNode; utility: boolean; browser: boolean; overview: boolean; label: string };
 
-function BrowserIcon() {
-  return <svg aria-hidden="true" width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" className="shrink-0"><circle cx="12" cy="12" r="9" /><path d="M3 12h18M12 3c3 3 3 15 0 18M12 3c-3 3-3 15 0 18" /></svg>;
-}
-
-export function NodeActivityTabs({ rootId, members, utilities, selectedId, showingUtility, onSelect, onClose, browsers, showingBrowser = false, onSelectBrowser, onCloseBrowser, grouped = false, onUngroup, overview }: NodeActivityTabsProps) {
+export function NodeActivityTabs({ rootId, members, utilities, selectedId, showingUtility, onSelect, onClose, browsers, pageNodeIds, showingBrowser = false, onSelectBrowser, onCloseBrowser, grouped = false, onUngroup, overview }: NodeActivityTabsProps) {
   const [open, setOpen] = useState(false);
   const [activeIndex, setActiveIndex] = useState(0);
   const triggerRef = useRef<HTMLButtonElement>(null);
@@ -60,7 +58,7 @@ export function NodeActivityTabs({ rootId, members, utilities, selectedId, showi
     // in the other. `reviewerIndex` is the ordinal among non-root members.
     const role = activityMemberRole(member, rootId, members.length,
       members.filter(n => n.id !== rootId).findIndex(n => n.id === member.id), grouped);
-    const row: ActivityTab[] = [{ key: `agent-${member.id}`, member, utility: false, browser: false, overview: false, label: role }];
+    const row: ActivityTab[] = pageNodeIds?.has(member.id) ? [] : [{ key: `agent-${member.id}`, member, utility: false, browser: false, overview: false, label: role }];
     const mode = utilities.get(member.id);
     if (mode) row.push({ key: `utility-${member.id}`, member, utility: true, browser: false, overview: false,
       label: `${mode[0].toUpperCase()}${mode.slice(1)}${members.filter(n => utilities.get(n.id)).length > 1 ? ` · ${role}` : ''}` });
@@ -90,8 +88,8 @@ export function NodeActivityTabs({ rootId, members, utilities, selectedId, showi
     else if (tab.browser) onSelectBrowser?.(tab.member.id);
     else onSelect(tab.member.id, tab.utility, focusTerminal);
   };
-  const closable = (tab: ActivityTab) => tab.utility || tab.browser;
-  const isAgent = (tab: ActivityTab) => !tab.overview && !closable(tab);
+  const closable = (tab: ActivityTab) => tab.utility || (tab.browser && !pageNodeIds?.has(tab.member.id));
+  const isAgent = (tab: ActivityTab) => !tab.overview && !tab.utility && !tab.browser;
   const close = (tab: ActivityTab) => {
     if (tab.browser) onCloseBrowser?.(tab.member.id);
     else onClose(tab.member.id);

@@ -1,8 +1,9 @@
 import type { Mesh } from '../types/generated/Mesh';
 import type { MeshCommand } from '../types/generated/MeshCommand';
 import { useAgentNodeStore } from '../stores/agentNodeStore';
-import { useBrowserStore } from '../stores/browserStore';
+import { isPageNode, useBrowserStore } from '../stores/browserStore';
 import { openBrowserTab } from './browserTabs';
+import { focusNode } from './navigation';
 import { resolveBrowserUrl } from './tauri/browser';
 
 export type MeshRootCommandAction =
@@ -49,17 +50,17 @@ export const isBrowserTarget = (command: string): boolean =>
 async function openBrowserNode(mesh: Mesh, name: string, target: string) {
   const url = await resolveBrowserUrl(mesh.id, null, target);
   const store = useAgentNodeStore.getState();
-  const { tabs } = useBrowserStore.getState();
+  const browsers = useBrowserStore.getState();
   const existing = Object.values(store.nodesById).find(node => node.mesh_id === mesh.id
-    && node.provider === 'terminal' && node.name === name && node.status !== 'archived' && tabs[node.id]);
+    && node.provider === 'terminal' && node.name === name && node.status !== 'archived'
+    && isPageNode(node.id, browsers));
   if (existing) {
     openBrowserTab(existing.id, url);
     return existing;
   }
-  const node = await store.selectProviderForMesh(mesh.id, mesh.name, mesh.path, 'terminal', false,
-    undefined, undefined, undefined, undefined, { nameOverride: name });
-  openBrowserTab(node.id, url);
-  await store.spawnAgent(node.id, 'terminal', { fresh: true });
+  const node = await store.createPageNode(mesh, name, url);
+  focusNode(node.id, { view: 'mesh', scope: 'node' });
+  openBrowserTab(node.id);
   return node;
 }
 

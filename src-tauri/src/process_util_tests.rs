@@ -157,15 +157,36 @@ fn prefers_the_native_git_over_the_msys_shim() {
     let shim = std::path::PathBuf::from("/git/usr/bin/git");
     let native = std::path::PathBuf::from("/git/cmd/git.exe");
     assert_eq!(
-        prefer_native_git(shim.clone(), &|path| path == native.as_path()),
+        prefer_native_git(shim.clone(), [], &|path| path == native.as_path()),
         native
     );
-    assert_eq!(prefer_native_git(shim.clone(), &|_| false), shim);
+    assert_eq!(prefer_native_git(shim.clone(), [], &|_| false), shim);
     let already_native = std::path::PathBuf::from("/git/cmd/git.exe");
     assert_eq!(
-        prefer_native_git(already_native.clone(), &|_| true),
+        prefer_native_git(already_native.clone(), [], &|_| true),
         already_native
     );
     let plain_git = std::path::PathBuf::from("/opt/git/bin/git");
-    assert_eq!(prefer_native_git(plain_git.clone(), &|_| true), plain_git);
+    assert_eq!(
+        prefer_native_git(plain_git.clone(), [], &|_| true),
+        plain_git
+    );
+}
+
+#[test]
+fn a_standalone_msys_git_yields_to_a_native_git_elsewhere() {
+    let msys = std::path::PathBuf::from("/devkitPro/msys2/usr/bin/git.exe");
+    let other_msys = std::path::PathBuf::from("/other/usr/bin/git.exe");
+    let native = std::path::PathBuf::from("/Program Files/Git/cmd/git.exe");
+    let candidates = [msys.clone(), other_msys, native.clone()];
+    assert_eq!(
+        prefer_native_git(msys.clone(), candidates.clone(), &|path| path
+            != std::path::Path::new("/devkitPro/msys2/cmd/git.exe")),
+        native
+    );
+    assert_eq!(
+        prefer_native_git(msys.clone(), candidates, &|path| path != native
+            && !path.ends_with("cmd/git.exe")),
+        msys
+    );
 }

@@ -8,6 +8,7 @@ import { hasWorktreeCloseRisk, type WorktreeCloseAction, type WorktreeCloseSafet
 import { nodeIdentity } from '../../lib/nodeIdentity';
 import { requestWorktreeCloseAction, useWorktreeClosePromptStore } from '../worktreeClosePromptStore';
 import { isActiveForExit } from '../../lib/exitGuard';
+import { isPageNode, useBrowserStore } from '../browserStore';
 import { addToast } from '../toastStore';
 import type { OptimisticFieldLedger } from '../../lib/optimistic';
 
@@ -94,6 +95,9 @@ export function createCloseSlice(set: SetAgentNodeState, get: GetAgentNodeState,
     }
 
     const nodeForRestore = get().nodesById[id];
+    const browsers = useBrowserStore.getState();
+    const tabForRestore = browsers.tabs[id];
+    const wasPage = isPageNode(id, browsers);
 
     set((state) => {
       const closing = new Set(state.closingNodeIds);
@@ -114,6 +118,9 @@ export function createCloseSlice(set: SetAgentNodeState, get: GetAgentNodeState,
       await api.deleteAgentNode(id, removeWorktree);
     } catch (e) {
       if (nodeForRestore) {
+        if (tabForRestore && !useBrowserStore.getState().tabs[id]) {
+          useBrowserStore.getState().put(id, tabForRestore.url, wasPage);
+        }
         set((state) => {
           if (state.nodesById[id]) return state;
           return {
