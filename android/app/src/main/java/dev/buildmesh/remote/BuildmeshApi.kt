@@ -373,8 +373,11 @@ fun meshDefaultName(mesh: JsonObject?, providers: List<JsonObject>): String? {
 }
 
 fun meshReviewerName(mesh: JsonObject?, providers: List<JsonObject>): String? {
-    val reviewer = mesh?.text("reviewer_provider").orEmpty()
-    return meshDefaultName(if (reviewer.isEmpty()) mesh else JsonObject(mesh + ("default_provider" to JsonPrimitive(reviewer))), providers)
+    val reviewer = mesh?.text("reviewer_provider").orEmpty().trim()
+    val effective = if (reviewer.isEmpty()) mesh else mesh?.let {
+        JsonObject(it + ("default_provider" to JsonPrimitive(reviewer)))
+    }
+    return meshDefaultName(effective, providers)
 }
 
 // The desktop renders the issue prompt from its template; the phone sends
