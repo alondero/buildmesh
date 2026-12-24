@@ -367,5 +367,6 @@ fn zero_test_mesh() -> crate::models::Mesh {
         worktree_directory: None,
         custom_commands: vec![],
         temporary: false,
+        reviewer_provider: None,
     }
 }

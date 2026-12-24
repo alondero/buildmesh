@@ -48,6 +48,13 @@ pub fn queue_prompt(
         };
 
         let title = prompt_title(prompt);
+        let mesh_reviewer: Option<String> = conn
+            .query_row(
+                "SELECT NULLIF(TRIM(reviewer_provider), '') FROM meshes WHERE id = ?1",
+                [mesh_id],
+                |row| row.get(0),
+            )
+            .map_err(|e| e.to_string())?;
         let mut context = CircuitContext::new();
         context.with_circuit(circuit.id, &circuit.name, mesh_id);
         context.set("prompt.text", prompt);
@@ -60,7 +67,12 @@ pub fn queue_prompt(
         context.set("issue.prefill", prompt);
         context.set(
             "review.provider",
-            preferences.reviewer_provider.as_deref().unwrap_or(""),
+            crate::preferences::resolve_reviewer_provider(
+                None,
+                mesh_reviewer,
+                preferences.reviewer_provider.clone(),
+            )
+            .unwrap_or_default(),
         );
         context.set(
             "autopilot.finish_prompt",

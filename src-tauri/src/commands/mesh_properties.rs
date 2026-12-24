@@ -118,6 +118,13 @@ pub fn update_mesh_column(mesh_id: i64, column: String, value: String) -> Result
     if !db::mesh_properties::WRITABLE_COLUMNS.contains(&column.as_str()) {
         return Err(format!("unknown mesh column: {}", column));
     }
+    let value = if column == "reviewer_provider" {
+        let normalized = value.trim().to_string();
+        crate::circuit::compatibility::validate_reviewer_provider_id(&normalized)?;
+        normalized
+    } else {
+        value
+    };
 
     db::mesh_properties::set_mesh_column(mesh_id, &column, &value)
         .map_err(|e| format!("failed to update mesh column: {}", e))?;

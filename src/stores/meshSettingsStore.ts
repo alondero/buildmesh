@@ -31,6 +31,7 @@ export interface MeshSettingsForm {
   rootBuildCommand: string;
   rootRunCommand: string;
   defaultProvider: string;
+  reviewerProvider: string;
   sandbox: boolean;
   customCommands: MeshCommand[];
 }
@@ -52,6 +53,7 @@ export type SettingsField =
   | 'rootBuildCommand'
   | 'rootRunCommand'
   | 'defaultProvider'
+  | 'reviewerProvider'
   | 'sandbox'
   | 'useWorktree'
   | 'baseRef'
@@ -114,6 +116,7 @@ const INITIAL_FORM: MeshSettingsForm = {
   rootBuildCommand: '',
   rootRunCommand: '',
   defaultProvider: '',
+  reviewerProvider: '',
   sandbox: false,
   customCommands: [],
 };
@@ -278,6 +281,7 @@ export const useMeshSettingsStore = create<MeshSettingsState>((set, get) => {
             rootBuildCommand: config.root_build_command ?? '',
             rootRunCommand: config.root_run_command ?? '',
             defaultProvider: config.default_provider ?? '',
+            reviewerProvider: config.reviewer_provider ?? '',
             sandbox: config.sandbox,
             customCommands: config.custom_commands ?? [],
           },
@@ -352,6 +356,12 @@ export const useMeshSettingsStore = create<MeshSettingsState>((set, get) => {
           set((state) => ({ form: { ...state.form, defaultProvider: text } }));
           await runFormSave(saveMeshId, () =>
             api.updateMeshColumn(saveMeshId, 'default_provider', text),
+          );
+          return;
+        case 'reviewerProvider':
+          set((state) => ({ form: { ...state.form, reviewerProvider: text } }));
+          await runFormSave(saveMeshId, () =>
+            api.updateMeshColumn(saveMeshId, 'reviewer_provider', text),
           );
           return;
         case 'sandbox':

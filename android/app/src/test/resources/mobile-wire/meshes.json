@@ -15,6 +15,7 @@
     "path": "/repo",
     "position": 0,
     "pre_spawn_pool_size": 0,
+    "reviewer_provider": null,
     "root_build_command": null,
     "root_run_command": null,
     "run_command": null,

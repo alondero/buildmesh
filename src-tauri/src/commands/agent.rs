@@ -1172,8 +1172,10 @@ fn create_pr_node_impl_configured_with(
         crate::session_naming::pr_node_name(pr_number, &pr_title)
     };
 
-    let effective_provider = crate::preferences::resolve_default_provider(
+    let effective_provider = crate::preferences::resolve_reviewer_provider_or_default(
         provider,
+        mesh.reviewer_provider.clone(),
+        store.and_then(|store| store.reviewer_provider()),
         mesh.default_provider.clone(),
         store.and_then(|store| store.default_provider()),
     );
@@ -2010,6 +2012,75 @@ mod tests {
         assert_eq!(
             draft.node.provider, "agy",
             "per-mesh default must win when no explicit caller value is given"
+        );
+
+        let db = crate::db::write_conn();
+        db.execute(
+            "UPDATE meshes SET reviewer_provider = ?1 WHERE id = ?2",
+            rusqlite::params!["cline", mesh_id2],
+        )
+        .expect("set reviewer_provider");
+        drop(db);
+        let draft = create_pr_node_impl_from(
+            &store,
+            CreatePrNodeRequest {
+                mesh_id: mesh_id2,
+                pr_number: 3,
+                pr_title: "t".to_string(),
+                head_ref: "feat/c".to_string(),
+                head_sha: "".to_string(),
+                provider: None,
+                head_repo_owner: None,
+                head_repo_clone_url: None,
+                configuration_id: None,
+                login_id: None,
+                confirm_shared_branch: None,
+                reviewer: None,
+            },
+        )
+        .map(|(draft, _intent)| draft)
+        .expect("mesh reviewer override must be accepted");
+        assert_eq!(
+            draft.node.provider, "cline",
+            "per-mesh reviewer override must win for PR spawns"
+        );
+
+        let (_tmp3, mesh_id3) = create_test_mesh("pr-provider-app-review", "https://github.com/x/y.git");
+        let db = crate::db::write_conn();
+        db.execute(
+            "UPDATE meshes SET default_provider = ?1 WHERE id = ?2",
+            rusqlite::params!["agy", mesh_id3],
+        )
+        .expect("set default_provider");
+        drop(db);
+        store
+            .save(crate::preferences::AppPreferences {
+                reviewer_provider: Some("codex".to_string()),
+                ..Default::default()
+            })
+            .expect("save app-wide reviewer provider");
+        let draft = create_pr_node_impl_from(
+            &store,
+            CreatePrNodeRequest {
+                mesh_id: mesh_id3,
+                pr_number: 4,
+                pr_title: "t".to_string(),
+                head_ref: "feat/d".to_string(),
+                head_sha: "".to_string(),
+                provider: None,
+                head_repo_owner: None,
+                head_repo_clone_url: None,
+                configuration_id: None,
+                login_id: None,
+                confirm_shared_branch: None,
+                reviewer: None,
+            },
+        )
+        .map(|(draft, _intent)| draft)
+        .expect("app-wide reviewer provider must be accepted");
+        assert_eq!(
+            draft.node.provider, "codex",
+            "app-wide Reviewer provider must win over the default provider chain"
         );
     }
 

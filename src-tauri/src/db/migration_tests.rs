@@ -3235,6 +3235,38 @@ fn v56_adds_an_empty_setup_proposal_to_existing_meshes() {
 }
 
 #[test]
+fn v58_adds_a_nullable_reviewer_provider_to_existing_meshes() {
+    let _db = crate::db::test_support::isolated();
+    let conn = crate::db::write_conn();
+    conn.execute_batch(
+        "INSERT INTO meshes (id, name, path, build_command, default_provider)
+             VALUES (9058, 'v58', 'C:/v58', 'make', 'codex');
+         ALTER TABLE meshes DROP COLUMN reviewer_provider;",
+    )
+    .expect("a v57 database with a configured mesh and default provider");
+
+    crate::db::migrations::evolve_to(crate::db::migrations::SCHEMA_VERSION, &conn)
+        .expect("the runner adds the column");
+    crate::db::migrations::evolve_to(crate::db::migrations::SCHEMA_VERSION, &conn)
+        .expect("the migration is idempotent");
+
+    let (reviewer, default, build): (Option<String>, Option<String>, String) = conn
+        .query_row(
+            "SELECT reviewer_provider, default_provider, build_command FROM meshes WHERE id = 9058",
+            [],
+            |row| Ok((row.get(0)?, row.get(1)?, row.get(2)?)),
+        )
+        .unwrap();
+    assert_eq!(reviewer, None);
+    assert_eq!(default.as_deref(), Some("codex"));
+    assert_eq!(build, "make", "existing settings survive");
+    drop(conn);
+    let mesh = crate::db::get_mesh_by_id(9058).unwrap();
+    assert_eq!(mesh.reviewer_provider, None);
+    assert_eq!(mesh.default_provider.as_deref(), Some("codex"));
+}
+
+#[test]
 fn a_database_without_the_mesh_room_gets_it_on_the_next_launch() {
     let conn = rusqlite::Connection::open_in_memory().unwrap();
     crate::db::init_schema(&conn).unwrap();

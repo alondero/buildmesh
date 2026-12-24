@@ -52,6 +52,7 @@ const SEED_CONFIG: MeshRow = {
   use_worktree: false,
   worktree_mode: 'detached',
   default_provider: 'anthropic',
+  reviewer_provider: 'codex',
   sandbox: true,
   pre_spawn_pool_size: 3,
   worktree_directory: null,
@@ -130,6 +131,7 @@ function resetSession() {
       rootBuildCommand: '',
       rootRunCommand: '',
       defaultProvider: '',
+      reviewerProvider: '',
       sandbox: false,
       customCommands: [],
     },
@@ -192,6 +194,7 @@ describe('load', () => {
       rootBuildCommand: 'cargo build',
       rootRunCommand: 'cargo run',
       defaultProvider: 'anthropic',
+      reviewerProvider: 'codex',
       sandbox: true,
       customCommands: SEED_CONFIG.custom_commands,
     });
@@ -419,6 +422,21 @@ describe('save — mesh-switch guard (issue #2242)', () => {
       meshId: 11,
       column: 'build_command',
       value: 'npm run build:prod',
+    });
+  });
+
+  it('persists the per-mesh Reviewer provider override', async () => {
+    await loadSeedMesh();
+
+    await useMeshSettingsStore.getState().save('reviewerProvider', 'cline');
+
+    const state = useMeshSettingsStore.getState();
+    expect(state.status).toBe('saved');
+    expect(state.form.reviewerProvider).toBe('cline');
+    expect(mockInvoke).toHaveBeenCalledWith('update_mesh_column', {
+      meshId: 11,
+      column: 'reviewer_provider',
+      value: 'cline',
     });
   });
 

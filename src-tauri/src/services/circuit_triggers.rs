@@ -541,7 +541,18 @@ fn repo_client_for(circuit: &AutopilotCircuit) -> Option<(String, String, GitHub
 fn base_context(circuit: &AutopilotCircuit) -> CircuitContext {
     let mut ctx = CircuitContext::new();
     ctx.with_circuit(circuit.id, &circuit.name, circuit.mesh_id);
-    ctx.with_app_reviewer_provider();
+    let mesh_reviewer = db::get_mesh_by_id(circuit.mesh_id)
+        .ok()
+        .and_then(|mesh| mesh.reviewer_provider);
+    ctx.set(
+        "review.provider",
+        crate::preferences::resolve_reviewer_provider(
+            None,
+            mesh_reviewer,
+            crate::preferences::reviewer_provider(),
+        )
+        .unwrap_or_default(),
+    );
     let action = "draft_pr".to_string();
     ctx.with_circuit_finish_prompt(None, Some(action.as_str()));
     ctx

@@ -66,6 +66,7 @@ interface MeshState {
   reorderMeshes: (meshId: number, newPosition: number) => Promise<void>;
   updateMeshName: (id: number, name: string) => Promise<void>;
   getDefaultProvider: (meshId: number) => Promise<string>;
+  getDefaultReviewerProvider: (meshId: number) => Promise<string>;
 }
 
 export const useMeshStore = create<MeshState>((set, get) => {
@@ -351,6 +352,15 @@ export const useMeshStore = create<MeshState>((set, get) => {
   getDefaultProvider: async (meshId) => {
     try {
       return await api.getDefaultProvider(meshId);
+    } catch (e) {
+      set({ error: formatError(e) });
+      throw e;
+    }
+  },
+
+  getDefaultReviewerProvider: async (meshId) => {
+    try {
+      return await api.getDefaultReviewerProvider(meshId);
     } catch (e) {
       set({ error: formatError(e) });
       throw e;

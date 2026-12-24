@@ -29,6 +29,7 @@ const mockInvoke = vi.mocked(invoke);
 function mockMeshIpc() {
   mockInvoke.mockImplementation((cmd: string) => {
     if (cmd === 'get_default_provider') return Promise.resolve('minimax');
+    if (cmd === 'get_default_reviewer_provider') return Promise.resolve('codex');
     if (cmd === 'get_mesh_scratchpad') return Promise.resolve('# notes');
     if (cmd === 'delete_mesh') return Promise.resolve(undefined);
     return Promise.resolve(undefined);
@@ -56,6 +57,17 @@ describe('per-entity promise retention on Mesh deletion (issue #2017)', () => {
     // resolving from a promise retained for a Mesh that no longer exists.
     await api.getDefaultProvider(1);
     expect(callsTo('get_default_provider')).toBe(2);
+  });
+
+  it('evicts the deleted Mesh cached reviewer provider', async () => {
+    mockMeshIpc();
+    expect(await api.getDefaultReviewerProvider(1)).toBe('codex');
+    expect(callsTo('get_default_reviewer_provider')).toBe(1);
+
+    await api.deleteMesh(1);
+
+    await api.getDefaultReviewerProvider(1);
+    expect(callsTo('get_default_reviewer_provider')).toBe(2);
   });
 
   it('evicts the deleted Mesh cached scratchpad', async () => {

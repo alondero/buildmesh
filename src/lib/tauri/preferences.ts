@@ -74,7 +74,11 @@ export const setAppDefaultProvider = (provider: string | null) =>
  * this is separate from the ordinary default provider so adversarial reviews
  * can use an independent harness. */
 export const setAppReviewerProvider = (provider: string | null) =>
-  _invoke('set_app_reviewer_provider', { provider });
+  _invoke('set_app_reviewer_provider', { provider }).then((result) => {
+    clearDefaultProviderPromises();
+    void emit(PROVIDER_LIST_CHANGED_EVENT).catch(() => {});
+    return result;
+  });
 
 /** Issue #824: pick the backend that summarises PTY output into a slug.
  *  Pass `null` (or empty) to **disable** auto-naming — nodes keep their

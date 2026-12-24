@@ -46,6 +46,7 @@ pub const WRITABLE_COLUMNS: &[&str] = &[
     "effort",
     "worktree_mode",
     "default_provider",
+    "reviewer_provider",
 ];
 
 /// Set a mesh's display name.

@@ -97,7 +97,7 @@ fn resolve_preset_reviewer(
     if let Some(stored) = stored_app_wide.as_deref() {
         validate_prepared_reviewer(stored, preferences).map_err(|message| {
             DbError::invalid(format!(
-                "{message} It is stored as the app-wide Reviewer provider — pick another in Settings."
+                "{message} It is stored as a Reviewer provider — pick another in Settings or Project settings."
             ))
         })?;
     }
@@ -372,17 +372,24 @@ fn create_node_circuit_run_with_recovery_locked(
     let continued_from = recovery.as_ref().map(|recovery| recovery.run_id);
     let (reviewer_provider, preferences, reviewer_login_id) = reviewer;
     let app_reviewer = preferences.and_then(|p| p.reviewer_provider.clone());
+    let tx = db.transaction()?;
+    let node = crate::db::agent_node::get_agent_node_by_id_inner(&tx, node_id)?;
+    let mesh_reviewer: Option<String> = tx.query_row(
+        "SELECT NULLIF(TRIM(reviewer_provider), '') FROM meshes WHERE id = ?1",
+        params![node.mesh_id],
+        |row| row.get(0),
+    )?;
+    let stored_reviewer =
+        crate::preferences::resolve_reviewer_provider(None, mesh_reviewer, app_reviewer);
     let reviewer_override = if selected_circuit_id.is_none() && recovery.is_none() {
         resolve_preset_reviewer(
             reviewer_provider,
-            app_reviewer.clone(),
+            stored_reviewer.clone(),
             preferences.expect("fresh review preferences prepared before locking"),
         )?
     } else {
         None
     };
-    let tx = db.transaction()?;
-    let node = crate::db::agent_node::get_agent_node_by_id_inner(&tx, node_id)?;
     if crate::db::legacy_retirement::pending_inner(&tx, node_id)? {
         return Err(DbError::conflict(
             "Legacy retirement is still stopping the source node. Retry after cleanup finishes.",
@@ -491,7 +498,10 @@ fn create_node_circuit_run_with_recovery_locked(
     };
     let mut context = crate::circuit::context::CircuitContext::new();
     context.with_circuit(circuit_id, &name, node.mesh_id);
-    context.set("review.provider", app_reviewer.as_deref().unwrap_or(""));
+    context.set(
+        "review.provider",
+        stored_reviewer.as_deref().unwrap_or(""),
+    );
     context.set("source.agent_id", node_id.to_string());
     context.set("source.name", &node.name);
     context.set(
@@ -1454,10 +1464,10 @@ pub(crate) fn create_circuit_run_prepared_locked(
             return Err(rusqlite::Error::InvalidQuery);
         }
     }
-    let default_provider: Option<String> = tx.query_row(
-        "SELECT default_provider FROM meshes WHERE id=?1",
+    let (default_provider, mesh_reviewer): (Option<String>, Option<String>) = tx.query_row(
+        "SELECT default_provider, NULLIF(TRIM(reviewer_provider), '') FROM meshes WHERE id=?1",
         [mesh_id],
-        |row| row.get(0),
+        |row| Ok((row.get(0)?, row.get(1)?)),
     )?;
     let source_provider = crate::preferences::resolve_default_provider(
         None,
@@ -1465,7 +1475,11 @@ pub(crate) fn create_circuit_run_prepared_locked(
         preferences.default_provider.clone(),
     );
     if context.get("review.provider").is_none() {
-        if let Some(provider) = preferences.reviewer_provider.as_deref() {
+        if let Some(provider) = crate::preferences::resolve_reviewer_provider(
+            None,
+            mesh_reviewer,
+            preferences.reviewer_provider.clone(),
+        ) {
             context.set("review.provider", provider);
         }
     }

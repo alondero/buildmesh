@@ -543,6 +543,25 @@ pub async fn get_default_provider(mesh_id: i64) -> Result<String, String> {
     .await
 }
 
+#[command]
+pub async fn get_default_reviewer_provider(mesh_id: i64) -> Result<String, String> {
+    crate::commands::run_blocking("get_default_reviewer_provider", move || {
+        get_default_reviewer_provider_blocking(mesh_id).map_err(|e| format!("{}", e))
+    })
+    .await
+}
+
+pub(crate) fn get_default_reviewer_provider_blocking(mesh_id: i64) -> rusqlite::Result<String> {
+    let mesh = db::get_mesh_by_id(mesh_id)?;
+    Ok(crate::preferences::resolve_reviewer_provider_or_default(
+        None,
+        mesh.reviewer_provider,
+        crate::preferences::reviewer_provider(),
+        mesh.default_provider,
+        crate::preferences::default_provider(),
+    ))
+}
+
 /// Blocking core of [`get_default_provider`]; the mobile create route uses it
 /// for "Mesh default" and keeps the typed error to tell a missing mesh apart.
 pub(crate) fn get_default_provider_blocking(mesh_id: i64) -> rusqlite::Result<String> {

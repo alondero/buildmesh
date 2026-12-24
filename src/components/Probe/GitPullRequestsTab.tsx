@@ -234,8 +234,7 @@ export async function loadPulls({ meshId, filter }: ProbeLoadContext) {
 export function GitPullRequestsTab() {
   const { activeMeshId, activeMeshPath } = useProbeContext();
   const openDiff = useUIStore((s) => s.openDiff);
-  // `getDefaultProvider` is mesh-scoped — same pattern as `GitIssuesTab`.
-  const getDefaultProvider = useMeshStore((s) => s.getDefaultProvider);
+  const getDefaultReviewerProvider = useMeshStore((s) => s.getDefaultReviewerProvider);
 
   const [stateFilter, setStateFilter] = useState<StateFilter>('open');
   const resource = useProbeResource(PROBE_TAB_DEFINITIONS.pulls.load, { meshId: activeMeshId, filter: stateFilter }, `${activeMeshId}:${stateFilter}`);
@@ -475,18 +474,10 @@ export function GitPullRequestsTab() {
     });
   };
 
-  // Primary "Spawn" button uses the mesh's resolved default provider —
-  // explicit > per-mesh > app-wide > "anthropic" fallback is enforced
-  // server-side by `resolve_default_provider`. We mark `spawning` BEFORE
-  // awaiting `getDefaultProvider` so the split button's `disabled`
-  // immediately blocks a second click on the same PR (e.g. picking a
-  // different provider in the still-open dropdown) from racing with the
-  // in-flight default-resolution IPC. If `getDefaultProvider` rejects, the
-  // catch clears `spawning` so the user can retry.
   const handleDefaultSpawn = async (pr: GitHubPullRequest) => {
     if (activeMeshId === null) return;
     await spawn.run(pr.number, async () => {
-      const defaultProvider = await getDefaultProvider(activeMeshId);
+      const defaultProvider = await getDefaultReviewerProvider(activeMeshId);
       await createPrNode(
         activeMeshId,
         pr.number,
@@ -879,11 +870,7 @@ export function GitPullRequestsTab() {
                             // or issue-keyed menu on the same
                             // numeric id.
                             dropdownKey={dropdownId('pr', pr.number)}
-                            // The `+` click resolves the same mesh default
-                            // via `handleDefaultSpawn` — hand the cluster
-                            // the same resolver so its quick-spawn icon
-                            // matches the action (mirrors ArchivedNodesTab).
-                            getDefaultProvider={activeMeshId !== null ? () => getDefaultProvider(activeMeshId) : undefined}
+                            getDefaultProvider={activeMeshId !== null ? () => getDefaultReviewerProvider(activeMeshId) : undefined}
                             isOpen={isDropdownOpen}
                             onToggleDropdown={() => spawn.toggleDropdown(pr.number)}
                             onSpawnDefault={() => handleDefaultSpawn(pr)}

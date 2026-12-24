@@ -97,4 +97,4 @@ circuit_run_capacity: number,
  * `meshes.worktree_directory TEXT` (schema v37); empty/absent
  * reads back as `None`.
  */
-worktree_directory: string | null, custom_commands: Array<MeshCommand>, temporary: boolean, };
+worktree_directory: string | null, custom_commands: Array<MeshCommand>, temporary: boolean, reviewer_provider: string | null, };

@@ -30,6 +30,17 @@ fn a_writable_column_is_updated() {
 }
 
 #[test]
+fn the_reviewer_provider_column_round_trips() {
+    let _db = test_support::isolated();
+    let mesh = crate::db::create_mesh("reviewer", "C:/buildmesh-reviewer").unwrap();
+
+    set_mesh_column(mesh.id, "reviewer_provider", "codex").unwrap();
+
+    let stored = crate::db::get_mesh_by_id(mesh.id).unwrap();
+    assert_eq!(stored.reviewer_provider.as_deref(), Some("codex"));
+}
+
+#[test]
 fn an_unknown_column_is_rejected_before_the_statement_runs() {
     let _db = test_support::isolated();
     let mesh = crate::db::create_mesh("unknown", "C:/buildmesh-unknown").unwrap();
@@ -56,6 +67,7 @@ fn the_writable_column_list_holds_no_primary_key() {
     assert!(!WRITABLE_COLUMNS.contains(&"base_ref"));
     assert!(!WRITABLE_COLUMNS.contains(&"use_worktree"));
     assert!(WRITABLE_COLUMNS.contains(&"model"));
+    assert!(WRITABLE_COLUMNS.contains(&"reviewer_provider"));
 }
 
 #[test]

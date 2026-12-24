@@ -142,6 +142,7 @@ pub struct Mesh {
     pub worktree_directory: Option<String>,
     pub custom_commands: Vec<MeshCommand>,
     pub temporary: bool,
+    pub reviewer_provider: Option<String>,
 }
 
 /// The folder chosen in the "New mesh" modal's location picker. Returned by
@@ -246,6 +247,7 @@ pub struct MeshRow {
     /// Worktrees so the Mesh can override the application default.
     pub worktree_directory: Option<String>,
     pub custom_commands: Vec<MeshCommand>,
+    pub reviewer_provider: Option<String>,
 }
 
 impl From<&Mesh> for MeshRow {
@@ -273,6 +275,7 @@ impl From<&Mesh> for MeshRow {
             circuit_run_capacity: mesh.circuit_run_capacity,
             worktree_directory: mesh.worktree_directory.clone(),
             custom_commands: mesh.custom_commands.clone(),
+            reviewer_provider: mesh.reviewer_provider.clone(),
         }
     }
 }

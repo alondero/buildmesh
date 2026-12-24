@@ -144,7 +144,7 @@ private fun OwnedPullRequestsPanel(api: BuildmeshApi, meshId: Long, vm: Buildmes
     val allPrs = feed?.let { if (nodeId == null) it.items else nodePulls(it, branch) }.orEmpty()
     val prs = if (nodeId == null && focusNumber != null) allPrs.filter { it.number == focusNumber } else allPrs
     val options = launchOptions(state.providers, needsPrompt = true, includeUnavailable = true)
-    val defaultName = meshDefaultName(state.meshes.firstOrNull { it.number("id") == meshId }, state.providers)
+    val defaultName = meshReviewerName(state.meshes.firstOrNull { it.number("id") == meshId }, state.providers)
     // The desktop PR probe's `+`: the agent starts on the PR head with the
     // review prompt the desktop renders from its template.
     fun start(pr: PhonePullRequest, option: JsonObject?, confirmSharedBranch: Boolean = false) = vm.action { client ->

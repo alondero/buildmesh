@@ -54,4 +54,4 @@ circuit_run_capacity: number,
  * the matching [`Mesh`] field. Surfaced in Project Settings →
  * Worktrees so the Mesh can override the application default.
  */
-worktree_directory: string | null, custom_commands: Array<MeshCommand>, };
+worktree_directory: string | null, custom_commands: Array<MeshCommand>, reviewer_provider: string | null, };

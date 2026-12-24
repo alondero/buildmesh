@@ -372,6 +372,11 @@ fun meshDefaultName(mesh: JsonObject?, providers: List<JsonObject>): String? {
     return providers.firstOrNull { it.text("id") == id && launchableWithoutConfiguration(it) }?.text("label")
 }
 
+fun meshReviewerName(mesh: JsonObject?, providers: List<JsonObject>): String? {
+    val reviewer = mesh?.text("reviewer_provider").orEmpty()
+    return meshDefaultName(if (reviewer.isEmpty()) mesh else JsonObject(mesh + ("default_provider" to JsonPrimitive(reviewer))), providers)
+}
+
 // The desktop renders the issue prompt from its template; the phone sends
 // only a title hint for the node name.
 fun issueSpawnBody(issue: JsonObject, option: JsonObject?): JsonObject = buildJsonObject {

@@ -981,7 +981,12 @@ queue with the other pending circuit runs shown there, so the same drag handles,
 keyboard reordering, top/bottom controls and cancellation actions apply to them.
 
 Agent steps use their explicit launch configuration, then the mesh default, then
-the application default. Review agents use their configured reviewer selection.
+the application default. Review agents use their configured reviewer selection:
+a per-run or circuit reviewer, then the project's Reviewer provider override,
+then Settings > Providers > Reviewer provider, then the reviewed agent's
+provider. The Pull Requests probe's primary spawn is a reviewer, so its default
+uses the project Reviewer provider override, then the application Reviewer
+provider, then the project default provider chain.
 Settings > Providers > **Circuit classifier provider** selects the background
 launch configuration used to classify reports. It defaults to Claude Code and
 is independent of agent and reviewer defaults. Select a host-native
@@ -1736,12 +1741,18 @@ kind of change you are making:
 | Tab | Use it for |
 |---|---|
 | General | Agent setup (an agent proposes this project's settings), the project's display name and its directory on disk, plus the danger zone for deleting the project |
-| Agents | The default provider, whether agents run sandboxed, and AI context portability |
+| Agents | The default provider, the Reviewer provider override, whether agents run sandboxed, and AI context portability |
 | Commands | Build and Run commands, optional Root overrides, project presets, and custom mesh commands |
 | Worktrees | Whether new nodes get a worktree, the starting point and mode, the pre-spawn warm pool, the worktree directory, and the worktree environment (setup command and per-node variables) |
 
 Everything here applies to the project root. A focused node's worktree is a
 different path, and these settings never change it retroactively.
+
+Under **Agents**, **Reviewer provider** overrides the application-wide Reviewer
+provider for this project. It is used by the built-in review circuit and as the
+default agent spawned from the Pull Requests probe. Leave it unset to inherit
+the application Reviewer provider; if that is also unset, the Pull Requests
+probe uses this project's default provider chain.
 
 Project Settings becomes editable after the selected project's settings load.
 If loading fails, use **Retry**; values from the previous project cannot be

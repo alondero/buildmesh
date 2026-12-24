@@ -336,6 +336,7 @@ pub fn run() {
             commands::mesh::get_root_token,
             commands::mesh::get_local_ip,
             commands::mesh::get_default_provider,
+            commands::mesh::get_default_reviewer_provider,
             // App preferences (buildmesh-wide)
             commands::preferences::get_app_preferences,
             // Corrupt-file recovery (issue #1523)

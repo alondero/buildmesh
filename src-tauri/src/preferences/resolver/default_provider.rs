@@ -22,3 +22,28 @@ pub fn resolve_default_provider(
         .or_else(|| non_empty(app_wide))
         .unwrap_or_else(|| "claude".to_string())
 }
+
+pub fn resolve_reviewer_provider(
+    explicit: Option<String>,
+    per_mesh: Option<String>,
+    app_wide: Option<String>,
+) -> Option<String> {
+    fn non_empty(s: Option<String>) -> Option<String> {
+        s.map(|v| v.trim().to_string())
+            .filter(|v| !v.is_empty())
+    }
+    non_empty(explicit)
+        .or_else(|| non_empty(per_mesh))
+        .or_else(|| non_empty(app_wide))
+}
+
+pub fn resolve_reviewer_provider_or_default(
+    explicit_reviewer: Option<String>,
+    per_mesh_reviewer: Option<String>,
+    app_wide_reviewer: Option<String>,
+    per_mesh_default: Option<String>,
+    app_wide_default: Option<String>,
+) -> String {
+    resolve_reviewer_provider(explicit_reviewer, per_mesh_reviewer, app_wide_reviewer)
+        .unwrap_or_else(|| resolve_default_provider(None, per_mesh_default, app_wide_default))
+}

@@ -99,6 +99,7 @@ pub fn snapshot(mesh_id: i64) -> Result<Value, String> {
             "path": mesh.path,
             "platform": platform(&mesh),
             "default_provider": mesh.default_provider,
+            "reviewer_provider": mesh.reviewer_provider,
             "model": mesh.model,
             "effort": mesh.effort,
             "sandbox": mesh.sandbox,

@@ -72,6 +72,7 @@ fn map_mesh_row(row: &rusqlite::Row) -> rusqlite::Result<Mesh> {
             })?
         },
         temporary: row.get::<_, i32>(36)? != 0,
+        reviewer_provider: parse_str(row.get::<_, String>(37)?),
     })
 }
 

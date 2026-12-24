@@ -18,6 +18,7 @@ const mockInvoke = vi.mocked(invoke);
 function mockProviderIpc() {
   mockInvoke.mockImplementation((cmd: string) => {
     if (cmd === 'get_default_provider') return Promise.resolve('minimax');
+    if (cmd === 'get_default_reviewer_provider') return Promise.resolve('codex');
     if (cmd === 'list_providers') {
       return Promise.resolve([
         { id: 'anthropic', label: 'Claude' },
@@ -50,6 +51,21 @@ describe('tauri.ts provider memoisation (#405)', () => {
   it('getDefaultProvider(meshId) returns the default id from the wrapper', async () => {
     mockProviderIpc();
     expect(await api.getDefaultProvider(1)).toBe('minimax');
+  });
+
+  it('getDefaultReviewerProvider(meshId) caches per mesh and busts on reviewer changes', async () => {
+    mockProviderIpc();
+    expect(await api.getDefaultReviewerProvider(1)).toBe('codex');
+    expect(await api.getDefaultReviewerProvider(1)).toBe('codex');
+    expect(callsTo('get_default_reviewer_provider')).toBe(1);
+
+    await api.updateMeshColumn(1, 'reviewer_provider', 'cline');
+    expect(await api.getDefaultReviewerProvider(1)).toBe('codex');
+    expect(callsTo('get_default_reviewer_provider')).toBe(2);
+
+    await api.setAppReviewerProvider('agy');
+    await api.getDefaultReviewerProvider(1);
+    expect(callsTo('get_default_reviewer_provider')).toBe(3);
   });
 
   it('shares one list_providers call and one get_default_provider call across N nodes of a mesh', async () => {

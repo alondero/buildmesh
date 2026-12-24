@@ -49,6 +49,8 @@ pub mod harness_logins;
 pub mod machine_load;
 pub mod mesh;
 pub mod mesh_properties;
+#[cfg(test)]
+pub mod mesh_properties_tests;
 pub mod mesh_room;
 pub mod mesh_setup;
 #[cfg(test)]

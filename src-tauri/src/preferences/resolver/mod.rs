@@ -113,7 +113,9 @@ pub use snapshot::{load_snapshot, load_snapshot_from, snapshot_or_default, Prefe
 
 // ----- Re-exports: default_provider --------------------------------------
 
-pub use default_provider::resolve_default_provider;
+pub use default_provider::{
+    resolve_default_provider, resolve_reviewer_provider, resolve_reviewer_provider_or_default,
+};
 
 // ----- Re-exports: cascade ------------------------------------------------
 //

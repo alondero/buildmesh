@@ -151,6 +151,7 @@ function mockBackend(opts: { open?: GitHubPullRequest[]; closed?: GitHubPullRequ
       case 'list_providers':
         return Promise.resolve(opts.providers ?? PROVIDERS);
       case 'get_default_provider':
+      case 'get_default_reviewer_provider':
         return Promise.resolve('anthropic');
       case 'create_pr_node':
         return Promise.resolve(PR_DRAFT);
@@ -1413,6 +1414,40 @@ describe('GitPullRequestsTab', () => {
     });
   });
 
+  it('uses the resolved reviewer provider for the default PR spawn and quick-spawn mark', async () => {
+    mockBackend({
+      providers: [
+        { id: 'anthropic', label: 'Anthropic', color: '#000', icon: '', harness_id: 'anthropic', provider_id: null, is_proxied: false, group_key: 'anthropic' },
+        { id: 'codex', label: 'Codex', color: '#000', icon: '', harness_id: 'codex', provider_id: null, is_proxied: false, group_key: 'codex' },
+      ],
+    });
+    vi.mocked(invoke).mockImplementation((cmd: string, args?: unknown) => {
+      if (cmd === 'get_repo_pulls') return Promise.resolve(feed(OPEN_PRS));
+      if (cmd === 'list_providers') {
+        return Promise.resolve([
+          { id: 'anthropic', label: 'Anthropic', color: '#000', icon: '', harness_id: 'anthropic', provider_id: null, is_proxied: false, group_key: 'anthropic' },
+          { id: 'codex', label: 'Codex', color: '#000', icon: '', harness_id: 'codex', provider_id: null, is_proxied: false, group_key: 'codex' },
+        ]);
+      }
+      if (cmd === 'get_default_provider') return Promise.resolve('anthropic');
+      if (cmd === 'get_default_reviewer_provider') return Promise.resolve('codex');
+      if (cmd === 'create_pr_node') return Promise.resolve(PR_DRAFT);
+      if (cmd === 'get_github_url_for_mesh') return Promise.resolve(null);
+      return Promise.resolve({});
+    });
+    render(<GitPullRequestsTab />);
+
+    const spawns = await screen.findAllByTestId('spawn-default');
+    await waitFor(() => expect(spawns[0].textContent).toContain('Codex'));
+    await userEvent.click(spawns[0]);
+    await waitFor(() => {
+      expect(invoke).toHaveBeenCalledWith(
+        'create_pr_node',
+        expect.objectContaining({ prNumber: 201, provider: 'codex' }),
+      );
+    });
+  });
+
   it('keeps the dock open after a successful spawn (mirrors issue-tab contract)', async () => {
     // The PR tab is a persistent dock like the issue tab. Closing on every
     // spawn would force the user to re-open the dock for the next PR.
@@ -1476,7 +1511,7 @@ describe('GitPullRequestsTab', () => {
           pr.number === 201 ? { ...pr, head_sha: '' } : pr,
         )));
       }
-      if (cmd === 'get_default_provider') return Promise.resolve('anthropic');
+      if (cmd === 'get_default_provider' || cmd === 'get_default_reviewer_provider') return Promise.resolve('anthropic');
       if (cmd === 'create_pr_node') return Promise.resolve(PR_DRAFT);
       if (cmd === 'get_github_url_for_mesh') return Promise.resolve(null);
       return Promise.resolve({});
@@ -1506,7 +1541,7 @@ describe('GitPullRequestsTab', () => {
     vi.mocked(invoke).mockImplementation((cmd: string, args?: unknown) => {
       if (cmd === 'get_repo_pulls') return Promise.resolve(feed(OPEN_PRS));
       if (cmd === 'list_providers') return Promise.resolve(PROVIDERS);
-      if (cmd === 'get_default_provider') return Promise.resolve('anthropic');
+      if (cmd === 'get_default_provider' || cmd === 'get_default_reviewer_provider') return Promise.resolve('anthropic');
       if (cmd === 'create_pr_node') return Promise.reject(new Error("PR's fork info is incomplete (head_repo_owner and head_repo_clone_url must both be present, or both absent). Reload the PR list and retry."));
       if (cmd === 'get_github_url_for_mesh') return Promise.resolve(null);
       return Promise.resolve({});
@@ -1536,7 +1571,7 @@ describe('GitPullRequestsTab', () => {
     vi.mocked(invoke).mockImplementation((cmd: string, args?: unknown) => {
       if (cmd === 'get_repo_pulls') return Promise.resolve(feed(OPEN_PRS));
       if (cmd === 'list_providers') return Promise.resolve(PROVIDERS);
-      if (cmd === 'get_default_provider') return Promise.resolve('anthropic');
+      if (cmd === 'get_default_provider' || cmd === 'get_default_reviewer_provider') return Promise.resolve('anthropic');
       if (cmd === 'create_pr_node') return new Promise((res) => { resolveCreate = res; });
       if (cmd === 'get_github_url_for_mesh') return Promise.resolve(null);
       return Promise.resolve({});
@@ -1862,7 +1897,7 @@ describe('GitPullRequestsTab', () => {
     vi.mocked(invoke).mockImplementation((cmd: string) => {
       if (cmd === 'get_repo_pulls') return Promise.resolve(feed(OPEN_PRS));
       if (cmd === 'list_providers') return Promise.resolve(PROVIDERS);
-      if (cmd === 'get_default_provider') return Promise.resolve('anthropic');
+      if (cmd === 'get_default_provider' || cmd === 'get_default_reviewer_provider') return Promise.resolve('anthropic');
       if (cmd === 'get_github_url_for_mesh') {
         return Promise.resolve('https://github.com/acme/demo');
       }
@@ -1880,7 +1915,7 @@ describe('GitPullRequestsTab', () => {
     vi.mocked(invoke).mockImplementation((cmd: string) => {
       if (cmd === 'get_repo_pulls') return Promise.resolve(feed(OPEN_PRS));
       if (cmd === 'list_providers') return Promise.resolve(PROVIDERS);
-      if (cmd === 'get_default_provider') return Promise.resolve('anthropic');
+      if (cmd === 'get_default_provider' || cmd === 'get_default_reviewer_provider') return Promise.resolve('anthropic');
       if (cmd === 'get_github_url_for_mesh') {
         return Promise.resolve('https://github.com/acme/demo');
       }

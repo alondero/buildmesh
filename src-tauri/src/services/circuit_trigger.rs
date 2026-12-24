@@ -71,9 +71,17 @@ pub(crate) fn trigger_circuit_now_prepared_locked(
     );
     let mut context = CircuitContext::new();
     context.with_circuit(circuit.id, &circuit.name, circuit.mesh_id);
+    let mesh_reviewer = db::get_mesh_by_id_inner(conn, circuit.mesh_id)
+        .map_err(|e| e.to_string())?
+        .reviewer_provider;
     context.set(
         "review.provider",
-        preferences.reviewer_provider.as_deref().unwrap_or(""),
+        crate::preferences::resolve_reviewer_provider(
+            None,
+            mesh_reviewer,
+            preferences.reviewer_provider.clone(),
+        )
+        .unwrap_or_default(),
     );
     let action = "draft_pr".to_string();
     context.with_circuit_finish_prompt(None, Some(action.as_str()));

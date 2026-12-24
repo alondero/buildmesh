@@ -74,6 +74,7 @@ import { ConfirmDialog } from '../ConfirmDialog/ConfirmDialog';
 import { AiContextSection } from './AiContextSection';
 import { SaveIndicator } from '../shared/SaveIndicator';
 import { SpawnOptionPicker, useSpawnOptionLabel } from '../Providers/SpawnOptionPicker';
+import { blocksReviewCircuit } from '../Circuits/harnessReviewEligibility';
 import {
   checkGhAuth,
   getAppPreferences,
@@ -144,6 +145,7 @@ export function ProjectSettingsTab() {
   // doesn't flash a stale `"anthropic"` label before the async fetch
   // resolves.
   const [appWideDefault, setAppWideDefault] = useState<string>('claude');
+  const [appWideReviewer, setAppWideReviewer] = useState<string | null>(null);
   const resource = useProbeResource(PROBE_TAB_DEFINITIONS.properties.load, {
     meshId: activeMeshId, meshPath: activeMeshPath, fallbackName: mesh?.name,
   }, `${activeMeshId}:${activeMeshPath}`);
@@ -172,6 +174,8 @@ export function ProjectSettingsTab() {
         // `+`-click would actually spawn.
         const value = prefs.default_provider?.trim();
         setAppWideDefault(value && value.length > 0 ? value : 'claude');
+        const reviewer = prefs.reviewer_provider?.trim();
+        setAppWideReviewer(reviewer && reviewer.length > 0 ? reviewer : null);
       })
       .catch(() => {
         // Swallow — the initial 'claude' default is a sensible fallback;
@@ -289,6 +293,8 @@ export function ProjectSettingsTab() {
   // route to (falls back to the raw id when the row isn't resolvable, e.g. a
   // Launch Configuration whose harness is hidden on this host).
   const appWideDefaultLabel = useSpawnOptionLabel(providers, appWideDefault) ?? appWideDefault;
+  const reviewerInheritId = appWideReviewer ?? appWideDefault;
+  const reviewerInheritLabel = useSpawnOptionLabel(providers, reviewerInheritId) ?? reviewerInheritId;
 
   const pendingProjectSettingsView = useUIStore((s) => s.pendingProjectSettingsView);
   const consumeProjectSettingsView = useUIStore((s) => s.consumeProjectSettingsView);
@@ -434,6 +440,27 @@ export function ProjectSettingsTab() {
                       unsetValue=""
                       onSelect={(next) => void save('defaultProvider', next ?? '')}
                     />
+                  </Field>
+
+                  <Field label="Reviewer provider" htmlFor="mesh-prop-reviewer-provider">
+                    <SpawnOptionPicker
+                      id="mesh-prop-reviewer-provider"
+                      ariaLabel="Reviewer provider"
+                      providers={providers}
+                      value={form.reviewerProvider || null}
+                      unsetLabel={`<Default> (${reviewerInheritLabel})`}
+                      unsetValue=""
+                      onSelect={(next) => void save('reviewerProvider', next ?? '')}
+                      filter={(option) => option.harness_id !== 'terminal'}
+                      decorate={(option) =>
+                        blocksReviewCircuit(option.harness_id)
+                          ? { ...option, unavailable_reason: 'no review support' }
+                          : option
+                      }
+                    />
+                    <p className="mt-1 text-micro text-text-muted">
+                      Default agent for the Pull Requests probe and review circuits in this project. Leave unset to inherit the application Reviewer provider, then the default provider.
+                    </p>
                   </Field>
 
                   {/* Sandbox toggle (#528 Windows restricted token / #497 macOS

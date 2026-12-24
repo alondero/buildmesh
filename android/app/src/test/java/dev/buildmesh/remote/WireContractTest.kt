@@ -153,6 +153,20 @@ class WireContractTest {
         assertNull(meshDefaultName(null, menu))
     }
 
+    @Test fun thePullRequestDefaultNamesTheMeshReviewerThenDefaultProvider() {
+        fun mesh(reviewer: JsonElement, default: JsonElement) =
+            JsonObject(meshRow + ("reviewer_provider" to reviewer) + ("default_provider" to default))
+        assertEquals(
+            "MiniMax via Claude Code",
+            meshReviewerName(mesh(JsonPrimitive("claude:minimax"), JsonPrimitive("codex")), menu),
+        )
+        assertEquals(
+            "Terminal",
+            meshReviewerName(mesh(JsonNull, JsonPrimitive("terminal")), menu),
+        )
+        assertNull(meshReviewerName(mesh(JsonPrimitive("retired"), JsonNull), menu))
+    }
+
     // POST /api/meshes/{id}/pr requires node_id (http::routes::pr::CreatePrRequest);
     // a mesh-scoped body is rejected with 400.
     @Test fun aPullRequestIsCreatedFromTheNodeWorktreeThatWasPreviewed() = runBlocking {

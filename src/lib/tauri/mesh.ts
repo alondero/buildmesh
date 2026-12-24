@@ -1,6 +1,6 @@
 import { _invoke } from './_invoke';
 import { emit } from '@tauri-apps/api/event';
-import { deleteDefaultProviderPromise } from '../providerCache';
+import { deleteDefaultProviderPromise, deleteDefaultReviewerProviderPromise } from '../providerCache';
 import { PROVIDER_LIST_CHANGED_EVENT } from '../streams/providerListStream';
 import type { Mesh } from '../../types/generated/Mesh';
 import type { AiContextStatus } from '../../types/generated/AiContextStatus';
@@ -55,6 +55,7 @@ export const deleteMesh = (meshId: number) =>
     // be reused by SQLite after the highest row is deleted — dropping a
     // stale slot is exactly right for the Mesh that inherits the id.
     deleteDefaultProviderPromise(meshId);
+    deleteDefaultReviewerProviderPromise(meshId);
     scratchpadByMesh.delete(meshId);
     scratchpadWritesByMesh.delete(meshId);
     return result;
@@ -99,7 +100,8 @@ export const updateMeshColumn = (
     | 'model'
     | 'effort'
     | 'worktree_mode'
-    | 'default_provider',
+    | 'default_provider'
+    | 'reviewer_provider',
   value: string,
 ) => _invoke<void>('update_mesh_column', { meshId, column, value }).then((result) => {
   // Write-through invalidation: the spawn clusters' quick-spawn icons
@@ -108,6 +110,11 @@ export const updateMeshColumn = (
   // IPC) and notify open surfaces via the shared invalidation event.
   if (column === 'default_provider') {
     deleteDefaultProviderPromise(meshId);
+    deleteDefaultReviewerProviderPromise(meshId);
+    void emit(PROVIDER_LIST_CHANGED_EVENT).catch(() => {});
+  }
+  if (column === 'reviewer_provider') {
+    deleteDefaultReviewerProviderPromise(meshId);
     void emit(PROVIDER_LIST_CHANGED_EVENT).catch(() => {});
   }
   return result;

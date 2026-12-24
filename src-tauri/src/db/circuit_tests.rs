@@ -2721,6 +2721,61 @@ fn node_review_refuses_stale_ineligible_app_wide_reviewer_on_inherit() {
     assert_eq!(ctx.get("review.provider"), Some("codex"));
 }
 
+#[test]
+fn node_review_uses_mesh_reviewer_provider_over_app_wide() {
+    let dir = tempfile::tempdir().unwrap();
+    let store = crate::preferences::PreferencesStore::new(dir.path().to_path_buf());
+    store
+        .save(crate::preferences::AppPreferences {
+            reviewer_provider: Some("codex".to_string()),
+            ..Default::default()
+        })
+        .expect("store app-wide reviewer");
+    let mut conn = isolated_test_conn();
+    let mesh = create_mesh_inner(&conn, "mesh-reviewer-override", "/tmp/mesh-reviewer-override").unwrap();
+    conn.execute(
+        "UPDATE meshes SET reviewer_provider = ?1 WHERE id = ?2",
+        rusqlite::params!["cline", mesh.id],
+    )
+    .unwrap();
+    let source = create_agent_node_inner(
+        &conn,
+        NewAgentNode {
+            mesh_id: mesh.id,
+            name: "Mesh Reviewer",
+            path: &mesh.path,
+            branch: "main",
+            env: EnvType::Windows,
+            provider: "claude",
+            worktree_name: None,
+            source_issue: None,
+            source_pr: None,
+            source_pr_pinned_sha: None,
+            use_worktree: true,
+            head_repo_owner: None,
+            head_repo_clone_url: None,
+            worktree_path: None,
+            spawn_configuration: None,
+        },
+    )
+    .unwrap();
+    update_agent_node_status_inner(&conn, source.id, SessionStatus::Ready).unwrap();
+    let run = create_node_circuit_run_locked_from(&mut conn, &store, source.id, None, 3, None)
+        .unwrap();
+    let ctx = crate::circuit::context::CircuitContext::from_json(
+        &get_circuit_run_inner(&conn, run)
+            .unwrap()
+            .unwrap()
+            .context_json,
+    )
+    .unwrap();
+    assert_eq!(
+        ctx.get("review.provider"),
+        Some("cline"),
+        "the Mesh Reviewer provider overrides the app-wide Reviewer provider"
+    );
+}
+
 // Circuit CRUD + persistence across "restarts" (re-open reads).
 
 #[test]

@@ -88,6 +88,7 @@ const MESH_CONFIG = {
   use_worktree: true,
   worktree_mode: 'branched',
   default_provider: 'anthropic',
+  reviewer_provider: null,
   sandbox: true,
   // Autopilot Policy (issue #481) — disabled by default in the fixture;
   // the dedicated tests below flip it on via a per-test override.
@@ -189,6 +190,7 @@ function mockBackend(
      *  refused. */
     saveNameFails?: boolean;
     sandboxDevMode?: boolean;
+    appPreferences?: Record<string, unknown>;
   } = {},
 ) {
   const poolCount = overrides.poolCount ?? 0;
@@ -220,7 +222,7 @@ function mockBackend(
           mesh_directory: null,
         });
       case 'get_app_preferences':
-        return Promise.resolve({ worktree_directory: null });
+        return Promise.resolve({ worktree_directory: null, ...overrides.appPreferences });
       case 'detect_mesh_project':
         return Promise.resolve({ preset_id: null, label: null, node_scripts: null });
       case 'detect_ai_context':
@@ -467,6 +469,45 @@ describe('ProjectSettingsTab (issue #1460)', () => {
     expect(screen.getByRole('menuitem', { name: 'Claude Code' })).toBeTruthy();
     expect(screen.getByRole('menuitem', { name: 'Codex' })).toBeTruthy();
     expect(screen.queryByRole('menuitem', { name: 'Anthropic' })).toBeNull();
+  });
+
+  it('hydrates and saves the per-Mesh Reviewer provider override', async () => {
+    const user = userEvent.setup();
+    mockBackend({ meshConfig: { ...MESH_CONFIG, reviewer_provider: 'codex' } });
+    openProbeDestination('properties');
+
+    selectSettingsTab('Agents');
+    const trigger = await screen.findByLabelText('Reviewer provider');
+    await waitFor(() => expect(trigger.textContent).toContain('Codex'));
+    await user.click(trigger);
+    await user.click(await screen.findByRole('menuitem', { name: 'Claude Code' }));
+
+    await waitFor(() => {
+      expect(invoke).toHaveBeenCalledWith('update_mesh_column', {
+        meshId: 42,
+        column: 'reviewer_provider',
+        value: 'claude',
+      });
+    });
+    await waitFor(() => expect(trigger.textContent).toContain('Claude Code'));
+  });
+
+  it('labels the Reviewer provider inherit row with the app-wide Reviewer provider', async () => {
+    mockBackend({ appPreferences: { default_provider: 'claude', reviewer_provider: 'codex' } });
+    openProbeDestination('properties');
+
+    selectSettingsTab('Agents');
+    const trigger = await screen.findByLabelText('Reviewer provider');
+    await waitFor(() => expect(trigger.textContent).toContain('Codex'));
+  });
+
+  it('labels the Reviewer provider inherit row with the default provider when no reviewer is set', async () => {
+    mockBackend({ appPreferences: { default_provider: 'codex', reviewer_provider: null } });
+    openProbeDestination('properties');
+
+    selectSettingsTab('Agents');
+    const trigger = await screen.findByLabelText('Reviewer provider');
+    await waitFor(() => expect(trigger.textContent).toContain('Codex'));
   });
 
   it('saves Build/Run on blur', async () => {

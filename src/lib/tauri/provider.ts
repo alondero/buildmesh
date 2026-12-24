@@ -49,10 +49,13 @@
 
 import {
   deleteDefaultProviderPromise,
+  deleteDefaultReviewerProviderPromise,
   getDefaultProviderPromise,
+  getDefaultReviewerProviderPromise,
   getProviderListPromise,
   resetProviderCachesForTests,
   setDefaultProviderPromise,
+  setDefaultReviewerProviderPromise,
   setProviderListPromise,
 } from '../providerCache';
 import { _invoke } from './_invoke';
@@ -152,6 +155,18 @@ export const getDefaultProvider = (meshId: number): Promise<string> => {
       throw e;
     }) as Promise<string>;
   setDefaultProviderPromise(meshId, next);
+  return next;
+};
+
+export const getDefaultReviewerProvider = (meshId: number): Promise<string> => {
+  const existing = getDefaultReviewerProviderPromise(meshId);
+  if (existing) return existing;
+  const next = _invoke<string>('get_default_reviewer_provider', { meshId })
+    .catch((e) => {
+      deleteDefaultReviewerProviderPromise(meshId);
+      throw e;
+    }) as Promise<string>;
+  setDefaultReviewerProviderPromise(meshId, next);
   return next;
 };
 
