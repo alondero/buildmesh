@@ -498,10 +498,7 @@ fn create_node_circuit_run_with_recovery_locked(
     };
     let mut context = crate::circuit::context::CircuitContext::new();
     context.with_circuit(circuit_id, &name, node.mesh_id);
-    context.set(
-        "review.provider",
-        stored_reviewer.as_deref().unwrap_or(""),
-    );
+    context.set("review.provider", stored_reviewer.as_deref().unwrap_or(""));
     context.set("source.agent_id", node_id.to_string());
     context.set("source.name", &node.name);
     context.set(

@@ -14,12 +14,14 @@ fn reviewer_provider_column_validates_and_trims() {
         Some("codex")
     );
 
-    let err = update_mesh_column(mesh.id, "reviewer_provider".into(), "terminal".into())
-        .unwrap_err();
+    let err =
+        update_mesh_column(mesh.id, "reviewer_provider".into(), "terminal".into()).unwrap_err();
     assert!(err.contains("Terminal"), "{err}");
     update_mesh_column(mesh.id, "reviewer_provider".into(), "".into()).unwrap();
     assert_eq!(
-        crate::db::get_mesh_by_id(mesh.id).unwrap().reviewer_provider,
+        crate::db::get_mesh_by_id(mesh.id)
+            .unwrap()
+            .reviewer_provider,
         None
     );
 }

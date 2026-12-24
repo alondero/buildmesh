@@ -29,8 +29,7 @@ pub fn resolve_reviewer_provider(
     app_wide: Option<String>,
 ) -> Option<String> {
     fn non_empty(s: Option<String>) -> Option<String> {
-        s.map(|v| v.trim().to_string())
-            .filter(|v| !v.is_empty())
+        s.map(|v| v.trim().to_string()).filter(|v| !v.is_empty())
     }
     non_empty(explicit)
         .or_else(|| non_empty(per_mesh))

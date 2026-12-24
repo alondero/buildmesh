@@ -2045,7 +2045,8 @@ mod tests {
             "per-mesh reviewer override must win for PR spawns"
         );
 
-        let (_tmp3, mesh_id3) = create_test_mesh("pr-provider-app-review", "https://github.com/x/y.git");
+        let (_tmp3, mesh_id3) =
+            create_test_mesh("pr-provider-app-review", "https://github.com/x/y.git");
         let db = crate::db::write_conn();
         db.execute(
             "UPDATE meshes SET default_provider = ?1 WHERE id = ?2",

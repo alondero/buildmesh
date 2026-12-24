@@ -2732,7 +2732,12 @@ fn node_review_uses_mesh_reviewer_provider_over_app_wide() {
         })
         .expect("store app-wide reviewer");
     let mut conn = isolated_test_conn();
-    let mesh = create_mesh_inner(&conn, "mesh-reviewer-override", "/tmp/mesh-reviewer-override").unwrap();
+    let mesh = create_mesh_inner(
+        &conn,
+        "mesh-reviewer-override",
+        "/tmp/mesh-reviewer-override",
+    )
+    .unwrap();
     conn.execute(
         "UPDATE meshes SET reviewer_provider = ?1 WHERE id = ?2",
         rusqlite::params!["cline", mesh.id],
@@ -2760,8 +2765,8 @@ fn node_review_uses_mesh_reviewer_provider_over_app_wide() {
     )
     .unwrap();
     update_agent_node_status_inner(&conn, source.id, SessionStatus::Ready).unwrap();
-    let run = create_node_circuit_run_locked_from(&mut conn, &store, source.id, None, 3, None)
-        .unwrap();
+    let run =
+        create_node_circuit_run_locked_from(&mut conn, &store, source.id, None, 3, None).unwrap();
     let ctx = crate::circuit::context::CircuitContext::from_json(
         &get_circuit_run_inner(&conn, run)
             .unwrap()
