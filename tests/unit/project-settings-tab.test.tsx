@@ -502,7 +502,22 @@ describe('ProjectSettingsTab (issue #1460)', () => {
   });
 
   it('labels the Reviewer provider inherit row with the default provider when no reviewer is set', async () => {
-    mockBackend({ appPreferences: { default_provider: 'codex', reviewer_provider: null } });
+    mockBackend({
+      meshConfig: { ...MESH_CONFIG, default_provider: null },
+      appPreferences: { default_provider: 'codex', reviewer_provider: null },
+    });
+    openProbeDestination('properties');
+
+    selectSettingsTab('Agents');
+    const trigger = await screen.findByLabelText('Reviewer provider');
+    await waitFor(() => expect(trigger.textContent).toContain('Codex'));
+  });
+
+  it('labels the Reviewer provider inherit row with the project default provider when no reviewer is set', async () => {
+    mockBackend({
+      meshConfig: { ...MESH_CONFIG, default_provider: 'codex', reviewer_provider: null },
+      appPreferences: { default_provider: 'claude', reviewer_provider: null },
+    });
     openProbeDestination('properties');
 
     selectSettingsTab('Agents');

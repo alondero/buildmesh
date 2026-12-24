@@ -293,7 +293,7 @@ export function ProjectSettingsTab() {
   // route to (falls back to the raw id when the row isn't resolvable, e.g. a
   // Launch Configuration whose harness is hidden on this host).
   const appWideDefaultLabel = useSpawnOptionLabel(providers, appWideDefault) ?? appWideDefault;
-  const reviewerInheritId = appWideReviewer ?? appWideDefault;
+  const reviewerInheritId = appWideReviewer ?? (form.defaultProvider.trim() || appWideDefault);
   const reviewerInheritLabel = useSpawnOptionLabel(providers, reviewerInheritId) ?? reviewerInheritId;
 
   const pendingProjectSettingsView = useUIStore((s) => s.pendingProjectSettingsView);
@@ -459,7 +459,7 @@ export function ProjectSettingsTab() {
                       }
                     />
                     <p className="mt-1 text-micro text-text-muted">
-                      Default agent for the Pull Requests probe and review circuits in this project. Leave unset to inherit the application Reviewer provider, then the default provider.
+                      Reviewed-agent default for review circuits and the Pull Requests probe in this project. Leave unset to inherit the application Reviewer provider. Without one, the Pull Requests probe falls back to this project&apos;s default provider chain, while review circuits use the reviewed agent&apos;s provider.
                     </p>
                   </Field>
 
