@@ -132,6 +132,12 @@ export function InfoTip({ label, children, testId, variant = 'info', triggerLabe
   useClickOutside(open ? panelId : null, dismiss);
   useEscapeKey(closeAndReturnFocus, open);
 
+  useEffect(() => {
+    if (!open) return;
+    window.addEventListener('blur', dismiss);
+    return () => window.removeEventListener('blur', dismiss);
+  }, [open, dismiss]);
+
   // A pending close must not fire after the tip is gone.
   useEffect(() => clearCloseTimer, [clearCloseTimer]);
 

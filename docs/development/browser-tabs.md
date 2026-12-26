@@ -29,6 +29,11 @@ its trade-offs are in [ADR 0081](../adr/0081-embed-the-os-webview-for-browser-ta
 - A new overlay that can cover part of a pane needs a `menu`, `listbox`,
   `dialog`, `alertdialog` or `tooltip` role, or `data-native-occluder`.
   Covers without one are found only at nine sample points.
+- A `tooltip` does not hide the page. Its rectangle is sent as a cutout, which
+  Windows leaves out of the page window so the page keeps rendering around it.
+  Other systems hide the page. A click inside a visible page goes to that page, so
+  give the `tooltip` role only to overlays that need no click outside to close,
+  or close them on window `blur` as `InfoTip` does.
 - A URL mesh command creates a **page node**: a Terminal node created without
   a shell. `isPageNode` in `browserStore.ts` recognises one, from an ID saved
   under `buildmesh.page-nodes`. Its card must not mount `AgentTerminal`, which
@@ -49,6 +54,8 @@ its trade-offs are in [ADR 0081](../adr/0081-embed-the-os-webview-for-browser-ta
 commands. `tests/unit/page-node-card.test.tsx` covers page nodes on a card, and
 `tests/unit/page-node-lifecycle.test.ts` covers creating, refreshing and closing them.
 `tests/unit/browser-placement.test.ts` covers clipping and overlays.
+`tests/e2e/browser-page-tooltip-verify-smoke.spec.ts` covers the cutout requested
+for a tooltip; that Windows clips the page to it needs a check in the desktop app.
 `cargo test --lib browser` covers address resolution, bounds and the allowed
 schemes. The mock browser harness has no native page, so check rendering and
 overlap in the desktop app.

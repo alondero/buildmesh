@@ -2558,6 +2558,7 @@ in**.
 Pages use the web engine built into your system: Chromium (WebView2) on
 Windows and Safari's engine on macOS. They keep their own sign-ins, separate
 from your usual browser. A page hides while a menu or dialog is open over it.
+On macOS it also hides under a tooltip.
 While you are typing in a page, Buildmesh shortcuts go to the page; click
 anywhere else in Buildmesh to use them again.
 

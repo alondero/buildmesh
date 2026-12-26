@@ -139,6 +139,86 @@ fn physical_rect(bounds: BrowserBounds, client: PhysicalSize<u32>) -> Rect {
     }
 }
 
+#[cfg(any(windows, test))]
+fn cutout_edges(
+    bounds: BrowserBounds,
+    cutouts: &[BrowserBounds],
+    client: PhysicalSize<u32>,
+) -> Vec<[i32; 4]> {
+    let edges = |bounds| {
+        let rect = physical_rect(bounds, client);
+        let position = rect.position.to_physical::<i32>(1.0);
+        let size = rect.size.to_physical::<i32>(1.0);
+        [
+            position.x,
+            position.y,
+            position.x + size.width,
+            position.y + size.height,
+        ]
+    };
+    let [left, top, ..] = edges(bounds);
+    cutouts
+        .iter()
+        .map(|&cutout| {
+            let [l, t, r, b] = edges(cutout);
+            [l - left, t - top, r - left, b - top]
+        })
+        .collect()
+}
+
+#[cfg(windows)]
+fn apply_cutouts(browser: &WebView, cutouts: &[[i32; 4]]) -> Result<(), String> {
+    use windows_sys::Win32::Graphics::Gdi::{
+        CombineRgn, CreateRectRgn, DeleteObject, GetWindowRgnBox, SetWindowRgn, RGN_DIFF, RGN_ERROR,
+    };
+    const EXTENT: i32 = 0x7fff;
+
+    let hwnd = wry::WebViewExtWindows::hwnd(browser).0;
+    unsafe {
+        let mut current = std::mem::zeroed();
+        if cutouts.is_empty() && GetWindowRgnBox(hwnd, &mut current) == RGN_ERROR {
+            return Ok(());
+        }
+        let mut region = std::ptr::null_mut();
+        if !cutouts.is_empty() {
+            region = CreateRectRgn(0, 0, EXTENT, EXTENT);
+            if region.is_null() {
+                return Err("Could not create the page region".into());
+            }
+            for &[left, top, right, bottom] in cutouts {
+                let hole = CreateRectRgn(left, top, right, bottom);
+                let combined = CombineRgn(region, region, hole, RGN_DIFF);
+                DeleteObject(hole);
+                if combined == RGN_ERROR {
+                    DeleteObject(region);
+                    return Err("Could not cut the page region".into());
+                }
+            }
+        }
+        if SetWindowRgn(hwnd, region, 1) == 0 {
+            if !region.is_null() {
+                DeleteObject(region);
+            }
+            return Err("Could not set the page region".into());
+        }
+    }
+    Ok(())
+}
+
+#[cfg(windows)]
+fn apply_page_cutouts(
+    app: &AppHandle,
+    browser: &WebView,
+    bounds: BrowserBounds,
+    cutouts: &[BrowserBounds],
+) -> Result<(), String> {
+    let window = app
+        .get_webview_window("main")
+        .ok_or("The main window is not available")?;
+    let client = window.inner_size().map_err(|error| error.to_string())?;
+    apply_cutouts(browser, &cutout_edges(bounds, cutouts, client))
+}
+
 async fn on_main<T: Send + 'static>(
     app: &AppHandle,
     work: impl FnOnce(&AppHandle) -> Result<T, String> + Send + 'static,
@@ -239,9 +319,13 @@ pub async fn show(
     node_id: i64,
     url: String,
     bounds: BrowserBounds,
+    cutouts: Vec<BrowserBounds>,
 ) -> Result<(), String> {
     if !is_page_url(&url) {
         return Err(format!("Buildmesh cannot open this address: {url}"));
+    }
+    if !cfg!(windows) && !cutouts.is_empty() {
+        return hide(app, node_id).await;
     }
     on_main(app, move |app| {
         if let Some(browser) = find(node_id) {
@@ -251,8 +335,14 @@ pub async fn show(
             let client = window.inner_size().map_err(|error| error.to_string())?;
             match browser
                 .set_bounds(physical_rect(bounds, client))
-                .and_then(|()| browser.set_visible(true))
-            {
+                .and_then(|()| {
+                    #[cfg(windows)]
+                    if let Err(error) = apply_page_cutouts(app, &browser, bounds, &cutouts) {
+                        tracing::warn!("browser: hiding the page under a tooltip: {error}");
+                        return browser.set_visible(false);
+                    }
+                    browser.set_visible(true)
+                }) {
                 Ok(()) => return Ok(()),
                 Err(error) => tracing::warn!("browser: replacing an unusable page: {error}"),
             }
@@ -266,6 +356,10 @@ pub async fn show(
         expect_file(node_id, &url);
         let browser = create(app, node_id, &url, bounds, data_dir)
             .inspect_err(|_| cancel_expected_file(node_id))?;
+        #[cfg(windows)]
+        if let Err(error) = apply_page_cutouts(app, &browser, bounds, &cutouts) {
+            tracing::warn!("browser: a tooltip stays under the new page: {error}");
+        }
         BROWSERS.with(|browsers| browsers.borrow_mut().insert(node_id, Rc::new(browser)));
         Ok(())
     })

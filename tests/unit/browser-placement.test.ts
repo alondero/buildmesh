@@ -39,7 +39,7 @@ describe('measurePlacement', () => {
     });
     vi.stubGlobal('innerWidth', 1024);
     vi.stubGlobal('innerHeight', 768);
-    expect(measurePlacement(page)).toEqual({ x: 0.25, y: 0.25, width: 0.25, height: 0.75 });
+    expect(measurePlacement(page)).toEqual({ bounds: { x: 0.25, y: 0.25, width: 0.25, height: 0.75 }, cutouts: [] });
     vi.unstubAllGlobals();
   });
   it('hides a pane that has no size', () => {
@@ -55,6 +55,19 @@ describe('measurePlacement', () => {
     expect(measurePlacement(page)).not.toBeNull();
     setClippedAway(menu, false);
     expect(measurePlacement(page)).toBeNull();
+  });
+  it('keeps the page and cuts out the part of a tooltip that is over it', () => {
+    vi.stubGlobal('innerWidth', 1000);
+    vi.stubGlobal('innerHeight', 1000);
+    const page = mount('<div id="page"></div><div id="tip" role="tooltip"></div>', {
+      page: PAGE, tip: box(700, 200, 950, 400),
+    });
+    document.elementFromPoint = () => document.getElementById('tip');
+    expect(measurePlacement(page)).toEqual({
+      bounds: { x: 0.1, y: 0.1, width: 0.8, height: 0.6 },
+      cutouts: [{ x: 0.7, y: 0.2, width: 0.2, height: 0.2 }],
+    });
+    vi.unstubAllGlobals();
   });
   it('hides the page under an open menu and under an unlabelled cover', () => {
     const page = mount('<div id="page"></div><div id="menu" role="menu"></div><div id="cover"></div>', {

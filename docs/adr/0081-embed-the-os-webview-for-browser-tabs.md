@@ -29,7 +29,8 @@ WKWebView. No browser engine is added to the installer.
 - **The page yields to the interface.** A native view paints above the DOM.
   When a menu, dialog or other cover meets the pane, the page is hidden. When
   something small sits over its lower half, such as a toast, the page ends
-  above it.
+  above it. A tooltip is cut out of the page's window region on Windows, so
+  hovering does not blank the page; on macOS and Linux the page still hides.
 - **One page per node.** A link that asks for a new window opens in the same
   tab; Back returns.
 - **Pages get browser defaults, not app defaults.** No clipboard permission is

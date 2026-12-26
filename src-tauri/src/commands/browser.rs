@@ -12,8 +12,9 @@ pub async fn show_browser(
     node_id: i64,
     url: String,
     bounds: BrowserBounds,
+    cutouts: Vec<BrowserBounds>,
 ) -> Result<(), String> {
-    browser::show(&app, node_id, url, bounds).await
+    browser::show(&app, node_id, url, bounds, cutouts).await
 }
 
 #[command]

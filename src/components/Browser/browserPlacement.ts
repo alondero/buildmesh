@@ -1,9 +1,12 @@
 import { CLIPPED_AWAY_SELECTOR } from '../../lib/topLayer';
+import type { BrowserPlacement } from '../../lib/browserTabs';
 import type { BrowserBounds } from '../../types/generated/BrowserBounds';
 
 type Region = { left: number; top: number; right: number; bottom: number };
 
-const OVERLAYS = '[role="menu"],[role="listbox"],[role="dialog"],[role="alertdialog"],[role="tooltip"],[data-native-occluder]';
+export const TOOLTIPS = '[role="tooltip"]';
+const YIELD_TO = '[role="menu"],[role="listbox"],[role="dialog"],[role="alertdialog"],[data-native-occluder]';
+const OVERLAYS = `${YIELD_TO},${TOOLTIPS}`;
 const MIN_SIZE = 24;
 const SAMPLES = [0.1, 0.5, 0.9];
 
@@ -46,19 +49,30 @@ function coveredByOther(element: Element, region: Region): boolean {
   }));
 }
 
-export function measurePlacement(element: Element): BrowserBounds | null {
-  const clipped = clippedRegion(element);
-  if (clipped.right - clipped.left < MIN_SIZE || clipped.bottom - clipped.top < MIN_SIZE) return null;
-  const overlays = [...document.querySelectorAll(OVERLAYS)]
+function visibleRects(selector: string, element: Element): DOMRect[] {
+  return [...document.querySelectorAll(selector)]
     .filter(overlay => !overlay.contains(element) && !overlay.closest(CLIPPED_AWAY_SELECTOR) && getComputedStyle(overlay).visibility !== 'hidden')
     .map(overlay => overlay.getBoundingClientRect())
     .filter(rect => rect.width > 0 && rect.height > 0);
-  const region = clearOfOverlays(clipped, overlays);
+}
+
+const windowFractions = ({ left, top, right, bottom }: Region): BrowserBounds => ({
+  x: left / window.innerWidth,
+  y: top / window.innerHeight,
+  width: (right - left) / window.innerWidth,
+  height: (bottom - top) / window.innerHeight,
+});
+
+export function measurePlacement(element: Element): BrowserPlacement | null {
+  const clipped = clippedRegion(element);
+  if (clipped.right - clipped.left < MIN_SIZE || clipped.bottom - clipped.top < MIN_SIZE) return null;
+  const region = clearOfOverlays(clipped, visibleRects(YIELD_TO, element));
   if (!region || region.bottom - region.top < MIN_SIZE || coveredByOther(element, region)) return null;
   return {
-    x: region.left / window.innerWidth,
-    y: region.top / window.innerHeight,
-    width: (region.right - region.left) / window.innerWidth,
-    height: (region.bottom - region.top) / window.innerHeight,
+    bounds: windowFractions(region),
+    cutouts: visibleRects(TOOLTIPS, element).filter(rect => intersects(region, rect)).map(rect => windowFractions({
+      left: Math.max(rect.left, region.left), top: Math.max(rect.top, region.top),
+      right: Math.min(rect.right, region.right), bottom: Math.min(rect.bottom, region.bottom),
+    })),
   };
 }

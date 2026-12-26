@@ -37,6 +37,7 @@ import { useNodeActivityStore } from '../../src/stores/nodeActivityStore';
 const node = (id: number, patch: Partial<AgentNode> = {}) =>
   ({ id, mesh_id: 1, name: `node-${id}`, provider: 'anthropic', status: 'running', position: id, ...patch }) as AgentNode;
 const BOUNDS = { x: 0.1, y: 0.1, width: 0.5, height: 0.5 };
+const at = (bounds: typeof BOUNDS, cutouts: (typeof BOUNDS)[] = []) => ({ bounds, cutouts });
 const settle = () => new Promise(resolve => setTimeout(resolve, 0));
 const update = (patch: Partial<BrowserUpdate>): BrowserUpdate =>
   ({ node_id: 1, url: null, title: null, loading: null, new_window_url: null, ...patch });
@@ -69,15 +70,27 @@ describe('browser tabs', () => {
 
   it('sends only the latest placement and skips repeats', async () => {
     navigateBrowserTab(1, 'https://example.com/');
-    placeBrowser(1, BOUNDS);
-    placeBrowser(1, { ...BOUNDS, x: 0.2 });
+    placeBrowser(1, at(BOUNDS));
+    placeBrowser(1, at({ ...BOUNDS, x: 0.2 }));
     await settle();
-    placeBrowser(1, { ...BOUNDS, x: 0.2 });
+    placeBrowser(1, at({ ...BOUNDS, x: 0.2 }));
     await settle();
-    expect(api.showBrowser.mock.calls).toEqual([[1, 'https://example.com/', { ...BOUNDS, x: 0.2 }]]);
+    expect(api.showBrowser.mock.calls).toEqual([[1, 'https://example.com/', { ...BOUNDS, x: 0.2 }, []]]);
     placeBrowser(1, null);
     await settle();
     expect(api.hideBrowser).toHaveBeenCalledWith(1);
+  });
+
+  it('keeps the page shown as a tooltip opens, moves and closes over it', async () => {
+    const tip = { x: 0.3, y: 0.3, width: 0.1, height: 0.1 };
+    const moved = { ...tip, y: 0.4 };
+    navigateBrowserTab(1, 'https://example.com/');
+    for (const cutouts of [[], [tip], [tip], [moved], []]) {
+      placeBrowser(1, at(BOUNDS, cutouts));
+      await settle();
+    }
+    expect(api.showBrowser.mock.calls.map((call: unknown[]) => call[3])).toEqual([[], [tip], [moved], []]);
+    expect(api.hideBrowser).not.toHaveBeenCalled();
   });
 
   it('finishes creating a page before closing it', async () => {
@@ -88,7 +101,7 @@ describe('browser tabs', () => {
     }));
     api.closeBrowser.mockImplementationOnce(async () => { order.push('closed'); });
     navigateBrowserTab(1, 'https://example.com/');
-    placeBrowser(1, BOUNDS);
+    placeBrowser(1, at(BOUNDS));
     await settle();
     closeBrowserTab(1);
     await settle();
@@ -114,10 +127,10 @@ describe('browser tabs', () => {
 
   it('places the page again when the physical window size changes', async () => {
     navigateBrowserTab(1, 'https://example.com/');
-    placeBrowser(1, BOUNDS);
+    placeBrowser(1, at(BOUNDS));
     await settle();
     vi.stubGlobal('devicePixelRatio', 1.5);
-    placeBrowser(1, BOUNDS);
+    placeBrowser(1, at(BOUNDS));
     await settle();
     vi.unstubAllGlobals();
     expect(api.showBrowser).toHaveBeenCalledTimes(2);
@@ -128,13 +141,13 @@ describe('browser tabs', () => {
     let release!: () => void;
     api.showBrowser.mockImplementationOnce(() => new Promise<void>(resolve => { release = resolve; }));
     navigateBrowserTab(2, 'https://example.com/slow');
-    placeBrowser(2, BOUNDS);
+    placeBrowser(2, at(BOUNDS));
     await settle();
     navigateBrowserTab(1, 'https://example.com/');
-    placeBrowser(1, BOUNDS);
+    placeBrowser(1, at(BOUNDS));
     closeBrowserTab(1);
     navigateBrowserTab(1, 'https://example.com/again');
-    placeBrowser(1, BOUNDS);
+    placeBrowser(1, at(BOUNDS));
     api.closeBrowser.mockImplementationOnce(async () => { order.push('closed'); });
     api.showBrowser.mockImplementation(async () => { order.push('shown'); });
     release();
@@ -208,7 +221,7 @@ describe('browser tabs', () => {
   it('reports a page that could not be created', async () => {
     api.showBrowser.mockRejectedValueOnce(new Error('no webview'));
     navigateBrowserTab(1, 'https://example.com/');
-    placeBrowser(1, BOUNDS);
+    placeBrowser(1, at(BOUNDS));
     await settle();
     expect(useBrowserStore.getState().tabs[1].error).toContain('no webview');
   });

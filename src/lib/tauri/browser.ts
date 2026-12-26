@@ -2,8 +2,8 @@ import { _invoke } from './_invoke';
 import type { BrowserAction } from '../../types/generated/BrowserAction';
 import type { BrowserBounds } from '../../types/generated/BrowserBounds';
 
-export const showBrowser = (nodeId: number, url: string, bounds: BrowserBounds) =>
-  _invoke<void>('show_browser', { nodeId, url, bounds });
+export const showBrowser = (nodeId: number, url: string, bounds: BrowserBounds, cutouts: BrowserBounds[]) =>
+  _invoke<void>('show_browser', { nodeId, url, bounds, cutouts });
 
 export const hideBrowser = (nodeId: number) =>
   _invoke<void>('hide_browser', { nodeId });
