@@ -23,7 +23,9 @@ refetch on `GIT_CHANGED`. Active agents emit that event continuously for edits
 under the mesh's worktrees; re-running the full branch/worktree scan on every
 freshness window kept the cleanup list refreshing and its selection controls
 disabled. The user drives that list through mount, manual Refresh, and the
-destination's own mutation flows.
+destination's own mutation flows. The "uncommitted changes" label on its
+worktree rows is a second read, made once for all selectable worktrees after
+the list arrives; it follows the same refresh rule as the list.
 
 ## Sidebar batch fan-in and backend topology cache
 

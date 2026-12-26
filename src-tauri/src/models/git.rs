@@ -256,9 +256,6 @@ pub struct BranchInfo {
     /// (its node was deleted/archived but its directory survives) reads
     /// `is_active: false` here, so the user can no longer hit libgit2's
     /// "current HEAD of a linked repository" error from the prune UI.
-    /// The UI uses this to disable the branch checkbox and direct the
-    /// user to the worktree row above (whose delete already cascades to
-    /// the branch via `remove_one_worktree_and_branch`).
     pub checked_out_in_worktree: Option<String>,
     pub has_uncommitted: bool,
     pub last_commit_date: Option<String>,

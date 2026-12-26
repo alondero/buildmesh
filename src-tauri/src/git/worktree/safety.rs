@@ -31,7 +31,9 @@ pub fn close_safety(path: &str) -> WorktreeCloseSafety {
     let is_detached = !head.is_branch();
     let has_unpushed = head
         .target()
-        .map(|head_oid| head_has_unpushed_or_unmerged_commits(&repo, &head, head_oid, is_detached))
+        .map(|head_oid| {
+            head_has_unpushed_or_unmerged_commits(&repo, &head, head_oid, is_detached, &[])
+        })
         .unwrap_or(false);
 
     WorktreeCloseSafety {
@@ -42,17 +44,20 @@ pub fn close_safety(path: &str) -> WorktreeCloseSafety {
     }
 }
 
-pub fn delete_check(path: &str) -> WorktreeDeleteCheck {
+pub fn delete_check(path: &str, deleted_branches: &[String]) -> WorktreeDeleteCheck {
     let host_path = to_host_path(path);
     match std::path::Path::new(&host_path).try_exists() {
         Ok(true) => {}
         Ok(false) => return WorktreeDeleteCheck::Missing,
         Err(_) => return WorktreeDeleteCheck::Unreadable,
     }
-    inspect_existing(&host_path).unwrap_or(WorktreeDeleteCheck::Unreadable)
+    inspect_existing(&host_path, deleted_branches).unwrap_or(WorktreeDeleteCheck::Unreadable)
 }
 
-fn inspect_existing(host_path: &str) -> Result<WorktreeDeleteCheck, git2::Error> {
+fn inspect_existing(
+    host_path: &str,
+    deleted_branches: &[String],
+) -> Result<WorktreeDeleteCheck, git2::Error> {
     let repo = Repository::open(host_path)?;
     let head = match repo.head() {
         Ok(head) => head,
@@ -65,7 +70,13 @@ fn inspect_existing(host_path: &str) -> Result<WorktreeDeleteCheck, git2::Error>
     let is_detached = !head.is_branch();
     Ok(WorktreeDeleteCheck::Inspected {
         has_uncommitted: primitives::is_dirty(&repo)?,
-        has_unpushed: head_has_unpushed_or_unmerged_commits(&repo, &head, head_oid, is_detached),
+        has_unpushed: head_has_unpushed_or_unmerged_commits(
+            &repo,
+            &head,
+            head_oid,
+            is_detached,
+            deleted_branches,
+        ),
         is_detached,
     })
 }
@@ -75,6 +86,7 @@ pub(super) fn head_has_unpushed_or_unmerged_commits(
     head: &Reference,
     head_oid: Oid,
     is_detached: bool,
+    deleted_branches: &[String],
 ) -> bool {
     let current_refname = head.name().ok();
 
@@ -100,13 +112,19 @@ pub(super) fn head_has_unpushed_or_unmerged_commits(
         }
     }
 
-    !head_is_reachable_from_another_branch_or_remote(repo, head_oid, current_refname)
+    !head_is_reachable_from_another_branch_or_remote(
+        repo,
+        head_oid,
+        current_refname,
+        deleted_branches,
+    )
 }
 
 pub(super) fn head_is_reachable_from_another_branch_or_remote(
     repo: &Repository,
     head_oid: Oid,
     current_refname: Option<&str>,
+    deleted_branches: &[String],
 ) -> bool {
     let Ok(references) = repo.references() else {
         return false;
@@ -117,6 +135,12 @@ pub(super) fn head_is_reachable_from_another_branch_or_remote(
             continue;
         };
         if Some(name) == current_refname || name.ends_with("/HEAD") {
+            continue;
+        }
+        if name
+            .strip_prefix("refs/heads/")
+            .is_some_and(|branch| deleted_branches.iter().any(|deleted| deleted == branch))
+        {
             continue;
         }
         if !name.starts_with("refs/heads/") && !name.starts_with("refs/remotes/") {

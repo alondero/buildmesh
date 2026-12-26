@@ -5,6 +5,7 @@ import { useProbeContext } from '../../hooks/useProbeContext';
 import { useMeshHealth } from '../../hooks/useMeshHealth';
 import { useMeshRecovery } from '../../hooks/useMeshRecovery';
 import { useGitPruneInfo } from '../../hooks/useGitPruneInfo';
+import { useAsyncEffect } from '../../hooks/useAsyncEffect';
 import { readGitPruneInfo } from '../../lib/gitPruneInfo';
 import { ConfirmDialog } from '../ConfirmDialog/ConfirmDialog';
 import {
@@ -60,7 +61,7 @@ const openInExplorer = async (path: string) => {
 const Badge = ({ color, text, title }: { color: string; text: string; title?: string }) => (
   <span
     title={title}
-    className={`max-w-full break-all px-1 py-px rounded text-micro font-medium leading-none ${color}`} /* allow-bare-rounded */
+    className={`max-w-full wrap-anywhere px-1 py-px rounded text-micro font-medium leading-none ${color}`} /* allow-bare-rounded */
   >
     {/* 2xs status badge — intentionally smallest radius, no interaction */}
     {text}
@@ -85,20 +86,6 @@ const pathDirname = (p: string): string => p.split(/[/\\]/).pop() ?? p;
 const branchKey = (repo: string, name: string) => `b:${repo}::${name}`;
 const worktreeKey = (path: string) => `w:${path}`;
 
-// "Safe to prune" recommendation. A branch is recommended when it isn't the
-// current HEAD, has nothing uncommitted to lose, isn't held by an active
-// agent node, isn't checked out as the HEAD of *any* working tree on disk
-// (main or linked, live or orphan), and is either fully merged into main or
-// orphaned (its upstream remote branch is gone). The `!is_active` clause
-// mirrors the worktree rule — a live agent on a branch must close the node
-// first before the branch becomes prunable. The `!checked_out_in_worktree`
-// clause catches the orphan-worktree case `is_active` misses: when an
-// agent node was deleted/archived but its directory survives, the branch
-// is HEAD of a working tree git refuses to delete, and the only safe path
-// is to remove the worktree (which cascades to the branch via
-// `remove_one_worktree_and_branch`). A worktree is recommended when its
-// branch no longer exists (stale) and no agent is using it. Mirrors the
-// legacy section's logic.
 const isRecommendedBranch = (b: BranchInfo) =>
   !b.is_head &&
   !b.has_uncommitted &&
@@ -111,10 +98,12 @@ function describeRisk(check: WorktreeDeleteCheck): string | null {
   if (check.state !== 'inspected') return null;
   const risks = [
     check.has_uncommitted ? 'uncommitted changes' : null,
-    check.has_unpushed && check.is_detached ? 'commits on no branch' : null,
+    check.has_unpushed && check.is_detached ? 'commits on no remaining branch' : null,
   ].filter(Boolean);
   return risks.length > 0 ? risks.join(' and ') : null;
 }
+
+const isUndeletableWorktree = (w: WorktreeInfo) => w.is_active || w.is_pool;
 
 const isRecommendedWorktree = (w: WorktreeInfo) => !w.is_active && w.is_stale;
 
@@ -173,6 +162,7 @@ function RepositoryContents() {
   const [checkingRisk, setCheckingRisk] = useState(false);
   const [atRisk, setAtRisk] = useState<string[]>([]);
   const [alreadyGone, setAlreadyGone] = useState<string[]>([]);
+  const [changedWorktrees, setChangedWorktrees] = useState<Set<string>>(new Set());
   // Issue #657 — per-repo in-flight flag for `prune_remote_tracking`, plus
   // a transient success message that auto-clears after 4s (matches the
   // `gitSync` pattern in `src/components/Sidebar/MeshItem.tsx`). The action
@@ -184,11 +174,33 @@ function RepositoryContents() {
   const [successMessage, setSuccessMessage] = useState<string | null>(null);
   const successTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const mountedRef = useRef(true);
+  const checkGeneration = useRef(0);
   const load = useCallback(() => {
+    checkGeneration.current += 1;
+    setCheckingRisk(false);
+    setConfirming(false);
     setSelected(new Set());
     setActionError(null);
     refreshPrune();
   }, [refreshPrune]);
+
+  useAsyncEffect((signal) => {
+    setChangedWorktrees(new Set());
+    const paths = repos
+      .flatMap((repo) => repo.worktrees)
+      .filter((w) => !isUndeletableWorktree(w))
+      .map((w) => w.path);
+    if (paths.length === 0) return;
+    getWorktreeDeleteChecks(paths, [])
+      .then((checks) => {
+        if (signal.aborted) return;
+        setChangedWorktrees(new Set(paths.filter((_, index) => {
+          const check = checks[index];
+          return check?.state === 'inspected' && check.has_uncommitted;
+        })));
+      })
+      .catch(() => {});
+  }, [repos]);
 
   // Mesh-switch reset (review findings B1 + B2): clear any in-flight
   // pruning set (the repo paths belong to the previous mesh) and wipe
@@ -303,10 +315,12 @@ function RepositoryContents() {
     setAtRisk([]);
     setAlreadyGone([]);
     if (worktreePaths.length > 0) {
+      const generation = checkGeneration.current;
+      const superseded = () => !mountedRef.current || checkGeneration.current !== generation;
       setCheckingRisk(true);
       try {
-        const checks = await getWorktreeDeleteChecks(worktreePaths);
-        if (!mountedRef.current) return;
+        const checks = await getWorktreeDeleteChecks(worktreePaths, [...branchesByRepo.values()].flat());
+        if (superseded()) return;
         const unchecked = worktreePaths.filter((_, index) => (checks[index]?.state ?? 'unreadable') === 'unreadable');
         if (unchecked.length > 0) {
           setActionError(`Nothing was deleted. These worktrees could not be checked for unsaved work: ${unchecked.map(pathDirname).join(', ')}. Deselect them to delete the rest.`);
@@ -318,11 +332,11 @@ function RepositoryContents() {
           return risk ? [`${pathDirname(path)} (${risk})`] : [];
         }));
       } catch (e) {
-        if (!mountedRef.current) return;
+        if (superseded()) return;
         setActionError(`Could not check the worktrees for unsaved work: ${formatError(e)}`);
         return;
       } finally {
-        if (mountedRef.current) setCheckingRisk(false);
+        if (!superseded()) setCheckingRisk(false);
       }
     }
     setConfirming(true);
@@ -342,10 +356,10 @@ function RepositoryContents() {
     if (atRisk.length > 0) {
       notes.push(`Deleting a worktree deletes its files. Check before you continue: ${atRisk.join(', ')}.`);
     } else if (worktreeCount > alreadyGone.length) {
-      notes.push('No uncommitted changes, or commits on no branch, were found in those worktrees.');
+      notes.push('No uncommitted changes, or commits on no remaining branch, were found in those worktrees.');
     }
     if (alreadyGone.length > 0) {
-      notes.push(`Folder already gone, so commits on no branch could not be checked for: ${alreadyGone.join(', ')}.`);
+      notes.push(`Folder already gone, so commits on no remaining branch could not be checked for: ${alreadyGone.join(', ')}.`);
     }
     notes.push('Deleted branches can only be recovered through git reflog if it has not expired.', 'This cannot be undone.');
     return `Delete ${parts.join(' and ')}${subject}? ${notes.join(' ')}`;
@@ -551,6 +565,7 @@ function RepositoryContents() {
                 key={repo.path}
                 repo={repo}
                 selected={selected}
+                changedWorktrees={changedWorktrees}
                 onToggle={toggle}
                 selectionDisabled={loading || deleting || checkingRisk}
                 pruning={pruningPaths.has(repo.path)}
@@ -865,6 +880,7 @@ function SelectableRow({
 interface RepoBlockProps {
   repo: GitRepoPruneInfo;
   selected: Set<string>;
+  changedWorktrees: Set<string>;
   onToggle: (key: string) => void;
   onPruneRemote: () => void | Promise<void>;
   pruning: boolean;
@@ -877,7 +893,7 @@ interface RepoBlockProps {
  * as a one-line header so a mesh with multiple nested repos stays
  * readable.
  */
-function RepoBlock({ repo, selected, onToggle, onPruneRemote, pruning, selectionDisabled }: RepoBlockProps) {
+function RepoBlock({ repo, selected, changedWorktrees, onToggle, onPruneRemote, pruning, selectionDisabled }: RepoBlockProps) {
   return (
     <div className="space-y-3 rounded-md border border-border-subtle p-3">
       {/* Repo path + open-in-explorer. `min-w-0` lets the path truncate
@@ -921,17 +937,14 @@ function RepoBlock({ repo, selected, onToggle, onPruneRemote, pruning, selection
               // `checked_out_in_worktree` catches the orphan-worktree
               // case `is_active` misses: a branch is HEAD of some
               // working tree on disk (main or linked, live or orphan).
-              // Deleting the branch while a worktree holds it would hit
-              // libgit2's "current HEAD of a linked repository" error;
-              // the safe path is to remove the worktree above, which
-              // already cascades to the branch via
-              // `remove_one_worktree_and_branch`. Same UI treatment as
-              // `is_active` — disabled checkbox, dimmed row, "in
-              // worktree" badge pointing at the holding worktree.
               const undeletable = b.is_active || !!b.checked_out_in_worktree;
               const inWorktreeName = b.checked_out_in_worktree
                 ? pathDirname(b.checked_out_in_worktree)
                 : null;
+              const holder = repo.worktrees.find((w) => w.path === b.checked_out_in_worktree);
+              const worktreeHint = b.is_head || b.is_active || (holder && isUndeletableWorktree(holder))
+                ? 'listed below.'
+                : 'listed below. Deleting a worktree keeps its branch, which you can delete afterwards.';
               return (
                 <SelectableRow
                   key={key}
@@ -943,7 +956,7 @@ function RepoBlock({ repo, selected, onToggle, onPruneRemote, pruning, selection
                     b.is_active
                       ? 'Active — cannot delete'
                       : b.checked_out_in_worktree
-                      ? `Checked out in worktree "${inWorktreeName}" — remove the worktree above to delete this branch`
+                      ? `Checked out in worktree "${inWorktreeName}", ${worktreeHint}`
                       : undefined
                   }
                   badges={
@@ -962,7 +975,7 @@ function RepoBlock({ repo, selected, onToggle, onPruneRemote, pruning, selection
                         <Badge
                           color="bg-status-warning/15 text-status-warning"
                           text={`in ${inWorktreeName}`}
-                          title={`Branch is HEAD of worktree at ${b.checked_out_in_worktree} — delete the worktree to remove this branch`}
+                          title={`Checked out in the worktree at ${b.checked_out_in_worktree}, ${worktreeHint}`}
                         />
                       )}
                       {b.is_merged_into_main && (
@@ -1012,7 +1025,7 @@ function RepoBlock({ repo, selected, onToggle, onPruneRemote, pruning, selection
               // The UI disables the checkbox; the backend
               // `delete_worktrees` rejects pool paths as
               // defence-in-depth.
-              const undeletable = w.is_active || w.is_pool;
+              const undeletable = isUndeletableWorktree(w);
               return (
                 <SelectableRow
                   key={key}
@@ -1045,6 +1058,9 @@ function RepoBlock({ repo, selected, onToggle, onPruneRemote, pruning, selection
                           text="pool"
                           title="Pre-spawn Pool — managed automatically"
                         />
+                      )}
+                      {changedWorktrees.has(w.path) && (
+                        <Badge color="bg-bg-overlay text-text-muted" text="uncommitted changes" />
                       )}
                     </>
                   }

@@ -226,8 +226,8 @@ export const deleteBranches = (meshId: number, worktreePath: string, branchNames
 export const deleteWorktrees = (worktreePaths: string[]) =>
   _invoke<void>('delete_worktrees', { worktreePaths });
 
-export const getWorktreeDeleteChecks = (worktreePaths: string[]) =>
-  _invoke<WorktreeDeleteCheck[]>('get_worktree_delete_checks', { worktreePaths });
+export const getWorktreeDeleteChecks = (worktreePaths: string[], deletedBranches: string[]) =>
+  _invoke<WorktreeDeleteCheck[]>('get_worktree_delete_checks', { worktreePaths, deletedBranches });
 
 // Issue #657: returns the trimmed `git fetch --prune` stderr so the
 // frontend can surface git's own output (or an empty string on a no-op).

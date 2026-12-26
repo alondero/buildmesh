@@ -126,17 +126,21 @@ pub async fn delete_worktrees(worktree_paths: Vec<String>) -> Result<(), String>
 #[tauri::command]
 pub async fn get_worktree_delete_checks(
     worktree_paths: Vec<String>,
+    deleted_branches: Vec<String>,
 ) -> Result<Vec<WorktreeDeleteCheck>, String> {
     crate::commands::run_blocking("get_worktree_delete_checks", move || {
-        Ok(worktree_delete_checks(&worktree_paths))
+        Ok(worktree_delete_checks(&worktree_paths, &deleted_branches))
     })
     .await
 }
 
-fn worktree_delete_checks(worktree_paths: &[String]) -> Vec<WorktreeDeleteCheck> {
+fn worktree_delete_checks(
+    worktree_paths: &[String],
+    deleted_branches: &[String],
+) -> Vec<WorktreeDeleteCheck> {
     worktree_paths
         .iter()
-        .map(|path| crate::git::worktree::delete_check(path))
+        .map(|path| crate::git::worktree::delete_check(path, deleted_branches))
         .collect()
 }
 
