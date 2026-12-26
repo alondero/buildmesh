@@ -206,17 +206,27 @@ fn apply_cutouts(browser: &WebView, cutouts: &[[i32; 4]]) -> Result<(), String> 
 }
 
 #[cfg(windows)]
-fn apply_page_cutouts(
-    app: &AppHandle,
+fn reveal(
     browser: &WebView,
     bounds: BrowserBounds,
     cutouts: &[BrowserBounds],
-) -> Result<(), String> {
-    let window = app
-        .get_webview_window("main")
-        .ok_or("The main window is not available")?;
-    let client = window.inner_size().map_err(|error| error.to_string())?;
-    apply_cutouts(browser, &cutout_edges(bounds, cutouts, client))
+    client: PhysicalSize<u32>,
+) -> wry::Result<()> {
+    if let Err(error) = apply_cutouts(browser, &cutout_edges(bounds, cutouts, client)) {
+        tracing::warn!("browser: hiding the page, its cutouts could not be updated: {error}");
+        return browser.set_visible(false);
+    }
+    browser.set_visible(true)
+}
+
+#[cfg(not(windows))]
+fn reveal(
+    browser: &WebView,
+    _bounds: BrowserBounds,
+    _cutouts: &[BrowserBounds],
+    _client: PhysicalSize<u32>,
+) -> wry::Result<()> {
+    browser.set_visible(true)
 }
 
 async fn on_main<T: Send + 'static>(
@@ -335,14 +345,8 @@ pub async fn show(
             let client = window.inner_size().map_err(|error| error.to_string())?;
             match browser
                 .set_bounds(physical_rect(bounds, client))
-                .and_then(|()| {
-                    #[cfg(windows)]
-                    if let Err(error) = apply_page_cutouts(app, &browser, bounds, &cutouts) {
-                        tracing::warn!("browser: hiding the page under a tooltip: {error}");
-                        return browser.set_visible(false);
-                    }
-                    browser.set_visible(true)
-                }) {
+                .and_then(|()| reveal(&browser, bounds, &cutouts, client))
+            {
                 Ok(()) => return Ok(()),
                 Err(error) => tracing::warn!("browser: replacing an unusable page: {error}"),
             }
@@ -356,9 +360,12 @@ pub async fn show(
         expect_file(node_id, &url);
         let browser = create(app, node_id, &url, bounds, data_dir)
             .inspect_err(|_| cancel_expected_file(node_id))?;
-        #[cfg(windows)]
-        if let Err(error) = apply_page_cutouts(app, &browser, bounds, &cutouts) {
-            tracing::warn!("browser: a tooltip stays under the new page: {error}");
+        if !cutouts.is_empty() {
+            let window = app
+                .get_webview_window("main")
+                .ok_or("The main window is not available")?;
+            let client = window.inner_size().map_err(|error| error.to_string())?;
+            reveal(&browser, bounds, &cutouts, client).map_err(|error| error.to_string())?;
         }
         BROWSERS.with(|browsers| browsers.borrow_mut().insert(node_id, Rc::new(browser)));
         Ok(())
@@ -458,3 +465,7 @@ pub async fn close(app: &AppHandle, node_id: Option<i64>) -> Result<(), String> 
 #[cfg(test)]
 #[path = "browser_tests.rs"]
 mod tests;
+
+#[cfg(all(test, windows))]
+#[path = "browser_cutout_tests.rs"]
+mod cutout_tests;

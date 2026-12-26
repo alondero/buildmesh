@@ -55,7 +55,9 @@ commands. `tests/unit/page-node-card.test.tsx` covers page nodes on a card, and
 `tests/unit/page-node-lifecycle.test.ts` covers creating, refreshing and closing them.
 `tests/unit/browser-placement.test.ts` covers clipping and overlays.
 `tests/e2e/browser-page-tooltip-verify-smoke.spec.ts` covers the cutout requested
-for a tooltip; that Windows clips the page to it needs a check in the desktop app.
+for a tooltip. The ignored test in `src-tauri/src/windowing/browser_cutout_tests.rs`
+reads the screen to check that Windows clips the page to it; the **Dev app
+(Windows)** workflow runs it.
 `cargo test --lib browser` covers address resolution, bounds and the allowed
 schemes. The mock browser harness has no native page, so check rendering and
 overlap in the desktop app.

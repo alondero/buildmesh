@@ -12,6 +12,7 @@ on:
       - src-tauri/build.rs
       - src-tauri/build_support.rs
       - src-tauri/dev-app.cargo.toml
+      - src-tauri/src/windowing/browser*.rs
       - src-tauri/tauri.dev.conf.json
       - tests/agent-infra/cargo-profiles.test.mjs
   workflow_dispatch:
@@ -62,6 +63,10 @@ jobs:
 
       - name: Run Windows terminal tests from the real crate
         run: cargo test --locked --lib -- conpty_preserves_synchronized_cursor_frames agent::background::tests
+        working-directory: src-tauri
+
+      - name: Check on screen that a Browser page is clipped to its cutouts
+        run: cargo test --locked --lib -- --ignored a_tooltip_cutout_shows_the_app
         working-directory: src-tauri
 
       - name: Check that a repeat build recompiles nothing and left no PDB

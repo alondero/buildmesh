@@ -69,6 +69,25 @@ describe('measurePlacement', () => {
     });
     vi.unstubAllGlobals();
   });
+  it('cuts out the settled size of a tooltip that is still scaling in', () => {
+    vi.stubGlobal('innerWidth', 1000);
+    vi.stubGlobal('innerHeight', 1000);
+    const page = mount('<div id="page"></div><div id="tip" role="tooltip"></div>', {
+      page: PAGE, tip: box(500, 200, 692, 296),
+    });
+    const tip = document.getElementById('tip')!;
+    Object.defineProperties(tip, {
+      offsetWidth: { value: 200 }, offsetHeight: { value: 100 }, getAnimations: { value: () => [{}] },
+    });
+    vi.stubGlobal('DOMRect', class {
+      right: number; bottom: number;
+      constructor(public left: number, public top: number, public width: number, public height: number) {
+        this.right = left + width; this.bottom = top + height;
+      }
+    });
+    expect(measurePlacement(page)?.cutouts).toEqual([{ x: 0.5, y: 0.2, width: 0.2, height: 0.1 }]);
+    vi.unstubAllGlobals();
+  });
   it('hides the page under an open menu and under an unlabelled cover', () => {
     const page = mount('<div id="page"></div><div id="menu" role="menu"></div><div id="cover"></div>', {
       page: PAGE, menu: box(700, 90, 890, 250),

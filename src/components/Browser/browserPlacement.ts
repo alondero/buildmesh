@@ -49,10 +49,16 @@ function coveredByOther(element: Element, region: Region): boolean {
   }));
 }
 
-function visibleRects(selector: string, element: Element): DOMRect[] {
+function settledRect(overlay: Element): DOMRect {
+  const rect = overlay.getBoundingClientRect();
+  if (!(overlay instanceof HTMLElement) || !overlay.getAnimations?.().length) return rect;
+  return new DOMRect(rect.left, rect.top, overlay.offsetWidth, overlay.offsetHeight);
+}
+
+function visibleRects(selector: string, element: Element, measure = (overlay: Element) => overlay.getBoundingClientRect()): DOMRect[] {
   return [...document.querySelectorAll(selector)]
     .filter(overlay => !overlay.contains(element) && !overlay.closest(CLIPPED_AWAY_SELECTOR) && getComputedStyle(overlay).visibility !== 'hidden')
-    .map(overlay => overlay.getBoundingClientRect())
+    .map(measure)
     .filter(rect => rect.width > 0 && rect.height > 0);
 }
 
@@ -70,7 +76,7 @@ export function measurePlacement(element: Element): BrowserPlacement | null {
   if (!region || region.bottom - region.top < MIN_SIZE || coveredByOther(element, region)) return null;
   return {
     bounds: windowFractions(region),
-    cutouts: visibleRects(TOOLTIPS, element).filter(rect => intersects(region, rect)).map(rect => windowFractions({
+    cutouts: visibleRects(TOOLTIPS, element, settledRect).filter(rect => intersects(region, rect)).map(rect => windowFractions({
       left: Math.max(rect.left, region.left), top: Math.max(rect.top, region.top),
       right: Math.min(rect.right, region.right), bottom: Math.min(rect.bottom, region.bottom),
     })),
