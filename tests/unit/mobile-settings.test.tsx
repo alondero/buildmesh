@@ -51,6 +51,15 @@ describe('browser Settings surface', () => {
     });
   });
 
+  it('toggles a switch from its note and names it by its title alone', () => {
+    render(<SettingsScreen onBack={vi.fn()} onDisconnected={vi.fn()} onAuthFailed={vi.fn()} />);
+    const toggle = screen.getByRole('switch', { name: 'Reduce motion' });
+    fireEvent.click(screen.getByText(/^Stops pulses/));
+    expect(toggle).toHaveProperty('checked', true);
+    fireEvent.click(toggle);
+    expect(toggle).toHaveProperty('checked', false);
+  });
+
   it('revokes this browser after confirmation and reports the disconnect', async () => {
     const fetchMock = vi.fn().mockResolvedValue(response(null, 204));
     vi.stubGlobal('fetch', fetchMock);
@@ -149,5 +158,7 @@ describe('browser Settings surface', () => {
     const toggle = screen.getByLabelText('Agent needs you');
     expect(toggle).toHaveProperty('disabled', true);
     expect(screen.getByText(/blocked for this site/i)).toBeTruthy();
+    fireEvent.click(screen.getByText(/^Show a browser notification/));
+    expect(toggle).toHaveProperty('checked', false);
   });
 });

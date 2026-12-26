@@ -427,7 +427,6 @@ button {
 .spawn-menu-item small { display: block; color: var(--text-dim); margin-top: 4px; }
 .spawn-menu section { min-width: 0; }
 .spawn-menu h4 { color: var(--text-dim); font-size: calc(var(--mobile-type-body) * var(--mobile-text-scale, 1)); margin: 12px 0 8px; }
-.spawn-menu-item:disabled { cursor: default; }
 .spawn-menu-item:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
 .spawn-menu-item:active:not(:disabled) {
   background: var(--surface-3);
@@ -442,8 +441,16 @@ button {
   font-size: calc(var(--mobile-type-body) * var(--mobile-text-scale, 1));
   cursor: pointer;
 }
-.btn-ghost:active {
+.btn-ghost:active:not(:disabled) {
   background: var(--surface-3);
+}
+.btn-ghost:disabled,
+.spawn-menu-item:disabled,
+.icon-btn:disabled {
+  background: transparent;
+  border-color: var(--border);
+  color: var(--text-faint);
+  cursor: default;
 }
 
 /* 16px font on fields prevents iOS Safari's auto-zoom on focus. */
@@ -464,6 +471,15 @@ button {
 .field::placeholder {
   color: var(--text-faint);
 }
+.create-pr-field {
+  background: var(--surface-2);
+}
+.field:disabled {
+  background: var(--surface-3);
+  border-color: var(--border);
+  color: var(--text-faint);
+  opacity: 1;
+}
 
 /* --- Cards (tappable list rows) ---------------------------------------- */
 
@@ -483,6 +499,13 @@ button {
 }
 .card:active {
   background: var(--surface-2);
+}
+.sheet-card {
+  display: block;
+  background: var(--surface-2);
+}
+.sheet-card:active {
+  background: var(--surface-3);
 }
 
 /* --- Triage deck (needs-attention carousel, issue #1377) ----------------- */
@@ -587,7 +610,12 @@ button {
   background: var(--surface-2);
   border: 1px solid var(--border);
   border-radius: 6px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
   padding: 2px 6px;
+  min-width: 44px;
+  min-height: 44px;
   max-width: 100%;
   overflow-wrap: anywhere;
   text-align: left;
@@ -1188,7 +1216,6 @@ button {
 .capture-label-row .chip-btn {
   font-size: calc(var(--mobile-type-metadata) * var(--mobile-text-scale, 1));
   gap: 6px;
-  min-height: 36px;
 }
 .prompt-picker-title {
   margin: 0 0 12px;
@@ -1355,8 +1382,14 @@ button {
   justify-content: space-between;
   gap: 12px;
 }
-.settings-switch-row > div {
+label.settings-switch-row {
+  min-height: 44px;
+}
+.settings-switch-row > span {
   min-width: 0;
+}
+.settings-switch-row .settings-note {
+  display: block;
 }
 .settings-switch {
   width: 24px;
@@ -1463,6 +1496,7 @@ button {
 .work-context {
   display: grid;
   grid-template-columns: auto minmax(0, 1fr);
+  align-items: baseline;
   gap: 12px 20px;
   padding: 16px;
   border: 1px solid var(--border);
@@ -1720,6 +1754,7 @@ button:disabled {
 .circuit-run p { font-size: calc(var(--mobile-type-body) * var(--mobile-text-scale, 1)); color: var(--text-dim); }
 .circuit-need { margin-top: 12px; padding: 12px; border: 1px solid var(--amber-border); border-radius: var(--radius-control); background: var(--amber-dim); }
 .circuit-need p { color: var(--text); }
+.circuit-need .btn-ghost:disabled { background: var(--surface); }
 .circuit-need ul { margin: 0 0 8px; padding-left: 18px; font-size: calc(var(--mobile-type-body) * var(--mobile-text-scale, 1)); color: var(--text-dim); }
 .circuit-report { white-space: pre-wrap; }
 
@@ -1746,14 +1781,11 @@ button:disabled {
   color: var(--text);
   font-size: calc(var(--mobile-type-body) * var(--mobile-text-scale, 1));
   padding: 0 12px;
-  min-height: 36px;
 }
 .spawn-split-compact .spawn-split-main:active:not(:disabled) {
   background: var(--surface-3);
 }
 .spawn-split-compact .spawn-split-toggle {
   background: var(--surface-2);
-  min-height: 36px;
-  min-width: 36px;
   padding: 0 10px;
 }

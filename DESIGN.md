@@ -710,9 +710,11 @@ it is updated too.
   the control that opens a list of choices and shows the one in force — wears
   a text field's surface and hairline with a primary label
   (`buildmeshSelectorColors()` and `buildmeshSelectorBorder`) rather than a
-  secondary button's outline. `.chip-btn` is a hairline chip. Touch targets
-  are ≥ 44×44px — flex-center the glyph inside an explicit box, don't pad your
-  way to the size.
+  secondary button's outline. `.chip-btn` is a hairline chip. A disabled
+  `.btn-ghost`, `.spawn-menu-item` or `.icon-btn` has no fill and a
+  `--text-faint` label; in the amber Circuit Run box the `.btn-ghost` has an
+  opaque `--surface` fill instead. Touch targets are ≥ 44×44px — flex-center
+  the glyph inside an explicit box, don't pad your way to the size.
 
 ### Probe selection controls
 
@@ -913,7 +915,8 @@ checks the shell bounds and chrome positions at 1440x900 and 900x600.
 `bg-bg-input`, `border-border-default`; focus moves the border to
 `border-active` (an outline on top would double up). Placeholder:
 `text-text-muted`. Mobile `.field` additionally uses 16px text (iOS
-auto-zoom) and a 10px radius.
+auto-zoom) and a 10px radius; disabled, it takes `--surface-3`, `--border` and
+`--text-faint` text and does not fade.
 
 ### Mesh Channel
 

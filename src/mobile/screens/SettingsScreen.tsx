@@ -229,31 +229,31 @@ export default function SettingsScreen({
             />
             <p className="settings-note">Enlarges interface text from {TEXT_SCALE_MIN}% to {TEXT_SCALE_MAX}%. Terminal output keeps its own size.</p>
           </div>
-          <div className="settings-switch-row">
-            <div>
-              <label htmlFor="settings-reduced-motion">Reduce motion</label>
-              <p className="settings-note">Stops pulses, sheet entrances and other interface animations.</p>
-            </div>
+          <label className="settings-switch-row">
+            <span>
+              <span id="settings-reduced-motion">Reduce motion</span>
+              <span className="settings-note">Stops pulses, sheet entrances and other interface animations.</span>
+            </span>
             <input
-              id="settings-reduced-motion"
+              aria-labelledby="settings-reduced-motion"
               className="settings-switch"
               type="checkbox"
               role="switch"
               checked={display.reducedMotion}
               onChange={(e) => setDisplayPreferences({ reducedMotion: e.target.checked })}
             />
-          </div>
+          </label>
         </section>
 
         <section className="settings-section" aria-labelledby="settings-notifications-heading">
           <h2 id="settings-notifications-heading">Notifications</h2>
-          <div className="settings-switch-row">
-            <div>
-              <label htmlFor="settings-notifications">Agent needs you</label>
-              <p className="settings-note">Show a browser notification when an agent asks for you while Buildmesh is open on this device.</p>
-            </div>
+          <label className="settings-switch-row">
+            <span>
+              <span id="settings-notifications">Agent needs you</span>
+              <span className="settings-note">Show a browser notification when an agent asks for you while Buildmesh is open on this device.</span>
+            </span>
             <input
-              id="settings-notifications"
+              aria-labelledby="settings-notifications"
               className="settings-switch"
               type="checkbox"
               role="switch"
@@ -261,7 +261,7 @@ export default function SettingsScreen({
               disabled={permission === "unsupported" || permission === "denied"}
               onChange={(e) => void toggleNotifications(e.target.checked)}
             />
-          </div>
+          </label>
           {permission === "denied" && (
             <p className="settings-note">Notifications are blocked for this site. Allow them in your browser's site settings, then reload.</p>
           )}

@@ -172,13 +172,13 @@ export default function CreatePrSheet({
           autoCapitalize="off"
           autoCorrect="off"
           spellCheck={false}
-          className="field"
+          className="field create-pr-field"
           disabled={submitting}
           style={{
             width: 110,
+            minHeight: 44,
             padding: "4px 8px",
             borderRadius: 6,
-            background: "var(--surface-2)",
             fontFamily:
               '"JetBrains Mono", "Fira Code", "Cascadia Code", "Consolas", monospace',
           }}
@@ -190,8 +190,8 @@ export default function CreatePrSheet({
         onChange={(e) => setTitle(e.target.value)}
         disabled={submitting}
         data-testid="pr-title"
-        className="field"
-        style={{ background: "var(--surface-2)", marginBottom: 8 }}
+        className="field create-pr-field"
+        style={{ marginBottom: 8 }}
       />
       <textarea
         placeholder="Body (optional)"
@@ -200,9 +200,8 @@ export default function CreatePrSheet({
         rows={4}
         disabled={submitting}
         data-testid="pr-body"
-        className="field"
+        className="field create-pr-field"
         style={{
-          background: "var(--surface-2)",
           marginBottom: 12,
           resize: "vertical",
         }}

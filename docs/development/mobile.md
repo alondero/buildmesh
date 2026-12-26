@@ -595,8 +595,15 @@ A meter card answers its label in one merged row with a value column: `UsageRow`
 scan down the card lines up, and an "Unlimited" plan states its own label rather than
 floating a bare word in the meter's place.
 
-The disabled-fill and picker rules apply to the native client; the browser keeps its own
-`.btn-primary` and `.btn-ghost` from the same recipe.
+The picker rule applies to the native client; the browser keeps its own `.btn-primary`
+and `.btn-ghost` from the same recipe. DESIGN.md gives the browser's disabled look of
+[`.btn-ghost`, `.spawn-menu-item` and `.icon-btn`](../../DESIGN.md#buttons) and of
+[`.field`](../../DESIGN.md#inputs). The reason in an unavailable launch row stays
+`--text-dim`. A disabled `.field` sets `opacity: 1`, because browsers fade some disabled
+fields themselves: Chromium a `select`, iOS Safari an input or textarea.
+`tests/e2e/mobile-disabled-pressed-states-verify-smoke.spec.ts` reads the painted
+disabled state of `.btn-ghost`, `.spawn-menu-item`, `.icon-btn` and `.field` in both
+themes.
 `tests/unit/mobile-tokens-contrast.test.ts` recomputes the browser's contrast ratios
 from the stylesheet, and `tests/unit/android-token-mirror.test.ts` checks the native
 constants — including that `MeshColors.accentRest` is the accent at the alpha

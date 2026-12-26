@@ -160,6 +160,8 @@ export default function NodeOverview({
   const identity = nodeIdentity(node);
   const copyStyle = {
     marginLeft: 8,
+    minWidth: 44,
+    minHeight: 44,
     padding: "2px 8px",
     borderRadius: 6,
     border: "1px solid var(--border)",

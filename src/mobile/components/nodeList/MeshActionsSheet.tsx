@@ -76,8 +76,7 @@ function SheetButton({
     <button
       onClick={onClick}
       data-testid={testId}
-      className="card"
-      style={{ display: "block", background: "var(--surface-2)" }}
+      className="card sheet-card"
     >
       <div style={{ fontSize: textSize(14), fontWeight: 500, color: "var(--text)" }}>
         {label}

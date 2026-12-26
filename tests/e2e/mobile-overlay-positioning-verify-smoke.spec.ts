@@ -1,11 +1,8 @@
-import { readFileSync } from 'node:fs';
 import { test, expect, type Locator, type Page, type WebSocketRoute } from '@playwright/test';
+import { settled, wire } from './utils/phone';
 
 test.use({ viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true });
 
-const wire = (name: string) => JSON.parse(readFileSync(
-  new URL(`../../android/app/src/test/resources/mobile-wire/${name}.json`, import.meta.url), 'utf8',
-));
 const [node] = wire('nodes');
 const pullsFeed = wire('pulls_feed');
 const [pull] = pullsFeed.items;
@@ -127,12 +124,7 @@ async function showTogether(page: Page, wanted: typeof toasts) {
 }
 
 async function settledBox(target: Locator) {
-  await target.evaluate(async () => {
-    await Promise.allSettled(document.getAnimations()
-      .filter(animation => animation.effect?.getComputedTiming().iterations !== Infinity)
-      .map(animation => animation.finished));
-    await new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)));
-  });
+  await settled(target);
   return (await target.boundingBox())!;
 }
 
