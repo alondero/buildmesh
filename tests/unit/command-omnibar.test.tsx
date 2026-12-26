@@ -330,6 +330,15 @@ describe('CommandOmnibar — WAI-ARIA combobox semantics', () => {
     expect(options()).toHaveLength(1);
     expect(options()[0].textContent).toContain('Ask Companion');
   });
+
+  it('lists Agent History before Ask Companion for "archived"', () => {
+    render(<CommandOmnibar />);
+    openOmnibar('commands');
+    type('archived');
+    const rows = options().map((row) => row.textContent);
+    expect(rows[0]).toMatch(/^Open Agent History/);
+    expect(rows[rows.length - 1]).toMatch(/^Ask Companion/);
+  });
 });
 
 describe('CommandOmnibar — keyboard interaction', () => {

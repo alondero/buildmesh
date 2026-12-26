@@ -164,3 +164,39 @@ for (const theme of ['dark', 'light']) {
     });
   }
 }
+
+for (const scale of [100, 150]) {
+  for (const [query, tabHint] of [['', 'Ask Companion'], ['>', 'Complete']]) {
+    test(`${scale}%: every omnibar key hint is whole at 900x600 with "${tabHint}"`, async ({ page }) => {
+      await page.setViewportSize({ width: 900, height: 600 });
+      await page.addInitScript(buildInitScript(fixtures));
+      await page.addInitScript(scale => localStorage.setItem('buildmesh.text-scale', String(scale)), scale);
+      await page.goto('/');
+      await page.getByTestId('titlebar-command-search').click();
+      await page.getByRole('combobox').fill(query);
+      const footer = page.getByTestId('command-omnibar-key-hints');
+      await expect(footer).toContainText(tabHint);
+      await page.evaluate(() => Promise.allSettled(document.getAnimations()
+        .filter(animation => animation.effect?.getComputedTiming().iterations !== Infinity)
+        .map(animation => animation.finished)));
+
+      const hints = await footer.evaluate(element => {
+        const boxes = [element, element.closest('[role="dialog"]')!].map(box => box.getBoundingClientRect());
+        return [...element.querySelectorAll('span:has(> kbd)')].map(hint => {
+          const range = document.createRange();
+          range.selectNodeContents(hint);
+          const rects = [...range.getClientRects()];
+          const middles = rects.map(rect => rect.top + rect.height / 2);
+          return {
+            text: hint.textContent,
+            inside: rects.every(rect => boxes.every(box => rect.left >= box.left && rect.right <= box.right
+              && rect.top >= box.top && rect.bottom <= box.bottom)),
+            oneLine: Math.max(...middles) - Math.min(...middles) < Math.min(...rects.map(rect => rect.height)) / 2,
+          };
+        });
+      });
+      expect(hints).toEqual(['↑↓Navigate', 'CtrlTabCategory', `Tab${tabHint}`, 'EscClose', '↵Open']
+        .map(text => ({ text, inside: true, oneLine: true })));
+    });
+  }
+}

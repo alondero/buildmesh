@@ -120,7 +120,7 @@ export const PROBE_TAB_DEFINITIONS = {
     discovery: { group: 'code', order: 2 },
     command: {
       subtitle: 'Spot overlapping files and stale bases across agents before landing',
-      keywords: ['overlap', 'conflict', 'stale', 'merge', 'base ref', 'collision'],
+      keywords: ['overlap', 'conflicts', 'stale', 'merge', 'base ref', 'collision'],
     },
     icon: OverlapsIcon,
     ...probeTabAdapter(() => import('../components/Probe/MeshOverlapsTab').then(m => ({ Component: m.MeshOverlapsTab, load: m.loadMeshOverlap })), readMeshOverlap),
@@ -203,7 +203,7 @@ export const PROBE_TAB_DEFINITIONS = {
     discovery: { group: 'project', order: 1 },
     command: {
       subtitle: 'Check health, recover, and clean up branches',
-      keywords: ['repository', 'worktree', 'branch', 'git', 'prune', 'cleanup', 'maintenance'],
+      keywords: ['repository', 'worktrees', 'branches', 'git', 'prune', 'cleanup', 'maintenance'],
     },
     icon: WorktreesIcon,
     // The prune read is shared with the destination's own cache-backed hook
@@ -234,7 +234,7 @@ export const PROBE_TAB_DEFINITIONS = {
         'properties',
         'build',
         'run',
-        'worktree',
+        'worktrees',
         'base ref',
         'harness',
         'sandbox',
@@ -327,7 +327,7 @@ export const PROBE_TAB_DEFINITIONS = {
     discovery: { group: 'remember', order: 0 },
     command: {
       subtitle: 'Return to previous agent work',
-      keywords: ['archive', 'resume', 'history', 'completed', 'failed'],
+      keywords: ['archived', 'resume', 'history', 'completed', 'failed'],
     },
     icon: ArchiveIcon,
     ...probeTabAdapter(() => import('../components/Probe/AgentHistoryTab').then(m => ({ Component: m.AgentHistoryTab, load: m.loadHistory }))),

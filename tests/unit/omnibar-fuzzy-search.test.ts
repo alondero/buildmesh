@@ -39,6 +39,7 @@ import {
 } from '../../src/lib/omnibar/indexers';
 import { PROBE_TAB_DEFINITIONS, PROBE_TAB_ORDER } from '../../src/lib/probeContext';
 import { searchOmnibar } from '../../src/lib/omnibar/index';
+import { STATUS_CONFIG } from '../../src/lib/status';
 import type { AgentNode } from '../../src/types/generated/AgentNode';
 import type { Mesh } from '../../src/types/generated/Mesh';
 import type { GitHubIssue } from '../../src/types/generated/GitHubIssue';
@@ -636,6 +637,20 @@ describe('indexCommands (issue #1410 §1)', () => {
     // assert the dedicated command wins the top slot rather than the count.
     const themed = searchItems(items, 'theme');
     expect(themed[0].item.id).toBe('command:toggle-theme');
+  });
+
+  it.each([
+    [STATUS_CONFIG.archived.label, 'archive', ['sessions']],
+    ['Worktrees', 'worktree', ['properties', 'worktrees']],
+    ['Branches', 'branch', ['worktrees']],
+    ['Conflicts', 'conflict', ['overlaps']],
+  ])('lists the destination that shows "%s" first, also for "%s"', (onScreen, shortForm, tabs) => {
+    const items = indexCommands(APP_COMMANDS);
+    const expected = tabs.map((tab) => `command:probe-${tab}`);
+    for (const query of [onScreen, shortForm]) {
+      const ids = searchOmnibar(items, query).map((result) => result.item.id);
+      expect(ids.slice(0, expected.length), query).toEqual(expected);
+    }
   });
 
   it('includes the cheatsheet', () => {
