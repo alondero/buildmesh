@@ -130,6 +130,14 @@ describe('InfoTip', () => {
     expect(panel()).toBeNull();
   });
 
+  it('closes a pinned tip when a Browser page takes the focus', () => {
+    renderTip();
+    fireEvent.click(trigger());
+    expect(panel()).not.toBeNull();
+    fireEvent.blur(window);
+    expect(panel()).toBeNull();
+  });
+
   it('does not close when the click lands inside the panel', () => {
     renderTip();
     fireEvent.click(trigger());

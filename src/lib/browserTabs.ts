@@ -12,7 +12,12 @@ import { subscribeBrowserUpdates } from './streams/browserStream';
 import * as api from './tauri/browser';
 import { getAppPreferences } from './tauri/preferences';
 
-const placements = new Map<number, { bounds: BrowserBounds | null; windowSize: string }>();
+export interface BrowserPlacement {
+  bounds: BrowserBounds;
+  cutouts: BrowserBounds[];
+}
+
+const placements = new Map<number, { placement: BrowserPlacement | null; windowSize: string }>();
 const settledTabs = new Map<number, Pick<BrowserTab, 'url' | 'title'>>();
 const navigations = new Map<number, symbol>();
 const queuedPlacements = new Set<number>();
@@ -31,24 +36,28 @@ function enqueue(nodeId: number | null, work: () => Promise<void>): Promise<void
 const sameBounds = (a: BrowserBounds, b: BrowserBounds) =>
   a.x === b.x && a.y === b.y && a.width === b.width && a.height === b.height;
 
+const samePlacement = (a: BrowserPlacement, b: BrowserPlacement) =>
+  sameBounds(a.bounds, b.bounds) && a.cutouts.length === b.cutouts.length
+  && a.cutouts.every((cutout, index) => sameBounds(cutout, b.cutouts[index]));
+
 const physicalWindowSize = () =>
   [window.innerWidth, window.innerHeight].map(size => Math.round(size * window.devicePixelRatio)).join('x');
 
-export function placeBrowser(nodeId: number, bounds: BrowserBounds | null): void {
+export function placeBrowser(nodeId: number, placement: BrowserPlacement | null): void {
   const current = placements.get(nodeId);
   const windowSize = physicalWindowSize();
-  if (bounds === null ? !current?.bounds
-    : current?.bounds && current.windowSize === windowSize && sameBounds(current.bounds, bounds)) return;
-  placements.set(nodeId, { bounds, windowSize });
+  if (placement === null ? !current?.placement
+    : current?.placement && current.windowSize === windowSize && samePlacement(current.placement, placement)) return;
+  placements.set(nodeId, { placement, windowSize });
   if (queuedPlacements.has(nodeId)) return;
   queuedPlacements.add(nodeId);
   void enqueue(nodeId, async () => {
     queuedPlacements.delete(nodeId);
-    const wanted = placements.get(nodeId)?.bounds;
+    const wanted = placements.get(nodeId)?.placement;
     const url = useBrowserStore.getState().tabs[nodeId]?.url;
     if (wanted === undefined || !url) return;
     if (wanted === null) await api.hideBrowser(nodeId);
-    else await api.showBrowser(nodeId, url, wanted);
+    else await api.showBrowser(nodeId, url, wanted.bounds, wanted.cutouts);
   });
 }
 

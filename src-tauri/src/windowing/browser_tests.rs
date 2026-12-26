@@ -30,6 +30,23 @@ fn bounds_never_leave_the_window_or_collapse() {
 }
 
 #[test]
+fn cutouts_are_measured_from_the_page_corner() {
+    let bounds = |x, y, width, height| BrowserBounds {
+        x,
+        y,
+        width,
+        height,
+    };
+    let page = bounds(0.25, 0.1, 0.5, 0.8);
+    let client = PhysicalSize::new(1600, 1000);
+    assert_eq!(
+        cutout_edges(page, &[bounds(0.5, 0.3, 0.25, 0.2)], client),
+        [[400, 200, 800, 400]]
+    );
+    assert!(cutout_edges(page, &[], client).is_empty());
+}
+
+#[test]
 fn only_web_pages_and_files_can_be_opened() {
     for url in [
         "https://example.com",
