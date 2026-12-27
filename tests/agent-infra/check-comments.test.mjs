@@ -85,6 +85,8 @@ test('keeps the allowance per file and rejects reintroductions after the base ad
   write('new.ts', '// legacy\nexport const n = 1;\n');
   mkdirSync(join(root, 'docs'));
   write('docs/sample.ts', '// example\n');
+  mkdirSync(join(root, 'src-tauri', 'vendor', 'crate'), { recursive: true });
+  write('src-tauri/vendor/crate/lib.rs', '// vendored\nfn vendored() {}\n');
   const violations = ['new.ts:1: new source comment', 'old.rs:2: new source comment'];
   assert.deepEqual(await checkComments(root, base), violations);
   git('add', 'new.ts');

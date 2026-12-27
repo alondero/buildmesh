@@ -18,8 +18,9 @@ A new file starts with no comment allowance.
 Moving a comment to another file, editing it or introducing a duplicate fails
 the lint. Once a removal reaches the base, reintroducing that comment fails.
 
-Committed generated bindings, Gradle's distributed wrapper scripts and
-documentation are outside the source lint. Existing tool directives can be
+Committed generated bindings, vendored third-party source under
+`src-tauri/vendor/`, Gradle's distributed wrapper scripts and documentation are
+outside the source lint. Existing tool directives can be
 removed along with the settings or code that depend on them. Shell shebangs
 retain their interpreter-selection role.
 

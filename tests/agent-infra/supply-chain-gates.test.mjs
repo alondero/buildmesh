@@ -741,6 +741,18 @@ test('rust advisories: a rustix pre-release below 1.1.6 stays affected (issue #2
   assert.equal(compareSemver('1.7.0+meta', '1.7.0'), 0);
 });
 
+test('rust advisories: zbus stays patched for RUSTSEC-2026-0724 (issue #3491)', () => {
+  const lock = fs.readFileSync(path.join(repoRoot, 'src-tauri', 'Cargo.lock'), 'utf8');
+  const zbus = lockPackageVersions(lock, 'zbus');
+  assert.ok(zbus.length > 0, 'expected zbus in Cargo.lock');
+  for (const version of zbus) {
+    assert.ok(
+      compareSemver(version, '6.9.0') >= 0,
+      `zbus ${version} is inside RUSTSEC-2026-0724 (<6.9.0)`,
+    );
+  }
+});
+
 test('rust advisories: pin-project-lite stays at a non-yanked soundness-fixed release', () => {
   const lockFiles = ['src-tauri/Cargo.lock', 'src-tauri/proc-macros/Cargo.lock'];
   const lockedVersions = [];

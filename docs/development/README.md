@@ -226,7 +226,8 @@ to the area's owner document from the [architecture index](../knowledge-primer.m
 Keep existing tool directives until their dependency can be removed. An empty
 `catch` block is allowed without a marker comment. The check covers authored TypeScript, JavaScript,
 Rust, Kotlin, stylesheets, markup, shell scripts, and configuration including
-YAML and TOML. [ADR 0061](../adr/0061-source-comment-ratchet.md) records the
+YAML and TOML; vendored third-party source under `src-tauri/vendor/` is excluded.
+[ADR 0061](../adr/0061-source-comment-ratchet.md) records the
 trade-offs and source exclusions.
 
 ## Common change checklists

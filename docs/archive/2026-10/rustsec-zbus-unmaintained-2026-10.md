@@ -1,5 +1,11 @@
 # `zvariant` and `zbus_names` unmaintained advisories (issue #2444), 17 October 2026
 
+> Superseded on 2026-12-27 (issue #3491): RUSTSEC-2026-0724 made `zbus` before
+> 6.9.0 a vulnerability, so the exceptions below were removed and
+> `tauri-plugin-opener` is vendored with its D-Bus path on `zbus` 6.9. See
+> `src-tauri/vendor/tauri-plugin-opener/README.md` and the current
+> `.github/rustsec-exceptions.json`.
+
 Historical investigation, not the current contract. The maintained policy is
 [RustSec advisory policy](../../development/supply-chain.md#rustsec-advisory-policy),
 and the reusable rule is its

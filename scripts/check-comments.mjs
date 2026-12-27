@@ -35,6 +35,7 @@ const languages = new Map();
 
 function languageFor(path) {
   if (path.startsWith('docs/') || path.startsWith('src/types/generated/')
+      || path.startsWith('src-tauri/vendor/')
       || ['android/gradlew', 'android/gradlew.bat'].includes(path)) return null;
   const extension = extname(path) || basename(path);
   if (lexicalPatterns.has(extension) || extension === '.yml' || extension === '.yaml') return extension;
