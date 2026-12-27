@@ -56,6 +56,7 @@ import { startBrowserTabs } from './lib/browserTabs';
 import { addToast, dismissToast, useToastStore } from './stores/toastStore';
 import type { CircuitNotificationPayload } from './types/generated/CircuitEvents';
 import { watchMeshRooms } from './stores/meshRoomStore';
+import { watchPresence } from './stores/relayPresenceStore';
 import { watchRelay } from './stores/relayStore';
 import './App.css';
 
@@ -90,6 +91,7 @@ function ProbePanelSkeleton() {
 function App() {
   useEffect(watchMeshRooms, []);
   useEffect(watchRelay, []);
+  useEffect(watchPresence, []);
   // Issue #1246 — select actions individually. Subscribing to the bare
   // store (no selector) subscribes the component to the *entire* state
   // object, so every patchAgentNode (attention flip, status update, etc.)

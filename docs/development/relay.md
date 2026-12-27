@@ -180,6 +180,12 @@ counts. It does not read `relay_messages` and makes no model call.
   or the name of its source node, followed by the step that started last.
 - A paused run's card carries `runId` and the Circuit's name, so a client can
   open the run.
+- **Finished**: every stopped node that has said something, newest first, with
+  its last message whole. `sinceMs` is when it said it or when its turn ended,
+  whichever is later; an Enter that started no turn does not count. It is never the plain status change, which a restart or a
+  resume rewrites. A node in `error` or `lost` carries its error text and the
+  time of that status. Terminals and the nodes of a live or paused Circuit Run
+  are left out. Android ignores the field.
 - **Active**: a Mesh with a live node or a live Circuit Run.
 - **Idle**: every other Mesh, by name only.
 
@@ -198,6 +204,35 @@ for it. It counts finished turns, merged and opened pull requests, questions,
 failures and Circuit outcomes over the last 24 hours from the Channel. It has
 no commit counts. Companion's baseline uses it; the desktop does not call
 `relay_digest`.
+
+## The briefing
+
+After an absence the desktop shows what changed. `src/lib/relayBriefing.ts`
+holds the rules as pure functions; `src/stores/relayPresenceStore.ts` feeds
+them input and saves the result in local storage
+(`buildmesh.relay.presence.v1`), so it outlives a restart. No model is called.
+
+- **Leaving**: 30 minutes (`AWAY_MS`) without a click, key press, scroll or
+  window focus in Buildmesh. Mouse movement does not count, nor does focus that
+  the app moves between its own controls. The briefing starts
+  at the last input.
+- **Coming back**: the next input, or starting the app. It waits 300 ms so that
+  the page does not move under the click.
+- **Finished**: said its last message after the start, less 15 minutes
+  (`LEAVING_MS`). Anything older is counted in one line. A node that stopped
+  under two minutes ago (`SETTLE_MS`) is still listed as going.
+- **Caught up**: every finished node was opened, was on screen in Workspace
+  while the person did something, or works again (a node
+  that is only starting, as when the app resumes them, does not count); or five minutes of input in
+  Relay (`READ_MS`), a pause counting for at most one; or **Fold**. Time with a
+  draft in the composer does not count, so the page does not fold mid-sentence. The
+  folded line goes 30 minutes later.
+- **Dropping in**: when the person leaves again without catching up and stayed
+  under 30 minutes, the next briefing keeps the first start and what was seen.
+
+Known gaps: a node that a restart interrupted mid-turn is listed as finished
+with the last thing it said, and an absence is per desktop, so the Android app
+neither shows a briefing nor counts as being present.
 
 ## Circuit Run outcomes
 
@@ -227,7 +262,8 @@ promoted copy too.
 |---|---|
 | Event types, Full messages and the one-Mesh picker | `RelayStreamHeader` in `RelayStreamPane.tsx` |
 | Needs You and stalled lines | `RelayAttention.tsx` |
-| Working count and list | `RelayWorking.tsx`; a node's text is its newest update in the timeline, then the rollup's text |
+| Briefing after an absence | `RelayBriefing.tsx` (see [The briefing](#the-briefing)) |
+| Working count and list | `RelayWorking.tsx`, hidden while the briefing is open; a node's text is its newest update in the timeline, then the rollup's text |
 | Timeline rows | `RelayRow.tsx`, one row shape for every category; `rowSources` in `relayText.ts` decides which rows name their source and which start a new rail |
 | Event icons | `RelayIcon.tsx` |
 | Mesh and node names | `RelaySource.tsx`: a Mesh opens its Channel, a node opens in Workspace, a run opens in the Circuits Probe |
@@ -237,6 +273,12 @@ header. An empty choice means everything. The types, the Mesh and **Full
 messages** are saved in local storage (`buildmesh.relay.view.v1`); a saved Mesh
 that no longer exists is ignored. The timeline draws the newest 200 matching
 rows and adds 200 for each **Show earlier**.
+
+While there is a briefing, a line marks where the person left, and an open one
+scrolls the timeline to that line whenever Relay opens. The timeline then draws at most 1,000 rows
+to reach it. **Finished:** marks the row whose id is the `messageId` of a node in
+the rollup's `finished`, so it goes when that node works again, and a last
+message too short to be promoted has no row to mark.
 
 A send clears the Mesh picker, and clears the event types unless **Messages** is
 one of them, so the message just sent is shown.
@@ -352,7 +394,8 @@ title bar. `Ctrl+Alt+R` (`⌘⌥R` on macOS) toggles the mode.
 
 ```bash
 npx vitest run tests/unit/relay-routing.test.ts tests/unit/relay-store.test.ts \
-  tests/unit/relay-desk.test.tsx tests/unit/relay-shell-mode.test.ts
+  tests/unit/relay-desk.test.tsx tests/unit/relay-shell-mode.test.ts \
+  tests/unit/relay-presence.test.ts
 ```
 
 From `src-tauri/`: `cargo test --lib relay`.

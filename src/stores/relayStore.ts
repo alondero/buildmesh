@@ -284,7 +284,10 @@ export function watchRelay(): () => void {
         scheduleUnreadRefresh();
       });
       await add<null>('relay-reset', () => { void reloadRelay(); });
-      await add<unknown>('mesh-room-message', () => scheduleUnreadRefresh());
+      await add<unknown>('mesh-room-message', () => {
+        scheduleUnreadRefresh();
+        scheduleRollupRefresh();
+      });
     } catch {
       cleanups.forEach(cleanup => cleanup());
       cleanups.length = 0;

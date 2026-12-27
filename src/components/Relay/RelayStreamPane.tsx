@@ -6,10 +6,15 @@ import {
 } from '../../stores/relayStore';
 import type { ActionDecisions } from '../Mesh/chat/ChatActionCard';
 import { Divider } from '../Mesh/chat/ChatFeed';
+import { isFailed, isSettled } from '../../lib/relayBriefing';
+import { useRelayPresence } from '../../stores/relayPresenceStore';
+import { leftAt } from './RelayBriefing';
 import { RelayRow } from './RelayRow';
 import { rowSources } from './relayText';
 
 const PAGE = 200;
+const LEAD_IN = 5;
+const MOST_AT_ONCE = 1000;
 const quietButton = 'min-h-6 min-w-6 rounded-md border border-border-default px-2 text-meta text-text-primary hover:bg-bg-card-hover';
 
 const toggleClass = (on: boolean) => `min-h-6 rounded-md border px-2 text-meta ${on
@@ -56,7 +61,7 @@ export function RelayStreamHeader() {
   </header>;
 }
 
-export function RelayStreamPane() {
+export function RelayStreamPane({ now }: { now: Date }) {
   const messages = useRelayStore(state => state.messages);
   const kinds = useRelayStore(state => state.kinds);
   const fullMessages = useRelayStore(state => state.fullMessages);
@@ -69,12 +74,22 @@ export function RelayStreamPane() {
   const heightBeforeOlder = useRef<number | null>(null);
   const [away, setAway] = useState(false);
   const [limit, setLimit] = useState(PAGE);
+  const from = useRelayPresence(state => state.briefing?.from);
+  const backAt = useRelayPresence(state => state.briefing?.open ? state.briefing.backAt : undefined);
+  const left = useRef<HTMLDivElement>(null);
+  const openedAt = useRef<number | undefined>(undefined);
+  const finishes = useRelayStore(state => state.rollup?.finished);
+  const finished = useMemo(() => new Set((finishes ?? [])
+    .filter(finish => !isFailed(finish) && isSettled(finish, now.getTime())).map(finish => finish.messageId)), [finishes, now]);
 
   const matching = useMemo(
     () => messages.filter(message => matchesKinds(message, kinds) && (meshFilter === null || message.meshId === meshFilter)),
     [messages, kinds, meshFilter],
   );
-  const shown = matching.slice(-limit);
+  const firstSince = from === undefined ? -1 : matching.findIndex(entry => entry.message.at > from);
+  const since = firstSince < 1 ? 0 : matching.length - firstSince;
+  const shown = matching.slice(-Math.max(limit, since === 0 ? 0 : Math.min(since + LEAD_IN, MOST_AT_ONCE)));
+  const leftBefore = since === 0 ? undefined : matching[firstSince].message.id;
   const sources = rowSources(shown);
 
   const activeTaskId = companionRunning(task) ? task?.id ?? null : null;
@@ -87,6 +102,15 @@ export function RelayStreamPane() {
   }), [activeTaskId, awaitingTaskId, awaitingMessageId]);
 
   const last = shown[shown.length - 1];
+  useLayoutEffect(() => {
+    if (!loaded || backAt === undefined || openedAt.current === backAt) return;
+    openedAt.current = backAt;
+    const element = scroller.current;
+    if (!element || !left.current) return;
+    atBottom.current = false;
+    element.scrollTop += left.current.getBoundingClientRect().top - element.getBoundingClientRect().top;
+    setAway(element.scrollHeight - element.scrollTop - element.clientHeight >= 48);
+  }, [loaded, backAt]);
   useLayoutEffect(() => {
     const element = scroller.current;
     if (element && atBottom.current) element.scrollTop = element.scrollHeight;
@@ -135,7 +159,8 @@ export function RelayStreamPane() {
                 const newDay = index === 0 || new Date(message.at).toDateString() !== new Date(shown[index - 1].message.at).toDateString();
                 return <li key={message.id}>
                   {newDay && <Divider>{new Date(message.at).toLocaleDateString(undefined, { weekday: 'short', month: 'short', day: 'numeric', year: 'numeric' })}</Divider>}
-                  <RelayRow entry={entry} named={sources.get(message.id)!.named} startsRun={sources.get(message.id)!.startsRun} decisions={decisions} fullMessages={fullMessages} />
+                  {message.id === leftBefore && <div ref={left} data-testid="relay-left"><Divider>You left at {leftAt(from!, now)}</Divider></div>}
+                  <RelayRow entry={entry} finished={finished.has(message.id)} named={sources.get(message.id)!.named} startsRun={sources.get(message.id)!.startsRun} decisions={decisions} fullMessages={fullMessages} />
                 </li>;
               })}
             </ol>

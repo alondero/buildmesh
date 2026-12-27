@@ -22,6 +22,7 @@ interface RelayRowProps {
   fullMessages: boolean;
   named: boolean;
   startsRun: boolean;
+  finished?: boolean;
 }
 
 function iconOf({ category, resolvedAt, message }: RelayMessage): RelayIconKind {
@@ -49,7 +50,7 @@ const LABEL_COLOR: Partial<Record<RelayIconKind, string>> = {
   failed: 'text-status-error-strong',
 };
 
-function Message({ entry, fullMessages, label }: Pick<RelayRowProps, 'entry' | 'fullMessages'> & { label?: string }) {
+export function Message({ entry, fullMessages, label, finished }: Pick<RelayRowProps, 'entry' | 'fullMessages' | 'finished'> & { label?: string }) {
   const { message } = entry;
   const [open, setOpen] = useState(false);
   const bodyId = useId();
@@ -57,7 +58,7 @@ function Message({ entry, fullMessages, label }: Pick<RelayRowProps, 'entry' | '
   const short = headline.length <= HEADLINE_CHARS && !message.text.trim().includes('\n');
   const expanded = !short && (open || fullMessages);
   const node = useAgentNodeStore(state => message.nodeId === undefined ? undefined : state.nodesById[message.nodeId]);
-  const labelColor = LABEL_COLOR[iconOf(entry)] ?? 'text-text-primary';
+  const labelColor = finished ? 'text-status-success-strong' : LABEL_COLOR[iconOf(entry)] ?? 'text-text-primary';
   const [lead, rest] = iconOf(entry) === 'waiting' ? [headline, ''] : splitLead(headline);
   const summary = <>
     {label && <span className={`font-semibold ${labelColor}`}>{label} </span>}
@@ -140,7 +141,7 @@ function contentOf(props: RelayRowProps): ReactNode {
       label={entry.resolvedAt === undefined ? 'Needs you:' : 'Asked:'} />;
   }
   return <>
-    <Message {...props} label={category === 'failed' ? 'Stopped:' : undefined} />
+    <Message {...props} label={category === 'failed' ? 'Stopped:' : props.finished ? 'Finished:' : undefined} />
     {message.receipt && <p className="text-micro text-status-warning-strong">{message.receipt}</p>}
   </>;
 }

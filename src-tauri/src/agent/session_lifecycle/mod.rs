@@ -1149,6 +1149,8 @@ pub fn submit_needs_confirmation(prior: SessionStatus, harness_confirms: bool) -
     harness_confirms && prior == SessionStatus::Ready
 }
 
+pub(crate) const NO_TURN_STARTED: &str = "submitted input started no turn";
+
 /// The confirmation window elapsed. If the row still holds exactly the
 /// envelope the keystroke stored, no observation followed it — the Enter
 /// started no turn (an empty prompt, a local slash command, a dialog
@@ -1163,7 +1165,7 @@ pub fn on_submit_unconfirmed(
         LifecycleKind::TurnCompleted,
         SessionStatus::Ready,
         &HookSignalDetail::default(),
-        "submitted input started no turn",
+        NO_TURN_STARTED,
     );
     if !sink.commit_lifecycle_if_current(&mut payload, submitted.status, &submitted.timestamp)? {
         return Ok(false);

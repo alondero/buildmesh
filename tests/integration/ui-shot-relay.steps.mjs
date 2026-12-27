@@ -53,7 +53,7 @@ function scenario() {
       status: 'running', text: tasks[offset] ?? '', sinceMs: now - (4 + offset * 3) * minute,
     })),
   ];
-  const rollup = { generatedAt: now, needsYou, stalled, working, active, idle, relayUnread: 0 };
+  const rollup = { generatedAt: now, needsYou, stalled, working, finished: [], active, idle, relayUnread: 0 };
 
   const promoted = (seq, category, meshIndex, message, extra = {}) => ({
     seq, category, meshId: meshIndex + 1, sourceMessageId: message.id, ...extra,
@@ -109,6 +109,23 @@ function scenario() {
     said(16, 6, 4, 'All checks are green: 152 unit tests, lint and both builds. One macOS title bar test still expected the old five-button group, so I am fixing it and the browser test that referenced the removed controls, then re-running before I open the pull request.'),
   ];
 
+  if (window.__relayBriefing) {
+    const finish = (index, minutesAgo, text, status = 'ready') => ({ key: `finished/${100 + index}`, meshId: index + 1, meshName: meshes[index].name, nodeId: 100 + index,
+      name: work[index], status, text, sinceMs: now - minutesAgo * minute });
+    rollup.finished = [
+      { ...finish(6, 4, stream.at(-1).message.text), messageId: stream.at(-1).message.id },
+      finish(7, 41, 'All 212 broken links are fixed. 14 pointed at pages that no longer exist, so I removed them.\n\nThe pull request is open.'),
+      finish(8, 60, 'Button tokens are ready. Do you want the old names kept as aliases?'),
+      finish(12, 45, 'The session ended with an error', 'error'),
+      finish(16, 9 * 24 * 60, 'The runner image is ready. Waiting for the new registry before I switch it over.'),
+      finish(17, 30 * 60, 'The funnel query is documented.'),
+    ];
+    const stopped = new Set(rollup.finished.map(entry => entry.nodeId));
+    rollup.working = working.filter(entry => !stopped.has(entry.nodeId)).slice(0, 4);
+    for (const node of nodes) if (stopped.has(node.id)) node.status = node.id === 112 ? 'error' : 'ready';
+    localStorage.setItem('buildmesh.relay.presence.v1', JSON.stringify({ lastInputAt: now - 85 * minute, briefing: null }));
+  }
+
   const mock = window.__BUILDMESH_MOCK__;
   window.__relayCalls = [];
   const call = name => { window.__relayCalls.push(name); };
@@ -156,6 +173,7 @@ async function sourceBoxes(stream) {
 export default async function ({ page }) {
   const shot = process.env.RELAY_SHOT ?? 'dark';
   await page.setViewportSize({ width: 1440, height: 900 });
+  if (shot.startsWith('briefing')) await page.addInitScript(() => { window.__relayBriefing = true; });
   await page.addInitScript(scenario);
   await page.reload({ waitUntil: 'domcontentloaded' });
 
@@ -169,6 +187,22 @@ export default async function ({ page }) {
   await desk.waitFor();
   assert.equal(await relayToggle.getAttribute('aria-pressed'), 'true');
   if (shot === 'light') await setTheme(page, 'light');
+
+  if (shot.startsWith('briefing')) {
+    if (shot === 'briefing-light') await setTheme(page, 'light');
+    const briefing = page.getByRole('region', { name: 'While you were away' });
+    for (const name of ['3 finished', '1 stopped with an error', '4 still going']) await briefing.getByRole('region', { name }).waitFor();
+    await briefing.getByRole('button', { name: '2 older nodes, nothing new' }).waitFor();
+    const line = await page.getByTestId('relay-left').boundingBox();
+    const box = await page.getByTestId('relay-stream').boundingBox();
+    assert.ok(line.y >= box.y - 1 && line.y < box.y + 60, `the timeline opens where the person left: ${line.y} against ${box.y}`);
+    assert.ok(box.height > 150, `the timeline stays usable under the briefing: ${box.height}`);
+    assert.equal(await page.getByRole('log', { name: 'Relay messages' }).locator('[data-category]').count(), 20, 'no timeline row is collapsed');
+    if (shot === 'briefing-narrow') await page.setViewportSize({ width: 900, height: 900 });
+    assert.equal(await desk.evaluate(element => element.scrollWidth - element.clientWidth), 0, 'nothing scrolls sideways');
+    console.log(`PASS: Relay (${shot}) - briefing after 85 minutes away`);
+    return;
+  }
 
   assert.equal(await page.getByTestId('relay-rollup').count(), 0, 'Relay has no Mesh list of its own');
   await page.locator('#mesh-item-name-1').waitFor();

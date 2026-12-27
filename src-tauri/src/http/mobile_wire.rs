@@ -675,7 +675,9 @@ fn relay_stream() -> crate::models::RelayStreamPage {
 }
 
 fn relay_rollup() -> crate::models::FleetRollup {
-    use crate::models::{RollupCard, RollupMesh, RollupSignal, RollupWork, RollupWorkKind};
+    use crate::models::{
+        RollupCard, RollupFinish, RollupMesh, RollupSignal, RollupWork, RollupWorkKind,
+    };
     crate::models::FleetRollup {
         generated_at: 1_793_794_000_000,
         needs_you: vec![RollupCard {
@@ -713,6 +715,17 @@ fn relay_rollup() -> crate::models::FleetRollup {
             status: "running".to_string(),
             text: "Running the suite".to_string(),
             since_ms: 1_793_793_800_000,
+        }],
+        finished: vec![RollupFinish {
+            key: "finished/19".to_string(),
+            mesh_id: 3,
+            mesh_name: "Buildmesh".to_string(),
+            node_id: 19,
+            name: "Third agent".to_string(),
+            status: "ready".to_string(),
+            text: "The suite passes.".to_string(),
+            message_id: Some("m/3/transcript/19/1793793500000".to_string()),
+            since_ms: 1_793_793_500_000,
         }],
         active: Vec::new(),
         idle: vec![RollupMesh {

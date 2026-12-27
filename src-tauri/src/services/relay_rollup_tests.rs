@@ -499,3 +499,177 @@ fn the_companion_baseline_names_the_fleet_and_stays_inside_its_size_limit() {
         "Which parser?"
     );
 }
+
+fn word(at: i64, text: &str) -> LastWord {
+    LastWord {
+        message_id: format!("transcript/1/{at}"),
+        text: text.to_string(),
+        at,
+    }
+}
+
+#[test]
+fn a_stopped_node_is_listed_with_its_last_message_and_when_it_said_it() {
+    let _db = isolated();
+    let mesh = db::create_mesh("api", "C:/rollup-finished").unwrap();
+    let old = seeded_node(mesh.id, "waits-a-week", SessionStatus::Ready);
+    let recent = seeded_node(mesh.id, "just-done", SessionStatus::Ready);
+    let silent = seeded_node(mesh.id, "never-spoke", SessionStatus::Ready);
+    let busy = seeded_node(mesh.id, "busy", SessionStatus::Running);
+    let piloted = seeded_node(mesh.id, "in-a-run", SessionStatus::Ready);
+    let week = 7 * 24 * 60 * 60 * 1000;
+    let mut inputs = one_mesh(vec![
+        old.clone(),
+        recent.clone(),
+        silent,
+        busy.clone(),
+        piloted.clone(),
+    ]);
+    for (node, at) in [
+        (&old, NOW - week),
+        (&recent, NOW - 5 * 60_000),
+        (&busy, NOW),
+        (&piloted, NOW),
+    ] {
+        inputs.last_words.insert(node.id, word(at, "Done."));
+    }
+    inputs.live_run_nodes = vec![piloted.id];
+
+    let finished = project(&inputs, &ActivityTracker::default(), NOW).finished;
+
+    assert_eq!(
+        finished
+            .iter()
+            .map(|finish| (finish.node_id, finish.since_ms))
+            .collect::<Vec<_>>(),
+        [(recent.id, NOW - 5 * 60_000), (old.id, NOW - week)],
+        "newest first; a status written a minute ago does not make the old node recent"
+    );
+    assert_eq!(finished[0].text, "Done.");
+    assert_eq!(
+        finished[0].message_id.as_deref(),
+        Some(format!("m/{}/transcript/1/{}", mesh.id, NOW - 5 * 60_000).as_str())
+    );
+}
+
+#[test]
+fn a_failed_node_is_listed_with_its_error_not_its_last_message() {
+    let _db = isolated();
+    let mesh = db::create_mesh("api", "C:/rollup-failed").unwrap();
+    let mut node = seeded_node(mesh.id, "broke", SessionStatus::Error);
+    let detail = HookSignalDetail {
+        message: Some("The login expired".to_string()),
+        ..Default::default()
+    };
+    node.lifecycle = Some(LifecycleChangedPayload::new(
+        node.id,
+        LifecycleKind::Error,
+        SessionStatus::Error,
+        &detail,
+        "",
+    ));
+    let mut inputs = one_mesh(vec![node.clone()]);
+    inputs
+        .last_words
+        .insert(node.id, word(NOW - 600_000, "Working on it"));
+
+    let finished = project(&inputs, &ActivityTracker::default(), NOW).finished;
+
+    assert_eq!(finished[0].text, "The login expired");
+    assert_eq!(finished[0].status, "error");
+    assert_eq!(finished[0].since_ms, NOW - 60_000);
+    assert_eq!(finished[0].message_id, None);
+}
+
+#[test]
+fn the_rollup_reads_last_messages_and_live_run_nodes_from_the_database() {
+    let _db = isolated();
+    let mesh = db::create_mesh("api", "C:/rollup-finished-db").unwrap();
+    let done = seeded_node(mesh.id, "done", SessionStatus::Ready);
+    let piloted = seeded_node(mesh.id, "piloted", SessionStatus::Ready);
+    let source = seeded_node(mesh.id, "source", SessionStatus::Ready);
+    for node in [&done, &piloted, &source] {
+        db::update_agent_node_status(node.id, SessionStatus::Ready).unwrap();
+        for at in [NOW - 2000, NOW - 1000] {
+            let mut message = said(
+                &format!("transcript/{}/{at}", node.id),
+                at,
+                &format!("Said at {at}"),
+            );
+            message.node_id = Some(node.id);
+            db::append_room_message(mesh.id, &message, false, &[]).unwrap();
+        }
+    }
+    let circuit = db::create_autopilot_circuit(
+        mesh.id,
+        "Review",
+        "",
+        &crate::circuit::model::CircuitGraph::walking_skeleton("review")
+            .to_json()
+            .unwrap(),
+    )
+    .unwrap();
+    let live = db::create_circuit_run(circuit.id, mesh.id, "manual:1", "{}").unwrap();
+    db::set_circuit_run_state(live, "running").unwrap();
+    db::write_conn()
+        .execute(
+            "INSERT INTO autopilot_circuit_run_steps (run_id, node_id, agent_node_id, status)
+             VALUES (?1, 'review', ?2, 'running')",
+            [live, piloted.id],
+        )
+        .unwrap();
+    db::write_conn()
+        .execute(
+            "UPDATE autopilot_circuit_runs SET source_agent_node_id = ?2 WHERE id = ?1",
+            [live, source.id],
+        )
+        .unwrap();
+
+    let finished = rollup(NOW).unwrap().finished;
+
+    assert_eq!(finished.len(), 1);
+    assert_eq!(finished[0].node_id, done.id);
+    assert_eq!(finished[0].text, format!("Said at {}", NOW - 1000));
+    assert_eq!(finished[0].since_ms, NOW - 1000);
+}
+
+#[test]
+fn a_turn_that_ended_dates_a_finish_and_an_enter_that_started_none_does_not() {
+    let _db = isolated();
+    let mesh = db::create_mesh("api", "C:/rollup-turn-ended").unwrap();
+    let node = seeded_node(mesh.id, "node", SessionStatus::Ready);
+    let since = |message: &str| {
+        let mut node = node.clone();
+        let mut event = LifecycleChangedPayload::new(
+            node.id,
+            LifecycleKind::TurnCompleted,
+            SessionStatus::Ready,
+            &HookSignalDetail::default(),
+            message,
+        );
+        event.timestamp = chrono::DateTime::from_timestamp_millis(NOW - 5000)
+            .unwrap()
+            .to_rfc3339();
+        node.lifecycle = Some(event);
+        let mut inputs = one_mesh(vec![node.clone()]);
+        inputs
+            .last_words
+            .insert(node.id, word(NOW - 600_000, "Done."));
+        project(&inputs, &ActivityTracker::default(), NOW).finished[0].since_ms
+    };
+
+    assert_eq!(since("Turn completed"), NOW - 5000);
+    assert_eq!(since(NO_TURN_STARTED), NOW - 600_000);
+}
+
+#[test]
+fn last_words_keeps_nodes_with_a_common_id_prefix_apart() {
+    let _db = isolated();
+    let mesh = db::create_mesh("api", "C:/rollup-prefix").unwrap();
+    for (node, at) in [(5, 1), (5, 2), (50, 3), (51, 4)] {
+        let message = said(&format!("transcript/{node}/{at}"), at, &format!("{node}"));
+        db::append_room_message(mesh.id, &message, false, &[]).unwrap();
+    }
+    let words = db::last_words(&[(mesh.id, 5), (mesh.id, 50), (mesh.id, 6)]).unwrap();
+    assert_eq!((words[&5].at, words[&50].at, words.len()), (2, 3, 2));
+}

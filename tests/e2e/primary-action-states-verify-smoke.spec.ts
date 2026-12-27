@@ -45,7 +45,7 @@ const fixtures = {
   mesh_room_post: { changed: false, dropped: [] },
   companion_get_active_task: waitingTask,
   relay_stream: { messages: [], latestSeq: 0 },
-  relay_rollup: { generatedAt: now, needsYou: [], stalled: [], working: [], active: [], idle: [], relayUnread: 0 },
+  relay_rollup: { generatedAt: now, needsYou: [], stalled: [], working: [], finished: [], active: [], idle: [], relayUnread: 0 },
   relay_unread: { relay: 0, meshes: [] },
   relay_mark_read: null,
 };

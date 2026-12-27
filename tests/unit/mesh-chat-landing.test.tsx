@@ -57,7 +57,7 @@ const relay = vi.hoisted(() => {
       }))),
     })),
     relayStream: vi.fn(async () => ({ messages: [], latestSeq: 0 })),
-    relayRollup: vi.fn(async () => ({ generatedAt: 0, needsYou: [], stalled: [], active: [], idle: [], relayUnread: 0 })),
+    relayRollup: vi.fn(async () => ({ generatedAt: 0, needsYou: [], stalled: [], working: [], finished: [], active: [], idle: [], relayUnread: 0 })),
   };
 });
 vi.mock('../../src/lib/tauri/relay', () => relay);

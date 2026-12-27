@@ -1,3 +1,5 @@
+use std::collections::HashMap;
+
 use rusqlite::{params, Connection, OptionalExtension};
 
 use crate::models::{RelayCategory, RelayMessage, RoomEvent, RoomMessage};
@@ -426,4 +428,57 @@ pub fn meshes_with_live_circuit_runs() -> SqlResult<Vec<i64>> {
     )?;
     let rows = stmt.query_map([], |row| row.get(0))?;
     rows.collect()
+}
+
+pub fn live_circuit_run_nodes() -> SqlResult<Vec<i64>> {
+    let conn = read_conn()?;
+    let mut stmt = conn.prepare(
+        "SELECT source_agent_node_id FROM autopilot_circuit_runs
+          WHERE state IN ('pending', 'running', 'paused') AND source_agent_node_id IS NOT NULL
+         UNION
+         SELECT s.agent_node_id FROM autopilot_circuit_run_steps s
+           JOIN autopilot_circuit_runs r ON r.id = s.run_id
+          WHERE r.state IN ('pending', 'running', 'paused') AND s.agent_node_id IS NOT NULL",
+    )?;
+    let rows = stmt.query_map([], |row| row.get(0))?;
+    rows.collect()
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct LastWord {
+    pub message_id: String,
+    pub text: String,
+    pub at: i64,
+}
+
+pub fn last_words(nodes: &[(i64, i64)]) -> SqlResult<HashMap<i64, LastWord>> {
+    let conn = read_conn()?;
+    let mut stmt = conn.prepare(
+        "SELECT message_id, text, at FROM mesh_room_messages
+         WHERE mesh_id = ?1 AND message_id >= ?2 AND message_id < ?3
+         ORDER BY +at DESC, id DESC LIMIT 1",
+    )?;
+    let mut words = HashMap::new();
+    for (mesh_id, node_id) in nodes {
+        let word = stmt
+            .query_row(
+                params![
+                    mesh_id,
+                    format!("transcript/{node_id}/"),
+                    format!("transcript/{node_id}0")
+                ],
+                |row| {
+                    Ok(LastWord {
+                        message_id: row.get(0)?,
+                        text: row.get(1)?,
+                        at: row.get(2)?,
+                    })
+                },
+            )
+            .optional()?;
+        if let Some(word) = word {
+            words.insert(*node_id, word);
+        }
+    }
+    Ok(words)
 }

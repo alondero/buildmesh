@@ -44,7 +44,7 @@ export function mentionFor(card: Pick<RollupCard, 'meshName' | 'nodeName' | 'nod
   return card.nodeId === undefined ? `@${card.meshName}` : `@${card.meshName}/${card.nodeName}`;
 }
 
-export function draftAnswer(card: RollupCard, choice: string): void {
+export function draftAnswer(card: Pick<RollupCard, 'meshName' | 'nodeName' | 'nodeId'>, choice: string): void {
   updateRelayComposer({ draft: `${mentionFor(card)} ${escapeDraft(choice)}`, composerError: '', composerNotice: '' });
 }
 

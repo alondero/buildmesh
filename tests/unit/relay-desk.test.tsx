@@ -6,6 +6,7 @@ import { ShellModeSwitch } from '../../src/components/TitleBar/ShellModeSwitch';
 import { useCompanionStore } from '../../src/stores/companionStore';
 import { useMeshStore } from '../../src/stores/meshStore';
 import { refreshRollup, refreshStream, resetRelayStoreForTests, savedRelayView, toggleRelayKind, useRelayStore } from '../../src/stores/relayStore';
+import { resetPresenceForTests, useRelayPresence } from '../../src/stores/relayPresenceStore';
 import { useUIStore } from '../../src/stores/uiStore';
 import { seedAgentNodes } from './helpers/seedAgentNodes';
 import { makeAgentNode } from './helpers/makeAgentNode';
@@ -14,6 +15,7 @@ import type { FleetRollup } from '../../src/types/generated/FleetRollup';
 import type { Mesh } from '../../src/types/generated/Mesh';
 import type { RelayMessage } from '../../src/types/generated/RelayMessage';
 import type { RelaySendOutcome } from '../../src/types/generated/RelaySendOutcome';
+import type { RollupFinish } from '../../src/types/generated/RollupFinish';
 import type { RollupCard } from '../../src/types/generated/RollupCard';
 import type { RollupWork } from '../../src/types/generated/RollupWork';
 
@@ -80,6 +82,7 @@ const rollup = (overrides: Partial<FleetRollup> = {}): FleetRollup => ({
   needsYou: [question],
   stalled: [quiet],
   working,
+  finished: [],
   active: [
     { meshId: 1, name: 'api', nodes: [{ nodeId: 10, name: 'fix-login', status: 'awaiting_input' }], unread: 0 },
     { meshId: 2, name: 'web', nodes: [{ nodeId: 20, name: 'fix-nav', status: 'running' }], unread: 3 },
@@ -152,6 +155,7 @@ async function desk() {
 beforeEach(() => {
   localStorage.clear();
   resetRelayStoreForTests();
+  resetPresenceForTests();
   for (const mock of Object.values(backend)) if (typeof mock === 'function') mock.mockClear();
   backend.rollup = rollup();
   backend.messages = [asked, merged];
@@ -794,5 +798,103 @@ describe('Shell Mode switch at narrower title bars', () => {
     expect(back.textContent).toBe('←');
     fireEvent.click(back);
     expect(useUIStore.getState().shellMode).toBe('relay');
+  });
+});
+
+describe('Relay briefing', () => {
+  const HOUR = 60 * 60_000;
+  const LEFT = NOW - 3 * HOUR;
+  const finish = (nodeId: number, name: string, agoMs: number, text: string, overrides: Partial<RollupFinish> = {}): RollupFinish => ({
+    key: `finished/${nodeId}`, meshId: 1, meshName: 'api', nodeId, name, status: 'ready', text, sinceMs: NOW - agoMs, ...overrides,
+  });
+  const away = () => resetPresenceForTests({
+    lastInputAt: NOW,
+    briefing: { from: LEFT, backAt: NOW - 1000, readMs: 0, caughtUp: false, open: true, hadUnseen: false, seen: {} },
+  });
+  const finishes = [
+    finish(10, 'fix-login', HOUR, 'Login is fixed. Shall I do logout too?', { messageId: 'm/1/done' }),
+    finish(30, 'waits-a-week', 7 * 24 * HOUR, 'Ready for the next step once the key arrives.'),
+  ];
+  const said = progress(4, 10, 1, 'Login is fixed. Shall I do logout too?', NOW - HOUR);
+  const done: RelayMessage = { ...said, message: { ...said.message, id: 'm/1/done' } };
+
+  beforeEach(() => {
+    backend.rollup = rollup({ needsYou: [], stalled: [], finished: finishes });
+    backend.messages = [progress(3, 20, 2, 'Before you left', LEFT - 60_000), done, progress(5, 20, 2, 'Nav tests rewritten', NOW - 60_000)];
+  });
+
+  it('is not there while the person has not been away', async () => {
+    await desk();
+    expect(screen.queryByTestId('relay-briefing')).toBeNull();
+    expect(screen.queryByTestId('relay-left')).toBeNull();
+    expect(screen.getByTestId('relay-working')).toBeTruthy();
+    expect(rows()).toHaveLength(3);
+    expect(row('m/1/done').textContent).toContain('Finished:');
+  });
+
+  it('says who finished, who is still going, and folds what is old', async () => {
+    away();
+    await desk();
+    const briefing = screen.getByTestId('relay-briefing');
+    const finished = within(briefing).getByRole('region', { name: '1 finished' });
+    expect(finished.textContent).toContain('Login is fixed. Shall I do logout too?');
+    expect(briefing.textContent).not.toContain('waits-a-week');
+    const going = within(briefing).getByRole('region', { name: '2 still going' });
+    expect(going.textContent).toContain('Nav tests rewritten');
+    fireEvent.click(within(going).getByRole('button', { name: '1 update from fix-nav' }));
+    expect(within(going).getByRole('list', { name: 'Latest updates from fix-nav' }).textContent).not.toContain('Before you left');
+    fireEvent.click(within(briefing).getByRole('button', { name: /1 older node, nothing new/ }));
+    expect(within(briefing).getByRole('list', { name: 'Older nodes' }).textContent).toContain('waits-a-week');
+    expect(screen.queryByTestId('relay-working')).toBeNull();
+  });
+
+  it('keeps every timeline row and marks where the person left', async () => {
+    away();
+    await desk();
+    expect(rows()).toHaveLength(3);
+    const line = screen.getByTestId('relay-left');
+    expect(rows()[0].compareDocumentPosition(line)).toBe(Node.DOCUMENT_POSITION_FOLLOWING);
+    expect(row('m/1/done').compareDocumentPosition(line)).toBe(Node.DOCUMENT_POSITION_PRECEDING);
+  });
+
+  it('opens the timeline at that line', async () => {
+    const box = Element.prototype.getBoundingClientRect;
+    const spy = vi.spyOn(Element.prototype, 'getBoundingClientRect').mockImplementation(function (this: Element) {
+      return this.getAttribute('data-testid') === 'relay-left' ? new DOMRect(0, 300, 10, 10) : box.call(this);
+    });
+    away();
+    await desk();
+    expect(screen.getByRole('log', { name: 'Relay messages' }).closest<HTMLElement>('.overflow-y-auto')?.scrollTop).toBe(300);
+    spy.mockRestore();
+  });
+
+  it('drafts a reply to the node and sends nothing', async () => {
+    away();
+    await desk();
+    fireEvent.click(screen.getByRole('button', { name: 'Reply to fix-login' }));
+    expect(composer().value).toBe('@api/fix-login ');
+    expect(backend.relaySend).not.toHaveBeenCalled();
+  });
+
+  it('is caught up once the last finished node is opened, and can be shown again', async () => {
+    away();
+    await desk();
+    fireEvent.click(within(screen.getByTestId('relay-briefing')).getByRole('button', { name: 'Open node fix-login' }));
+    expect(useRelayPresence.getState().briefing?.caughtUp).toBe(true);
+    expect(useUIStore.getState().shellMode).toBe('workspace');
+    expect(screen.getByTestId('relay-briefing').textContent).toContain('Caught up');
+    fireEvent.click(screen.getByRole('button', { name: 'Show briefing' }));
+    expect(screen.getByTestId('briefing-finished/10').dataset.seen).toBe('true');
+    fireEvent.click(screen.getByRole('button', { name: 'Fold' }));
+    expect(screen.queryByRole('region', { name: '1 finished' })).toBeNull();
+  });
+
+  it('lists a failure apart, without a reply to a dead session', async () => {
+    backend.rollup = rollup({ needsYou: [], stalled: [], finished: [finish(10, 'fix-login', HOUR, 'The login expired', { status: 'error' })] });
+    away();
+    await desk();
+    const failed = screen.getByRole('region', { name: '1 stopped with an error' });
+    expect(failed.textContent).toContain('Stopped: The login expired');
+    expect(within(failed).queryByRole('button', { name: /Reply/ })).toBeNull();
   });
 });

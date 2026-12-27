@@ -770,6 +770,26 @@ Relay remembers whether the working list is open.
 Relay is built from what Buildmesh already knows. It does not ask a model
 anything, so keeping it open uses no tokens.
 
+### When you have been away
+
+Leave Buildmesh alone for 30 minutes and, when you come back, Relay opens with
+**While you were away**. There is nothing to set: it starts from your last
+click, key press or scroll.
+
+| Part | What is in it |
+|---|---|
+| **Stopped with an error** | Nodes that failed |
+| **Finished** | Nodes that stopped while you were away or just before, each with its last message. **Reply** starts a message to the node in the box below; **Open** opens it. |
+| **Still going** | Nodes and Circuit Runs that are working, with the latest update. Select the number of updates to see the last five. |
+| **Older nodes, nothing new** | One line for the nodes that finished before you left. Select it to list them. |
+
+The timeline below is complete, and opens at a line that marks when you left.
+
+The briefing folds to one line when you have opened or answered every finished
+node, after about five minutes of using Relay, or when you select **Fold**.
+**Show briefing** opens it again for the next half hour. If you only look in and leave, the next
+briefing still starts from when you first left.
+
 ### The timeline
 
 Each row has a time, the node it came from with its Mesh below (beside it in a
@@ -790,6 +810,8 @@ a question or a failure. The icon says what kind of event it is:
 | Small dot | An update: what an agent found, decided or finished |
 | Arrow | A message from you |
 | Star | Companion |
+
+**Finished:** in green marks the last message of a node that has stopped.
 
 Updates are the longer messages agents write while they work, and shorter ones
 that report a finding. Short notes and status changes stay in each Mesh's
@@ -879,6 +901,8 @@ so and offers **Cancel & send**. Messages to a node are not affected.
 - Read state for Relay and each Channel is kept on the desktop, so it is the
   same on every window and in the Android app. The browser client on a phone does
   not show Relay.
+- The briefing is on the desktop only. A node that was cut off when Buildmesh or
+  the computer closed appears as finished, with the last thing it said.
 - If Relay says it could not load, select **Retry**. If it keeps failing, see
   [Get help and report a problem](#get-help-and-report-a-problem).
 

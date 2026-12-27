@@ -3,16 +3,18 @@ use std::sync::{Mutex, OnceLock};
 
 use serde_json::json;
 
-use crate::agent::session_lifecycle::LifecycleKind;
+use crate::agent::session_lifecycle::{LifecycleKind, NO_TURN_STARTED};
 use crate::db;
-use crate::db::relay::{CircuitRunState, LiveCircuitRun};
+use crate::db::relay::{CircuitRunState, LastWord, LiveCircuitRun};
 use crate::models::{
-    AgentNode, FleetRollup, RelayDigest, RelayDigestLine, RelayMessage, RollupCard, RollupMesh,
-    RollupNode, RollupSignal, RollupWork, RollupWorkKind, RoomEvent, RoomMessage, SessionStatus,
+    AgentNode, FleetRollup, RelayDigest, RelayDigestLine, RelayMessage, RollupCard, RollupFinish,
+    RollupMesh, RollupNode, RollupSignal, RollupWork, RollupWorkKind, RoomEvent, RoomMessage,
+    SessionStatus,
 };
 use crate::services::mesh_room::{db_error, RoomError};
 use crate::services::mesh_room_activity::{ledger_timestamp_ms, run_outcome};
 use crate::services::mesh_room_report::{self, event_of};
+use crate::services::relay::promoted_id;
 
 #[cfg(test)]
 #[path = "relay_rollup_tests.rs"]
@@ -104,8 +106,20 @@ pub(crate) struct RollupInputs {
     pub paused_runs: Vec<CircuitRunState>,
     pub live_runs: Vec<LiveCircuitRun>,
     pub live_run_meshes: Vec<i64>,
+    pub live_run_nodes: Vec<i64>,
+    pub last_words: HashMap<i64, LastWord>,
     pub unread: HashMap<i64, u32>,
     pub relay_unread: u32,
+}
+
+fn event_text(node: &AgentNode) -> Option<String> {
+    let event = node.lifecycle.as_ref()?;
+    event
+        .semantic_turn
+        .as_ref()
+        .map(|turn| turn.description.clone())
+        .filter(|text| !text.is_empty())
+        .or_else(|| event.message.clone().filter(|text| !text.is_empty()))
 }
 
 fn needs_you_card(node: &AgentNode, mesh_name: &str, now_ms: i64) -> RollupCard {
@@ -115,23 +129,14 @@ fn needs_you_card(node: &AgentNode, mesh_name: &str, now_ms: i64) -> RollupCard 
         Some(LifecycleKind::PermissionRequested) => RollupSignal::Permission,
         _ => RollupSignal::Input,
     };
-    let text = event
-        .and_then(|event| {
-            event
-                .semantic_turn
-                .as_ref()
-                .map(|turn| turn.description.clone())
-                .filter(|text| !text.is_empty())
-                .or_else(|| event.message.clone().filter(|text| !text.is_empty()))
-        })
-        .unwrap_or_else(|| {
-            match signal {
-                RollupSignal::Question => "Needs an answer",
-                RollupSignal::Permission => "Needs permission",
-                _ => "Needs attention",
-            }
-            .to_string()
-        });
+    let text = event_text(node).unwrap_or_else(|| {
+        match signal {
+            RollupSignal::Question => "Needs an answer",
+            RollupSignal::Permission => "Needs permission",
+            _ => "Needs attention",
+        }
+        .to_string()
+    });
     let choices = event
         .filter(|event| event.kind == LifecycleKind::QuestionRequested)
         .and_then(|event| event.request.as_ref())
@@ -170,6 +175,53 @@ fn node_work(node: &AgentNode, mesh_name: &str, now_ms: i64) -> RollupWork {
         text,
         since_ms: status_since(node).unwrap_or(now_ms),
     }
+}
+
+fn finish(node: &AgentNode, mesh_name: &str, said: Option<&LastWord>) -> Option<RollupFinish> {
+    let failed = matches!(node.status, SessionStatus::Error | SessionStatus::Lost);
+    let stopped = matches!(
+        node.status,
+        SessionStatus::Ready
+            | SessionStatus::Completed
+            | SessionStatus::Idle
+            | SessionStatus::Suspended
+    );
+    if node.provider == "terminal" || !(failed || stopped) {
+        return None;
+    }
+    let turn_ended = node
+        .lifecycle
+        .as_ref()
+        .filter(|event| {
+            event.kind == LifecycleKind::TurnCompleted
+                && event.message.as_deref() != Some(NO_TURN_STARTED)
+        })
+        .and_then(|event| ledger_timestamp_ms(&event.timestamp));
+    let since_ms = if failed {
+        status_since(node)?
+    } else {
+        turn_ended.max(said.map(|word| word.at))?
+    };
+    let text = if failed {
+        event_text(node).unwrap_or_else(|| "The session ended with an error".to_string())
+    } else {
+        said.map(|word| word.text.clone())
+            .or_else(|| event_text(node))
+            .unwrap_or_else(|| "Finished its turn".to_string())
+    };
+    Some(RollupFinish {
+        key: format!("finished/{}", node.id),
+        mesh_id: node.mesh_id,
+        mesh_name: mesh_name.to_string(),
+        node_id: node.id,
+        name: node.name.clone(),
+        status: node.status.to_db_str().to_string(),
+        text,
+        message_id: said
+            .filter(|_| !failed)
+            .map(|word| promoted_id(node.mesh_id, &word.message_id)),
+        since_ms,
+    })
 }
 
 fn run_work(run: &LiveCircuitRun, mesh_name: String, now_ms: i64) -> RollupWork {
@@ -289,6 +341,11 @@ pub(crate) fn project(
         ) {
             rollup.working.push(node_work(node, &mesh_name, now_ms));
         }
+        if !inputs.live_run_nodes.contains(&node.id) {
+            rollup
+                .finished
+                .extend(finish(node, &mesh_name, inputs.last_words.get(&node.id)));
+        }
     }
     for run in &inputs.live_runs {
         if run.state != "paused" {
@@ -298,6 +355,9 @@ pub(crate) fn project(
         }
     }
     rollup.working.sort_by_key(|work| work.since_ms);
+    rollup
+        .finished
+        .sort_by_key(|finish| std::cmp::Reverse(finish.since_ms));
     for run in &inputs.paused_runs {
         rollup.needs_you.push(RollupCard {
             key: format!("blocked/run/{}", run.run_id),
@@ -340,13 +400,25 @@ pub(crate) fn project(
 }
 
 pub(crate) fn inputs() -> Result<RollupInputs, RoomError> {
+    let nodes = db::list_agent_nodes().map_err(db_error)?;
+    let stopped: Vec<(i64, i64)> = nodes
+        .iter()
+        .filter(|node| {
+            !is_live(node.status)
+                && node.status != SessionStatus::Archived
+                && node.provider != "terminal"
+        })
+        .map(|node| (node.mesh_id, node.id))
+        .collect();
     Ok(RollupInputs {
         meshes: db::list_meshes()
             .map_err(db_error)?
             .into_iter()
             .map(|mesh| (mesh.id, mesh.name))
             .collect(),
-        nodes: db::list_agent_nodes().map_err(db_error)?,
+        nodes,
+        last_words: db::last_words(&stopped).map_err(db_error)?,
+        live_run_nodes: db::live_circuit_run_nodes().map_err(db_error)?,
         paused_runs: db::paused_circuit_runs().map_err(db_error)?,
         live_runs: db::live_circuit_runs().map_err(db_error)?,
         live_run_meshes: db::meshes_with_live_circuit_runs().map_err(db_error)?,

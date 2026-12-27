@@ -54,7 +54,7 @@ pub(crate) fn reply_waiters() -> &'static ReplyWaiters {
     WAITERS.get_or_init(ReplyWaiters::default)
 }
 
-fn promoted_id(mesh_id: i64, message_id: &str) -> String {
+pub(crate) fn promoted_id(mesh_id: i64, message_id: &str) -> String {
     format!("m/{mesh_id}/{message_id}")
 }
 

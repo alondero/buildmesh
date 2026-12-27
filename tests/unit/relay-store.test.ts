@@ -43,7 +43,7 @@ const entry = (id: string, seq: number, at: number, category: RelayCategory = 'p
 });
 
 const rollup = (overrides: Partial<FleetRollup> = {}): FleetRollup => ({
-  generatedAt: 1, needsYou: [], stalled: [], working: [], active: [], idle: [], relayUnread: 0, ...overrides,
+  generatedAt: 1, needsYou: [], stalled: [], working: [], finished: [], active: [], idle: [], relayUnread: 0, ...overrides,
 });
 
 let stop: (() => void) | undefined;
@@ -175,11 +175,14 @@ describe('Relay sync', () => {
   it('counts Channel unread with one request for a burst of Channel messages, never one per Mesh', async () => {
     await start();
     ipc.relayUnread.mockClear();
+    ipc.relayRollup.mockClear();
+    ipc.relayRollup.mockImplementation(async () => rollup({ relayUnread: 2 }));
     ipc.relayUnread.mockImplementation(async () => ({ relay: 2, meshes: [{ meshId: 4, unread: 3, readAt: 100 }] }));
     vi.useFakeTimers();
     for (let meshId = 1; meshId <= 50; meshId += 1) ipc.emit('mesh-room-message', { meshId, message: {}, dropped: [] });
     await vi.advanceTimersByTimeAsync(500);
     expect(ipc.relayUnread).toHaveBeenCalledTimes(1);
+    expect(ipc.relayRollup, 'a node\'s last message is in the rollup').toHaveBeenCalledTimes(1);
     expect(useRelayStore.getState().channelUnread).toEqual({ 4: { unread: 3, readAt: 100 } });
     expect(useRelayStore.getState().relayUnread).toBe(2);
   });

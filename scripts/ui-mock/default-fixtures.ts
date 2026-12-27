@@ -206,6 +206,7 @@ export function buildDefaultFixtures() {
       needsYou: [],
       stalled: [],
       working: [],
+      finished: [],
       active: [],
       idle: meshes.map(mesh => ({ meshId: mesh.id, name: mesh.name, nodes: [], unread: 0 })),
       relayUnread: 0,

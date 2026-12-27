@@ -90,12 +90,23 @@ export function rowSources(entries: RelayMessage[]): Map<string, RowSource> {
   return sources;
 }
 
+const isUpdate = ({ category }: RelayMessage) => category === 'progress' || category === 'reply' || category === 'check_in';
+
 export function latestUpdates(messages: RelayMessage[]): Map<number, string> {
   const latest = new Map<number, string>();
-  for (const { category, message } of messages) {
-    if (message.nodeId !== undefined && (category === 'progress' || category === 'reply' || category === 'check_in')) {
-      latest.set(message.nodeId, headlineOf(message.text));
-    }
+  for (const entry of messages) {
+    if (entry.message.nodeId !== undefined && isUpdate(entry)) latest.set(entry.message.nodeId, headlineOf(entry.message.text));
   }
   return latest;
+}
+
+export function updatesSince(messages: RelayMessage[], from: number): Map<number, RelayMessage[]> {
+  const updates = new Map<number, RelayMessage[]>();
+  for (const entry of messages) {
+    const { nodeId, at } = entry.message;
+    if (nodeId === undefined || at <= from || !isUpdate(entry)) continue;
+    const known = updates.get(nodeId);
+    if (known) known.push(entry); else updates.set(nodeId, [entry]);
+  }
+  return updates;
 }

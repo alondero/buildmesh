@@ -1,5 +1,18 @@
 {
   "active": [],
+  "finished": [
+    {
+      "key": "finished/19",
+      "meshId": 3,
+      "meshName": "Buildmesh",
+      "messageId": "m/3/transcript/19/1793793500000",
+      "name": "Third agent",
+      "nodeId": 19,
+      "sinceMs": 1793793500000,
+      "status": "ready",
+      "text": "The suite passes."
+    }
+  ],
   "generatedAt": 1793794000000,
   "idle": [
     {

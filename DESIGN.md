@@ -1000,7 +1000,7 @@ contract as the rest of the app rather than a chat product's palette:
 
 Relay is the fleet view: one column beside the Mesh sidebar, holding the
 Needs You and stalled lines, the working count, the timeline and the composer.
-The sidebar is the only Mesh list. Finished work appears only in the timeline; an
+The sidebar is the only Mesh list. Finished work appears in the timeline and, after an absence, in the briefing; an
 open question is also pinned above it, with its actions, until it is answered.
 The Probe panel opens beside Relay as it does beside the workspace.
 
@@ -1047,6 +1047,19 @@ The Probe panel opens beside Relay as it does beside the workspace.
   wrapping row: name, chip, the text cut to fit with the whole of it in the
   tooltip, then its actions. The pinned area takes at most 40% of the height of
   the column and scrolls inside it.
+- **The briefing is for coming back.** It appears only after an absence, on
+  `bg-surface` between the urgent lines and the timeline: failed, finished, still
+  going, then one line that counts older nodes. Each entry is one row: name, first
+  lines of its last message, time, actions. It replaces the working line while
+  open, may take the pinned area to 65% of the column, and folds to one line. The
+  timeline is never collapsed for it. Placement: a finished node is tier 1 when it
+  asks something and tier 2 otherwise, so nothing in the briefing uses the warning
+  colour, and only a failure uses the error colour. It is drawn at the
+  moment of return; at rest, with the person present, it is not drawn. The
+  timeline holds the same messages but not who has stopped, and without the
+  briefing the person opens each node to find out. The folded line is the undo for
+  a fold and goes after 30 minutes. **Finished:** in the timeline uses
+  `status-success-strong`; it states an outcome, as **Merged** does.
 - **Working is a count.** Working is the normal state, so at rest it is one
   line. Opened, it lists each node and Circuit Run with its last report and for
   how long.
