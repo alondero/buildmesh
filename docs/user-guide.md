@@ -607,11 +607,14 @@ In a Mesh's chat you can instruct Companion instead of each node. It can:
 | Ask for | What Companion does | Needs your confirmation |
 |---|---|---|
 | "How are the agents getting on?", "What merged today?" | Reads each node's status and transcript tail, and counts pull requests, open questions and Circuit Runs from the Mesh's chat record | No |
+| "What has fix-login changed, and did its tests pass?", "What does the review on PR 88 ask for?" | Reads the node's files, diffs, commits and test results, or the pull request's reviews, comments and checks | No |
 | "Create an issue for the flaky retention test" | Drafts a title and body, and optional labels, for the Mesh's GitHub repository | Yes |
 | "Comment on issue 3213 that this is fixed" | Drafts a comment on that issue | Yes |
+| "Close issue 3213 and label it fixed" | Closes or reopens the issue, or adds and removes existing labels | Yes |
 | "Tell fix-login and release to rebase and re-run" | Sends one message to each named node | Yes |
 | "Start a node on issue 3213", "Spawn a node to fix the flaky test" | Starts a Worktree Node from the issue or prompt with the Mesh's default Launch Configuration, unless you name another | Yes |
 | "Run the review Circuit on this prompt" | Queues the prompt on the Mesh's enabled issue review Circuit | Yes |
+| "Review fix-login's work", "Pause run 41" | Starts a review of a running node's work, or pauses, resumes, starts or cancels a Circuit Run | Yes |
 | "Stop those two nodes", "Switch the unstarted reviewers to Codex" | Stops nodes (optionally deleting their worktrees) or changes reviewers that have not started | Yes |
 
 Everything that changes something appears first as a card in the
@@ -697,6 +700,11 @@ nodes for the top bug issues in buildmesh". Commands and scoped searches
 (`>`, `@`, `/`, `#`) remain available; scoped spawn recipes keep their Tab
 prompt shortcut.
 
+Companion knows which Mesh and node you have on screen, so "what is this node
+stuck on?" works. It also remembers your last six questions and its answers in
+the Omnibar and Relay until you close Buildmesh, so you can follow up with "tell
+it yes". A Mesh's chat uses that chat's own messages instead.
+
 **Settings > Providers > Provider defaults > AI Assistant** selects the
 inference Launch Configuration independently of auto-naming and node spawning.
 The selection falls back to the app default, then Claude Code. It uses the same
@@ -710,17 +718,25 @@ if inference fails. **Settings > General > Companion AI** sets the per-task
 spawn limit (default 5, maximum 10). Within one task, a later spawn call for a
 prompt or issue Companion already requested is refused and reported.
 
-Companion can inspect nodes and transcript tails, read GitHub issues and PRs,
-and summarize Circuits without asking. It can also file and comment on GitHub
-issues, message nodes, spawn isolated Worktree Nodes and start a Circuit Run.
+Without asking, Companion can read:
+
+- a node's messages, changed files, diffs, commits and test results
+- GitHub issues and pull requests, with their comments, reviews and checks
+- Circuits, their runs and what queued runs wait for
+- which nodes changed the same files
+- the machine's load and your providers' usage limits
+
+It can also file, comment on, label, close and reopen GitHub issues, message
+nodes, spawn isolated Worktree Nodes, start a review of a node's work, and start,
+pause, resume or cancel a Circuit Run. It does not merge or push pull requests.
 New nodes use the Mesh's launch defaults unless the request names a different
 Launch Configuration. Tool progress and partial failures appear in the sheet;
 a delivery note such as **Staged; press Enter to submit** means the target has
 not taken the message yet.
 
-Every action that changes something requires inline confirmation: filing or
-commenting on an issue, messaging nodes, spawning nodes, starting a Circuit
-Run, stopping nodes, deleting their worktrees, and changing reviewer
+Every action that changes something requires inline confirmation: filing,
+commenting on or changing an issue, messaging nodes, spawning nodes, starting a
+review, starting or controlling a Circuit Run, stopping nodes, deleting their worktrees, and changing reviewer
 configurations. The confirmation shows the full draft. See
 [Let Companion act on the Mesh](#let-companion-act-on-the-mesh) for the cards
 a Mesh's chat shows. Deleting a worktree can discard uncommitted files.

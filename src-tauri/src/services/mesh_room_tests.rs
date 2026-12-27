@@ -125,25 +125,59 @@ fn the_room_context_is_the_latest_messages_oldest_first() {
     );
 }
 
+fn context_entries() -> Vec<serde_json::Value> {
+    let context = room_context(3).unwrap();
+    assert!(
+        context.len() <= ROOM_CONTEXT_MAX_BYTES,
+        "{} bytes",
+        context.len()
+    );
+    serde_json::from_str(&context).unwrap()
+}
+
 #[test]
-fn the_room_context_names_a_recipient_and_truncates_long_text() {
+fn the_room_context_names_a_recipient_and_keeps_a_long_answer_whole() {
     let _db = isolated();
     let mut asked = node_message("q", "fix-login", 1);
     asked.kind = RoomMessageKind::User;
     asked.recipient = Some("diff-panel".to_string());
-    asked.text = "y".repeat(ROOM_CONTEXT_TEXT_LIMIT + 50);
+    asked.text = "y".repeat(9_000);
     db::append_room_message(3, &asked, false, &[]).unwrap();
 
-    let context: Vec<serde_json::Value> = serde_json::from_str(&room_context(3).unwrap()).unwrap();
+    let context = context_entries();
 
     assert_eq!(context[0]["to"], "diff-panel");
-    let text = context[0]["text"].as_str().unwrap();
-    assert_eq!(
-        text.chars().count(),
-        ROOM_CONTEXT_TEXT_HEAD + 3 + ROOM_CONTEXT_TEXT_TAIL
+    assert_eq!(context[0]["text"], asked.text);
+    assert!(context[0].get("shortened").is_none());
+}
+
+#[test]
+fn the_room_context_shortens_the_oldest_messages_first_and_keeps_both_ends() {
+    let _db = isolated();
+    for index in 0..4 {
+        let mut message = node_message(&format!("m{index}"), "fix-login", index);
+        message.text = format!("start-{index} {} end-{index}", "é\n".repeat(3_000));
+        db::append_room_message(3, &message, false, &[]).unwrap();
+    }
+
+    let context = context_entries();
+
+    assert_eq!(context.len(), 4);
+    assert!(context[3].get("shortened").is_none(), "the newest is whole");
+    assert_eq!(context[0]["shortened"], true);
+    let lengths: Vec<_> = context
+        .iter()
+        .map(|entry| entry["text"].as_str().unwrap().len())
+        .collect();
+    assert!(
+        lengths.windows(2).all(|pair| pair[0] <= pair[1]),
+        "{lengths:?}"
     );
-    assert!(text.starts_with(&"y".repeat(ROOM_CONTEXT_TEXT_HEAD)));
-    assert!(text.ends_with(&"y".repeat(ROOM_CONTEXT_TEXT_TAIL)));
+    for (index, entry) in context.iter().enumerate() {
+        let text = entry["text"].as_str().unwrap();
+        assert!(text.starts_with(&format!("start-{index}")), "{index}");
+        assert!(text.ends_with(&format!("end-{index}")), "{index}");
+    }
 }
 
 #[test]
@@ -159,17 +193,11 @@ fn the_room_context_stays_under_the_cap_companion_accepts() {
         db::append_room_message(3, &message, false, &[]).unwrap();
     }
 
-    let context = room_context(3).unwrap();
+    let entries = context_entries();
 
     assert!(
-        context.len() <= ROOM_CONTEXT_MAX_BYTES,
-        "{} bytes",
-        context.len()
-    );
-    let entries: Vec<serde_json::Value> = serde_json::from_str(&context).unwrap();
-    assert_eq!(
-        entries[entries.len() - 1]["text"].as_str().unwrap().len(),
-        ROOM_CONTEXT_TEXT_HEAD + 5 + ROOM_CONTEXT_TEXT_TAIL
+        entries[entries.len() - 1]["text"].as_str().unwrap().len() > 10_000,
+        "the newest message uses the room that is left"
     );
 }
 

@@ -16,6 +16,7 @@
 pub mod drive;
 pub mod enrichment;
 pub mod node_digest;
+pub(crate) mod reads;
 
 // Request authentication for the coordinator surface now flows through the
 // unified RBAC layer (`http::auth`, issue #500): the dispatcher calls

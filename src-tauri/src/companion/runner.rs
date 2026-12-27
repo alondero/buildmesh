@@ -1,31 +1,30 @@
 //! Capability-driven background inference and Buildmesh tool dispatch.
-use super::{actions::ToolOutcome, dialogue::Dialogue, tools, CompanionState, CompanionTask};
+use super::{
+    actions::ToolOutcome,
+    dialogue::Dialogue,
+    opening,
+    reply::{self, Call, Reply},
+    shelf::{self, Shelf},
+    tools, CompanionFocus, CompanionState, CompanionTask,
+};
 use crate::{
     agent::background::{BackgroundLaunch, BackgroundProcessGuard, MAX_RAW_OUTPUT},
     blocking::run_blocking,
+    coordinator::reads::clip,
     token_experiments::Experiment,
 };
-use serde::Deserialize;
 use serde_json::{json, Value};
-use std::{process::Stdio, sync::Arc, time::Duration};
+use std::{future::Future, process::Stdio, sync::Arc, time::Duration};
 use tauri::AppHandle;
 use tokio::{
     io::{AsyncRead, AsyncReadExt, AsyncWriteExt},
     sync::watch,
 };
 
-#[derive(Deserialize)]
-#[serde(untagged)]
-enum Reply {
-    Tool(tools::Tool),
-    Final(FinalReply),
-}
-
-#[derive(Deserialize)]
-#[serde(deny_unknown_fields)]
-struct FinalReply {
-    response: String,
-}
+const MAX_STEPS: usize = 40;
+const MAX_CORRECTIONS: usize = 3;
+const STEPS_WARNING: usize = 3;
+const MALFORMED_REPLY_BYTES: usize = 4_000;
 
 pub(super) fn resolve_launch(
     prefs: &crate::preferences::AppPreferences,
@@ -156,34 +155,6 @@ pub(super) fn tool_result(outcome: ToolOutcome) -> (&'static str, Value) {
     }
 }
 
-pub(super) fn room_brief(mesh: i64) -> String {
-    format!(
-        "This conversation belongs to Mesh {mesh}. All tools are scoped to that Mesh. \
-You are the engineering manager for this Mesh's Agent Nodes and you report to the user, who directs the Mesh through this Channel. \
-The room's recent messages follow as context, so treat the request as a follow-up to them. \
-Lead with the answer in one or two sentences, then the supporting detail as a short Markdown list. \
-For progress questions, call get_room_report first and quote its node statuses and its pull request and Circuit Run counts as they are, then say what needs the user's decision. \
-A closed pull request merged only when it carries merged_at. \
-Link every pull request and issue with its full URL, name nodes as [name](buildmesh://node/ID), and state counts you verified instead of estimates. \
-You act for the user through the action tools: file or comment on an issue, message one or several nodes, start a Worktree Node from an issue or a prompt, or start a Circuit Run. \
-When the user asks for one of these, call the tool with the full draft instead of describing what you would do; the user sees the draft and confirms or cancels it in the Channel. \
-When you notice a recurring problem nobody asked you to act on, say so and offer to file the issue. \
-Report an action as done only when its result says succeeded, and say plainly when it was cancelled, failed or only partly done."
-    )
-}
-
-pub(super) fn relay_brief() -> String {
-    "This conversation is Relay, the user's overview of every Mesh. Your tools reach all Meshes. \
-The first tool result is a compact baseline computed by Buildmesh: the Fleet Rollup (needs_you, stalled, active and idle Meshes), the recent promoted milestones and a digest for each active Mesh. \
-Answer from that baseline when it is enough. When the request names specific Meshes or nodes, zoom in with list_nodes, inspect_node, list_github_issues, list_github_prs, get_circuit_summary or get_room_report for those targets only; never walk every Mesh. \
-Lead with the answer in one or two sentences, then the supporting detail as a short Markdown list grouped by Mesh. \
-Name every node as mesh / [name](buildmesh://node/ID), link pull requests and issues with their full URL, and state counts you verified instead of estimates. \
-You act for the user through the action tools. message_nodes, terminate_nodes and bulk_reconfigure_reviewers may name nodes from several Meshes in one call. Issue, spawn and Circuit Run tools act on one Mesh per call, so make one call per Mesh. \
-The user sees each draft as a card in Relay and confirms or cancels it there. \
-Report an action as done only when its result says succeeded, and name each target that was skipped or failed when it is partial."
-        .to_string()
-}
-
 const MAX_PROMPT_BYTES: usize = 512_000;
 
 pub(super) fn prompt_budget(launch: &BackgroundLaunch) -> usize {
@@ -193,47 +164,31 @@ pub(super) fn prompt_budget(launch: &BackgroundLaunch) -> usize {
 }
 
 const DROPPED_RESULT: &str =
-    "Earlier tool result removed to fit the harness input limit; call the tool again if you still need it.";
+    "Result removed to fit the input limit; call the tool again if you need it.";
 
-const CUT_NOTE: &str =
-    "Result cut to fit the harness input limit; narrow the query (mesh_id, status, limit or one node) to see the rest.";
+const FORGOTTEN_LOOKUP: &str = "(earlier lookup)";
+const FORGOTTEN_RESULT: &str = "(removed)";
 
-fn result_text(result: &Value) -> (String, usize) {
-    match (result["truncated"].as_bool(), result["partial"].as_str()) {
-        (Some(true), Some(partial)) => (
-            partial.to_owned(),
-            result["total_bytes"].as_u64().unwrap_or_default() as usize,
-        ),
-        _ => {
-            let text = match result {
-                Value::String(text) => text.clone(),
-                other => other.to_string(),
-            };
-            let total = text.len();
-            (text, total)
-        }
+fn forget_lookup(history: &mut [Value]) -> bool {
+    let oldest = history.windows(2).position(|pair| {
+        pair[1]["content"] == DROPPED_RESULT
+            && pair[0]["content"]
+                .as_str()
+                .is_some_and(|raw| match reply::parse(raw) {
+                    Ok(Reply::One(call)) => call.tool.is_lookup(),
+                    Ok(Reply::Many(_)) | Err(_) => true,
+                    Ok(Reply::Final(_)) => false,
+                })
+    });
+    if let Some(oldest) = oldest {
+        history[oldest]["content"] = json!(FORGOTTEN_LOOKUP);
+        history[oldest + 1]["content"] = json!(FORGOTTEN_RESULT);
     }
-}
-
-fn cut_result(result: &Value, cap: usize) -> Option<Value> {
-    let (text, total) = result_text(result);
-    if text.len() <= cap {
-        return None;
-    }
-    let mut end = cap;
-    while !text.is_char_boundary(end) {
-        end -= 1;
-    }
-    Some(json!({
-        "truncated": true,
-        "total_bytes": total,
-        "note": CUT_NOTE,
-        "partial": &text[..end],
-    }))
+    oldest.is_some()
 }
 
 pub(super) fn record_step(history: &mut Vec<Value>, raw: String, result: Value, budget: usize) {
-    let result = cut_result(&result, budget / 4).unwrap_or(result);
+    let result = shelf::cut(&result, budget / 4).unwrap_or(result);
     history.push(json!({"role":"assistant", "content":raw}));
     history.push(json!({"role":"tool", "content":result}));
 }
@@ -273,16 +228,23 @@ pub(super) fn render_after(
             entry["role"] == "tool"
                 && Some(index) != latest_result
                 && entry["content"] != DROPPED_RESULT
+                && entry["content"] != FORGOTTEN_RESULT
         });
         if let Some(oldest) = oldest {
             history[oldest]["content"] = json!(DROPPED_RESULT);
             continue;
         }
         let overflow = prompt.len() - budget;
+        let latest_left = latest_result.map_or(0, |latest| {
+            shelf::shown_bytes(&history[latest]["content"]).saturating_sub(overflow + 256)
+        });
+        if latest_left < budget / 8 && forget_lookup(history) {
+            continue;
+        }
         let shorter = latest_result.and_then(|latest| {
             let content = &history[latest]["content"];
-            let cap = result_text(content).0.len().checked_sub(overflow + 256)?;
-            cut_result(content, cap).map(|cut| (latest, cut))
+            let cap = shelf::shown_bytes(content).checked_sub(overflow + 256)?;
+            shelf::cut(content, cap).map(|cut| (latest, cut))
         });
         let Some((latest, cut)) = shorter else {
             return Err("Task context limit reached; narrow the request".into());
@@ -291,81 +253,222 @@ pub(super) fn render_after(
     }
 }
 
+fn spoken(name: &str) -> String {
+    name.replace('_', " ")
+}
+
+fn unreadable(problem: &str) -> Value {
+    json!({
+        "status": "invalid",
+        "error": problem,
+        "note": "Nothing ran. Send the corrected JSON object.",
+    })
+}
+
+pub(super) trait Host {
+    fn cancelled(&self) -> bool;
+    fn say(&self, step: String);
+    fn ask(
+        &mut self,
+        history: &mut [Value],
+        index: usize,
+    ) -> impl Future<Output = Result<String, String>> + Send;
+    fn act(&mut self, tool: tools::Tool, index: usize) -> impl Future<Output = ToolOutcome> + Send;
+    fn look_up(
+        &self,
+        calls: Vec<Call>,
+        index: usize,
+    ) -> impl Future<Output = Vec<(String, ToolOutcome)>> + Send;
+}
+
+fn settled(outcome: ToolOutcome) -> (&'static str, Value) {
+    let (verb, result) = tool_result(outcome);
+    if Experiment::CompanionCompactResults.enabled() {
+        return (verb, super::compact::compact(result));
+    }
+    (verb, result)
+}
+
+pub(super) async fn converse<H: Host>(
+    host: &mut H,
+    mut history: Vec<Value>,
+    budget: usize,
+) -> Result<String, String> {
+    let cap = budget / 4;
+    let mut shelf = Shelf::default();
+    let mut corrections = 0;
+    for index in 0..MAX_STEPS {
+        if host.cancelled() {
+            return Err("Task cancelled".into());
+        }
+        let raw = host.ask(&mut history, index).await?;
+        let reply = match reply::parse(&raw) {
+            Ok(reply) => reply,
+            Err(problem) => {
+                corrections += 1;
+                if corrections > MAX_CORRECTIONS {
+                    if !raw.trim().is_empty() && !raw.contains('{') {
+                        return Ok(raw);
+                    }
+                    return Err(format!(
+                        "Companion returned an invalid tool response {corrections} times in a row. {problem}"
+                    ));
+                }
+                host.say("Correcting an unreadable reply".into());
+                let raw = clip(&raw, MALFORMED_REPLY_BYTES).unwrap_or(raw);
+                record_step(&mut history, raw, unreadable(&problem), budget);
+                warn_of_limit(&mut history, index);
+                continue;
+            }
+        };
+        corrections = 0;
+        let result = match reply {
+            Reply::Final(response) => return Ok(response),
+            Reply::One(Call {
+                tool: tools::Tool::ReadResult { result, offset },
+                ..
+            }) => {
+                host.say("Reading more of a result".into());
+                shelf
+                    .page(result, offset, cap)
+                    .unwrap_or_else(|error| tool_result(ToolOutcome::Failed(error)).1)
+            }
+            Reply::One(Call { name, tool }) => {
+                host.say(format!("Running {}", spoken(&name)));
+                let (verb, result) = settled(host.act(tool, index).await);
+                host.say(format!("{verb} {}", spoken(&name)));
+                shelf.fit(result, cap)
+            }
+            Reply::Many(calls) => {
+                let names: Vec<_> = calls.iter().map(|call| spoken(&call.name)).collect();
+                host.say(format!("Running {}", names.join(", ")));
+                let mut failed = 0;
+                let results: Vec<_> = host
+                    .look_up(calls, index)
+                    .await
+                    .into_iter()
+                    .map(|(name, outcome)| {
+                        let (verb, result) = settled(outcome);
+                        failed += usize::from(verb == "Failed");
+                        (name, result)
+                    })
+                    .collect();
+                host.say(match failed {
+                    0 => format!("Completed {} lookups", results.len()),
+                    _ => format!("Completed {} lookups, {failed} failed", results.len()),
+                });
+                shelf.fit_all(results, cap)
+            }
+        };
+        record_step(&mut history, raw, result, budget);
+        warn_of_limit(&mut history, index);
+    }
+    Err(format!(
+        "Companion reached its {MAX_STEPS}-step limit; completed actions are shown above"
+    ))
+}
+
+struct TaskHost<'a> {
+    app: &'a AppHandle,
+    state: &'a CompanionState,
+    task: &'a CompanionTask,
+    cancel: watch::Receiver<bool>,
+    limit: u32,
+    budget: usize,
+    dialogue: Dialogue,
+    spawns: tools::SpawnLedger,
+}
+
+impl TaskHost<'_> {
+    fn context(&self, index: usize) -> tools::ToolContext<'_> {
+        tools::ToolContext {
+            app: self.app,
+            state: self.state,
+            id: &self.task.id,
+            limit: self.limit,
+            mesh_id: self.task.mesh_id,
+            cancel: &self.cancel,
+            index,
+            budget: self.budget,
+        }
+    }
+}
+
+impl Host for TaskHost<'_> {
+    fn cancelled(&self) -> bool {
+        *self.cancel.borrow()
+    }
+
+    fn say(&self, step: String) {
+        self.state
+            .update(self.app, &self.task.id, "companion://step", |t| {
+                t.steps.push(step)
+            });
+    }
+
+    async fn ask(&mut self, history: &mut [Value], index: usize) -> Result<String, String> {
+        self.dialogue.step(history, index, &mut self.cancel).await
+    }
+
+    async fn act(&mut self, tool: tools::Tool, index: usize) -> ToolOutcome {
+        let mut spawns = std::mem::take(&mut self.spawns);
+        let outcome = tools::execute(self.context(index), tool, &mut spawns).await;
+        self.spawns = spawns;
+        outcome
+    }
+
+    async fn look_up(&self, calls: Vec<Call>, index: usize) -> Vec<(String, ToolOutcome)> {
+        futures_util::future::join_all(calls.into_iter().map(|call| async move {
+            let outcome = tools::look_up(self.context(index), call.tool).await;
+            (call.name, outcome)
+        }))
+        .await
+    }
+}
+
 pub async fn run(
     app: &AppHandle,
     state: &CompanionState,
     task: &CompanionTask,
-    room_context: Option<String>,
-    mut cancel: watch::Receiver<bool>,
+    context: Option<String>,
+    focus: Option<CompanionFocus>,
+    cancel: watch::Receiver<bool>,
 ) -> Result<String, String> {
     let (launch, directory, limit) = run_blocking("companion_prepare", prepare).await?;
-    let launch = Arc::new(launch);
-    let directory = Arc::new(directory);
-    let mut history = vec![json!({"role":"user", "content":task.prompt})];
-    let brief = match task.mesh_id {
-        Some(mesh) => Some(room_brief(mesh)),
-        None => task.relay.then(relay_brief),
+    let focused = match focus {
+        Some(focus) => run_blocking("companion_focus", move || Ok(opening::focused(focus))).await?,
+        None => None,
     };
-    if let Some(brief) = brief {
-        if let Some(context) = room_context {
-            history.insert(0, json!({"role":"tool","content":context}));
-        }
-        history.insert(0, json!({"role":"system", "content":brief}));
-    }
     let budget = prompt_budget(&launch);
-    let mut dialogue = Dialogue::new(
-        launch,
-        directory,
+    let dialogue = Dialogue::new(
+        Arc::new(launch),
+        Arc::new(directory),
         limit,
         Experiment::CompanionSystemPrompt.enabled(),
     );
-    let mut spawns = tools::SpawnLedger::default();
-    for index in 0..24 {
-        if *cancel.borrow() {
-            return Err("Task cancelled".into());
-        }
-        let raw = dialogue.step(&mut history, index, &mut cancel).await?;
-        let reply: Reply = serde_json::from_str(raw.trim())
-            .map_err(|_| "Companion returned an invalid tool response; please retry")?;
-        match reply {
-            Reply::Final(reply) => {
-                if reply.response.trim().is_empty() {
-                    return Err("Companion returned an empty answer".into());
-                }
-                return Ok(reply.response);
-            }
-            Reply::Tool(tool) => {
-                let name = serde_json::from_str::<serde_json::Value>(&raw)
-                    .ok()
-                    .and_then(|v| v["tool"].as_str().map(str::to_owned))
-                    .unwrap_or_default();
-                state.update(app, &task.id, "companion://step", |t| {
-                    t.steps.push(format!("Running {}", name.replace('_', " ")))
-                });
-                let outcome = tools::execute(
-                    tools::ToolContext {
-                        app,
-                        state,
-                        id: &task.id,
-                        limit,
-                        mesh_id: task.mesh_id,
-                        cancel: &cancel,
-                        index,
-                    },
-                    tool,
-                    &mut spawns,
-                )
-                .await;
-                let (verb, mut result) = tool_result(outcome);
-                if Experiment::CompanionCompactResults.enabled() {
-                    result = super::compact::compact(result);
-                }
-                state.update(app, &task.id, "companion://step", |t| {
-                    t.steps.push(format!("{verb} {}", name.replace('_', " ")))
-                });
-                record_step(&mut history, raw, result, budget);
-            }
+    let mut host = TaskHost {
+        app,
+        state,
+        task,
+        cancel,
+        limit,
+        budget,
+        dialogue,
+        spawns: Default::default(),
+    };
+    let history = opening::history(task, context, &state.earlier(&task.id), focused);
+    converse(&mut host, history, budget).await
+}
+
+fn warn_of_limit(history: &mut [Value], index: usize) {
+    let left = MAX_STEPS - index - 1;
+    if left <= STEPS_WARNING {
+        if let Some(entry) = history.last_mut() {
+            entry["steps_left"] = json!(left);
         }
     }
-    Err("Companion reached its 24-step limit; completed actions are shown above".into())
 }
+
+#[cfg(test)]
+#[path = "runner_tests.rs"]
+mod tests;

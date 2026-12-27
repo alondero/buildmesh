@@ -111,9 +111,13 @@ fn lane_for(label: &str) -> BlockingLane {
     if matches!(
         label,
         "check_gh_auth"
+            | "companion_issue_thread"
             | "companion_issues"
             | "companion_open_issues"
+            | "companion_pull_thread"
             | "companion_pulls"
+            | "companion_update_issue"
+            | "coordinator_github"
             | "create_pr_for_node_source"
             | "get_mesh_git_static"
             | "get_open_pr_for_node"
@@ -134,6 +138,9 @@ fn lane_for(label: &str) -> BlockingLane {
         label,
         "clone_mesh_repo"
             | "companion_create_node"
+            | "companion_node_changes"
+            | "companion_node_overlap"
+            | "coordinator_git"
             | "cross_runtime_git"
             | "delete_branches"
             | "delete_worktrees"

@@ -7,6 +7,8 @@ import { useToastStore } from '../../src/stores/toastStore';
 import { useMeshStore } from '../../src/stores/meshStore';
 import { seedAgentNodes } from './helpers/seedAgentNodes';
 import { useUIStore } from '../../src/stores/uiStore';
+import { useAgentNodeStore } from '../../src/stores/agentNodeStore';
+import { executeCompanionPrompt } from '../../src/lib/tauri/companion';
 import type { CompanionTask } from '../../src/types/generated/CompanionTask';
 
 vi.mock('../../src/components/CommandOmnibar/omnibarActions', () => ({ loadSpawnOptions: async () => [], executeOmnibarItem: vi.fn() }));
@@ -14,6 +16,7 @@ const events = vi.hoisted(() => new Map<string, (event: { payload: CompanionTask
 vi.mock('@tauri-apps/api/event', () => ({ listen: vi.fn(async (name, callback) => { events.set(name, callback); return () => {}; }) }));
 vi.mock('../../src/lib/tauri/companion', () => ({
   getCompanionTask: vi.fn(async () => null),
+  executeCompanionPrompt: vi.fn(async () => task()),
   cancelCompanionTask: vi.fn(async () => {}),
   respondCompanionConfirmation: vi.fn(async () => {}),
 }));
@@ -42,6 +45,21 @@ describe('Companion Omnibar', () => {
     fireEvent.change(screen.getByRole('combobox'), { target: { value: 'which agents need my help' } });
     const option = screen.getByRole('option', { name: /Ask Companion/ });
     expect(option.getAttribute('aria-selected')).toBe('true');
+  });
+
+  it.each([
+    ['a Mesh grid', 'workspace', 'mesh', 7, 41],
+    ['one node, whatever Mesh is selected', 'workspace', 'single', null, 41],
+    ['Mesh Chat', 'workspace', 'chat', 7, null],
+    ['every Mesh', 'workspace', 'all', null, 41],
+    ['Relay', 'relay', 'mesh', null, null],
+  ] as const)('tells Companion what is on screen from %s', async (_, shellMode, viewMode, mesh, node) => {
+    useMeshStore.setState({ selectedMeshId: 7 });
+    useAgentNodeStore.setState({ activeNodeId: 41 });
+    useUIStore.setState({ shellMode, viewMode });
+    await act(() => useCompanionStore.getState().execute('what is this node doing?'));
+    expect(executeCompanionPrompt).toHaveBeenLastCalledWith('what is this node doing?', mesh, node);
+    useUIStore.setState({ shellMode: 'workspace', viewMode: 'mesh' });
   });
 
   it('does not start inference for an unmatched scoped command', () => {

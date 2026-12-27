@@ -115,6 +115,14 @@ fn room_tools_scope_inventory_and_reject_foreign_actions_before_dispatch() {
         serde_json::json!({"tool":"comment_on_github_issue","mesh_id":other.id,"issue_number":1,"body":"b"}),
         serde_json::json!({"tool":"start_circuit_run","mesh_id":other.id,"prompt":"p"}),
         serde_json::json!({"tool":"get_room_report","mesh_id":other.id}),
+        serde_json::json!({"tool":"get_node_overlap","mesh_id":other.id}),
+        serde_json::json!({"tool":"get_github_issue","mesh_id":other.id,"issue_number":1}),
+        serde_json::json!({"tool":"get_github_pr","mesh_id":other.id,"pr_number":1}),
+        serde_json::json!({"tool":"update_github_issue","mesh_id":other.id,"issue_number":1,"state":"closed"}),
+        serde_json::json!({"tool":"control_circuit_run","mesh_id":other.id,"run_id":1,"action":"cancel"}),
+        serde_json::json!({"tool":"inspect_node","node_id":id}),
+        serde_json::json!({"tool":"get_node_changes","node_id":id}),
+        serde_json::json!({"tool":"start_review","node_id":id}),
     ] {
         let call: Tool = serde_json::from_value(foreign.clone()).unwrap();
         assert!(scope_call(call, mesh.id).is_err(), "{foreign}");
@@ -460,7 +468,7 @@ console.log(JSON.stringify({event:'result',result:{status:'SUCCESS',response:rep
 
 #[test]
 fn room_brief_scopes_the_task_and_explains_merged_pull_requests() {
-    let brief = runner::room_brief(42);
+    let brief = opening::room_brief(42);
     assert!(brief
         .starts_with("This conversation belongs to Mesh 42. All tools are scoped to that Mesh."));
     assert!(brief.contains("merged_at"));
@@ -628,14 +636,14 @@ fn prompt_keeps_the_latest_result_visible_at_an_argument_transport_limit() {
     use serde_json::json;
     let budget = 16_000;
     let mut history = vec![
-        json!({"role":"system","content":runner::room_brief(65)}),
+        json!({"role":"system","content":opening::room_brief(65)}),
         json!({"role":"user","content":"z".repeat(2_000)}),
     ];
-    for step in 0..24 {
+    for step in 0..40 {
         let rows: Vec<_> = (0..300).map(|row| json!({"\"q\"": row})).collect();
         runner::record_step(
             &mut history,
-            format!(r#"{{"tool":"list_nodes","status":"working","page":{step}}}"#),
+            format!(r#"{{"tool":"list_nodes","status":"working","mesh_id":{step}}}"#),
             json!([format!("step-{step}"), rows]),
             budget,
         );
@@ -649,12 +657,39 @@ fn prompt_keeps_the_latest_result_visible_at_an_argument_transport_limit() {
         let seen = conversation(&prompt);
         assert_eq!(seen.len(), 2 + 2 * (step + 1), "every action stays listed");
         assert!(
+            seen.last().unwrap()["content"].to_string().len() > 1_500,
+            "step {step}: the latest result stays useful"
+        );
+        assert!(
             seen.last().unwrap()["content"]
                 .to_string()
                 .contains(&format!("step-{step}")),
             "step {step}: the latest result stays visible"
         );
     }
+}
+
+#[test]
+fn a_crowded_prompt_forgets_old_lookups_but_never_an_action() {
+    use serde_json::json;
+    let budget = 16_000;
+    let action = r#"{"tool":"message_nodes","node_ids":[1],"text":"Rebase and re-run the suite."}"#;
+    let mut history = vec![json!({"role":"user","content":"z".repeat(2_000)})];
+    for step in 0..40 {
+        let raw = match step {
+            3 => action.to_owned(),
+            _ => format!(r#"{{"tool":"list_nodes","status":"{}"}}"#, "w".repeat(200)),
+        };
+        runner::record_step(&mut history, raw, json!("y".repeat(6_000)), budget);
+        let prompt = runner::render_prompt(5, &mut history, budget).unwrap();
+        assert!(
+            prompt.len() <= budget,
+            "step {step}: {} bytes",
+            prompt.len()
+        );
+        assert!(step < 3 || prompt.contains("Rebase and re-run the suite."));
+    }
+    assert_eq!(history[1]["content"], "(earlier lookup)");
 }
 
 fn node(mesh_id: i64, name: &str) -> i64 {
@@ -715,22 +750,151 @@ impl actions::Gate for ScriptedGate {
     }
 }
 
+fn running_circuit(mesh: i64) -> i64 {
+    let db = crate::db::write_conn();
+    let circuit: i64 = db
+        .query_row(
+            "INSERT INTO autopilot_circuits(mesh_id, name, description, graph_json) VALUES (?1,'Nightly','','{}') RETURNING id",
+            [mesh],
+            |row| row.get(0),
+        )
+        .unwrap();
+    db.query_row(
+        "INSERT INTO autopilot_circuit_runs(circuit_id, mesh_id, trigger_identity, state, context_json) VALUES (?1,?2,'manual:1','running','{}') RETURNING id",
+        [circuit, mesh],
+        |row| row.get(0),
+    )
+    .unwrap()
+}
+
+#[tokio::test]
+async fn a_change_that_cannot_apply_is_refused_before_the_user_is_asked() {
+    use serde_json::json;
+    let _db = crate::db::test_support::isolated();
+    let mesh = crate::db::create_mesh("room", "C:/room").unwrap().id;
+    let other = crate::db::create_mesh("other", "C:/other").unwrap().id;
+    let run = running_circuit(mesh);
+    let target = node(mesh, "fix-login");
+    for (call, expected) in [
+        (
+            json!({"tool":"update_github_issue","mesh_id":mesh,"issue_number":1}),
+            "Say what should change",
+        ),
+        (
+            json!({"tool":"update_github_issue","mesh_id":mesh,"issue_number":0,"state":"open"}),
+            "by its number",
+        ),
+        (
+            json!({"tool":"update_github_issue","mesh_id":mesh,"issue_number":1,"add_labels":["Bug"],"remove_labels":["bug"]}),
+            "both",
+        ),
+        (
+            json!({"tool":"control_circuit_run","mesh_id":mesh,"run_id":run,"action":"resume"}),
+            "is running",
+        ),
+        (
+            json!({"tool":"control_circuit_run","mesh_id":other,"run_id":run,"action":"pause"}),
+            "does not belong",
+        ),
+        (
+            json!({"tool":"control_circuit_run","mesh_id":mesh,"run_id":run + 9,"action":"pause"}),
+            "does not belong",
+        ),
+        (
+            json!({"tool":"start_review","node_id":target,"max_rounds":0}),
+            "between 1 and 10",
+        ),
+    ] {
+        let tool: tools::Tool = serde_json::from_value(call.clone()).unwrap();
+        let error = effects::plan_for(tool, "task-1", &tools::SpawnLedger::default(), 5, false)
+            .await
+            .err()
+            .unwrap_or_else(|| panic!("{call} was offered"));
+        assert!(error.contains(expected), "{call}: {error}");
+    }
+}
+
+#[test]
+fn a_circuit_change_is_checked_again_when_the_user_confirms_late() {
+    let _db = crate::db::test_support::isolated();
+    let mesh = crate::db::create_mesh("room", "C:/room").unwrap().id;
+    let target = node(mesh, "fix-login");
+    let run = running_circuit(mesh);
+    assert!(effects::controllable_run(run, tools::RunControl::Cancel).is_ok());
+    assert!(effects::reviewable(target).is_ok());
+    crate::db::write_conn()
+        .execute(
+            "UPDATE autopilot_circuit_runs SET source_agent_node_id = ?1 WHERE id = ?2",
+            [target, run],
+        )
+        .unwrap();
+    assert!(effects::reviewable(target)
+        .unwrap_err()
+        .contains("already has live Circuit Run"));
+
+    crate::db::set_circuit_run_state(run, "failed").unwrap();
+    assert!(effects::controllable_run(run, tools::RunControl::Cancel)
+        .unwrap_err()
+        .contains("is failed"));
+    assert!(effects::reviewable(target).is_ok());
+}
+
+#[tokio::test]
+async fn a_card_names_its_mesh_when_the_task_reaches_every_mesh() {
+    use serde_json::json;
+    let _db = crate::db::test_support::isolated();
+    let mesh = crate::db::create_mesh("payments", "C:/pay").unwrap().id;
+    let run = running_circuit(mesh);
+    for call in [
+        json!({"tool":"spawn_worktree_nodes","mesh_id":mesh,"requests":[{"initial_prompt":"Fix the test"}]}),
+        json!({"tool":"start_circuit_run","mesh_id":mesh,"prompt":"Check it"}),
+        json!({"tool":"control_circuit_run","mesh_id":mesh,"run_id":run,"action":"pause"}),
+    ] {
+        for cross_mesh in [true, false] {
+            let tool: tools::Tool = serde_json::from_value(call.clone()).unwrap();
+            let effects::Plan::Act(planned) = effects::plan_for(
+                tool,
+                "task-1",
+                &tools::SpawnLedger::default(),
+                5,
+                cross_mesh,
+            )
+            .await
+            .unwrap() else {
+                panic!("{call} ran without a card");
+            };
+            let shown = serde_json::to_string(&planned.card).unwrap();
+            assert_eq!(shown.contains("payments"), cross_mesh, "{shown}");
+        }
+    }
+}
+
 fn changes_the_mesh(tool: &tools::Tool) -> bool {
     use tools::Tool;
     match tool {
         Tool::GetFleetOverview
         | Tool::ListNodes { .. }
         | Tool::InspectNode { .. }
+        | Tool::GetNodeChanges { .. }
+        | Tool::GetNodeOverlap { .. }
         | Tool::ListGithubIssues { .. }
         | Tool::ListGithubPrs { .. }
+        | Tool::GetGithubIssue { .. }
+        | Tool::GetGithubPr { .. }
         | Tool::GetCircuitSummary { .. }
+        | Tool::GetMachineLoad
+        | Tool::GetUsageLimits
+        | Tool::ReadResult { .. }
         | Tool::GetRoomReport { .. }
         | Tool::NavigateUi { .. } => false,
         Tool::SpawnWorktreeNodes { .. }
         | Tool::MessageNodes { .. }
         | Tool::CreateGithubIssue { .. }
         | Tool::CommentOnGithubIssue { .. }
+        | Tool::UpdateGithubIssue { .. }
         | Tool::StartCircuitRun { .. }
+        | Tool::ControlCircuitRun { .. }
+        | Tool::StartReview { .. }
         | Tool::TerminateNodes { .. }
         | Tool::BulkReconfigureReviewers { .. } => true,
     }
@@ -751,6 +915,7 @@ async fn every_tool_that_changes_the_mesh_does_nothing_until_the_user_confirms()
     let mesh = crate::db::create_mesh("room", "C:/room").unwrap().id;
     let first = node(mesh, "fix-login");
     let second = node(mesh, "release");
+    let run = running_circuit(mesh);
     let calls = [
         (json!({"tool":"get_fleet_overview"}), vec![]),
         (json!({"tool":"list_nodes"}), vec![]),
@@ -760,6 +925,45 @@ async fn every_tool_that_changes_the_mesh_does_nothing_until_the_user_confirms()
         (json!({"tool":"get_circuit_summary","mesh_id":mesh}), vec![]),
         (json!({"tool":"get_room_report","mesh_id":mesh}), vec![]),
         (json!({"tool":"navigate_ui","node_id":first}), vec![]),
+        (json!({"tool":"get_node_changes","node_id":first}), vec![]),
+        (json!({"tool":"get_node_overlap","mesh_id":mesh}), vec![]),
+        (
+            json!({"tool":"get_github_issue","mesh_id":mesh,"issue_number":1}),
+            vec![],
+        ),
+        (
+            json!({"tool":"get_github_pr","mesh_id":mesh,"pr_number":1}),
+            vec![],
+        ),
+        (json!({"tool":"get_machine_load"}), vec![]),
+        (json!({"tool":"get_usage_limits"}), vec![]),
+        (json!({"tool":"read_result","result":1}), vec![]),
+        (
+            json!({"tool":"update_github_issue","mesh_id":mesh,"issue_number":12,"state":"closed","add_labels":["fixed"],"remove_labels":["triage"]}),
+            vec![
+                "Change issue #12",
+                "Close the issue",
+                "Add labels: fixed",
+                "Remove labels: triage",
+            ],
+        ),
+        (
+            json!({"tool":"control_circuit_run","mesh_id":mesh,"run_id":run,"action":"cancel"}),
+            vec![
+                "Cancel Circuit Run",
+                "Circuit: Nightly",
+                "Current state: running",
+                "closed",
+            ],
+        ),
+        (
+            json!({"tool":"start_review","node_id":first,"max_rounds":2}),
+            vec![
+                "Start a review of fix-login",
+                "the default reviewer",
+                "at most 2",
+            ],
+        ),
         (
             json!({"tool":"create_github_issue","mesh_id":mesh,"title":"Retention test is flaky","body":"It fails under load.","labels":["bug"]}),
             vec![
@@ -861,8 +1065,8 @@ async fn every_tool_that_changes_the_mesh_does_nothing_until_the_user_confirms()
         assert!(matches!(outcome, actions::ToolOutcome::Done(_)), "{call}");
         assert_eq!(gate.states(), [Proposed, Running, Succeeded], "{call}");
     }
-    assert_eq!(gated, 7, "one sample for every tool that changes the Mesh");
-    assert_eq!(calls.len(), 15, "one sample for every tool");
+    assert_eq!(gated, 10, "one sample for every tool that changes the Mesh");
+    assert_eq!(calls.len(), 25, "one sample for every tool");
 }
 
 #[tokio::test]
@@ -1035,26 +1239,36 @@ fn the_catalog_only_offers_calls_the_dispatcher_accepts() {
         [
             "bulk_reconfigure_reviewers",
             "comment_on_github_issue",
+            "control_circuit_run",
             "create_github_issue",
             "get_circuit_summary",
             "get_fleet_overview",
+            "get_github_issue",
+            "get_github_pr",
+            "get_machine_load",
+            "get_node_changes",
+            "get_node_overlap",
             "get_room_report",
+            "get_usage_limits",
             "inspect_node",
             "list_github_issues",
             "list_github_prs",
             "list_nodes",
             "message_nodes",
             "navigate_ui",
+            "read_result",
             "spawn_worktree_nodes",
             "start_circuit_run",
+            "start_review",
             "terminate_nodes",
+            "update_github_issue",
         ]
     );
 }
 
 #[test]
 fn the_room_brief_directs_actions_through_tools_and_honest_reporting() {
-    let brief = runner::room_brief(7);
+    let brief = opening::room_brief(7);
     assert!(brief.contains("get_room_report"));
     assert!(brief.contains("call the tool with the full draft"));
     assert!(brief.contains("only when its result says succeeded"));
@@ -1263,7 +1477,7 @@ async fn a_target_that_vanished_after_confirmation_is_skipped_and_the_rest_are_p
 
 #[test]
 fn relay_brief_tells_companion_it_spans_every_mesh_and_what_it_was_given() {
-    let brief = runner::relay_brief();
+    let brief = opening::relay_brief();
     for expected in [
         "every Mesh",
         "Fleet Rollup",
@@ -1275,4 +1489,41 @@ fn relay_brief_tells_companion_it_spans_every_mesh_and_what_it_was_given() {
             "the brief mentions {expected}: {brief}"
         );
     }
+}
+
+#[test]
+fn a_fleet_keeps_every_node_and_the_end_of_each_long_message() {
+    use serde_json::json;
+    let mut nodes: Vec<_> = (0..200)
+        .map(|id| {
+            let message = if id % 2 == 0 {
+                "Done.".to_owned()
+            } else {
+                format!("start {id} {} May I merge {id}?", "x".repeat(4_000))
+            };
+            json!({"digest": {"id": id, "enrichment": {"last_assistant_message": message}}})
+        })
+        .collect();
+    nodes.push(json!({"digest": {"id": 200, "enrichment": {"status": "unavailable"}}}));
+
+    tools::fit_messages(&mut nodes, 64_000);
+
+    assert_eq!(nodes.len(), 201);
+    assert!(json!(nodes).to_string().len() < 90_000);
+    for (id, node) in nodes.iter().enumerate().take(200) {
+        let message = node["digest"]["enrichment"]["last_assistant_message"]
+            .as_str()
+            .unwrap();
+        if id % 2 == 0 {
+            assert_eq!(message, "Done.");
+            assert!(node.get("last_message_shortened").is_none());
+        } else {
+            assert!(
+                message.ends_with(&format!("May I merge {id}?")),
+                "{message}"
+            );
+            assert_eq!(node["last_message_shortened"], true);
+        }
+    }
+    assert!(nodes[200].get("last_message_shortened").is_none());
 }

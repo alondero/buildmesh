@@ -103,10 +103,27 @@ a drive token also sees the drive tools. The Admin (mobile) token is refused.
 | `list_nodes` | read | `GET /nodes` |
 | `get_node` (`node_id`) | read | one element of `GET /nodes` |
 | `get_node_log` (`node_id`, optional `tail`) | read | `GET /nodes/{id}/log?tail=N` |
+| `get_node_report` (`node_id`) | read | MCP only: the node's whole last message |
+| `get_node_changes` (`node_id`, optional `path`) | read | MCP only: changed files, commits, recent prompts and commands, or one file's diff |
+| `get_node_overlap` (`mesh_id`) | read | MCP only: files several nodes changed |
+| `list_circuit_runs` (`mesh_id`, optional `limit`) | read | MCP only: Circuits, runs, steps and queue |
+| `list_issues` (`mesh_id`, optional `state`, `label`, `limit`) | read | MCP only |
+| `get_issue` (`mesh_id`, `number`) | read | MCP only: whole body and comments |
+| `list_pull_requests` (`mesh_id`, optional `state`, `limit`) | read | MCP only |
+| `get_pull_request` (`mesh_id`, `number`, optional `path`) | read | MCP only: checks, reviews, comments and files, or one file's patch |
+| `get_machine_load` | read | MCP only |
+| `get_usage_limits` | read | MCP only: each provider's quota and reset time |
 | `list_launch_configurations` | read | `GET /launch-configurations` |
 | `list_meshes` | read | `GET /meshes` |
 | `spawn_node` (`mesh_id`, `configuration_id`, `operation_key`, optional `prompt`, `login_id`) | drive | `POST /nodes/create` |
 | `send_prompt` (`node_id`, `prompt`, `idempotency_key`) | drive | `POST /nodes/{id}/prompt` |
+
+The MCP-only tools use Buildmesh's GitHub login. Node diffs and commands pass
+the secret scrubber; commit summaries and GitHub text do not. A read
+token therefore reaches node diffs and each Mesh repository's issues and pull
+requests, but changes nothing. Their errors carry `error` without
+`http_status`. A section GitHub refuses, such as a pull request's checks, is
+`{"unavailable": "..."}` and the rest of the answer stays.
 
 A successful tool returns the route's JSON body as text. A route error is a
 tool result with `isError: true` and a JSON text carrying `http_status`,

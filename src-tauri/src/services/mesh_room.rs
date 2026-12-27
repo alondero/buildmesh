@@ -26,8 +26,6 @@ pub const ROOM_SEND_MAX_RECIPIENTS: usize = 32;
 
 const ROOM_AUTHOR_MAX_BYTES: usize = 200;
 const ROOM_CONTEXT_TEXT_LIMIT: usize = 400;
-const ROOM_CONTEXT_TEXT_HEAD: usize = 280;
-const ROOM_CONTEXT_TEXT_TAIL: usize = 100;
 const ROOM_CHOICES_MAX: usize = 32;
 const ROOM_CHOICE_MAX_BYTES: usize = 512;
 
@@ -110,19 +108,44 @@ pub fn record(
 pub fn room_context(mesh_id: i64) -> Result<String, RoomError> {
     let messages = db::list_room_messages(mesh_id).map_err(db_error)?;
     let window = &messages[messages.len().saturating_sub(ROOM_CONTEXT_MESSAGES)..];
-    let mut kept: Vec<serde_json::Value> = Vec::with_capacity(window.len());
+    let mut kept: Vec<(serde_json::Value, usize)> = Vec::with_capacity(window.len());
     let mut bytes = 2;
     for message in window.iter().rev() {
-        let entry = context_entry(message);
+        let entry = context_entry(message, ROOM_CONTEXT_TEXT_LIMIT);
         let entry_bytes = entry.to_string().len() + 1;
         if !kept.is_empty() && bytes + entry_bytes > ROOM_CONTEXT_MAX_BYTES {
             break;
         }
         bytes += entry_bytes;
-        kept.push(entry);
+        kept.push((entry, entry_bytes));
     }
-    kept.reverse();
-    serde_json::to_string(&kept).map_err(|error| RoomError::Internal(error.to_string()))
+    for (message, (entry, entry_bytes)) in window.iter().rev().zip(&mut kept) {
+        if entry["shortened"] != true {
+            continue;
+        }
+        let spare = ROOM_CONTEXT_MAX_BYTES.saturating_sub(bytes) + *entry_bytes;
+        let Some((longer, longer_bytes)) = longest_entry(message, spare) else {
+            break;
+        };
+        bytes = bytes + longer_bytes - *entry_bytes;
+        *entry = longer;
+        *entry_bytes = longer_bytes;
+    }
+    let entries: Vec<_> = kept.into_iter().rev().map(|(entry, _)| entry).collect();
+    serde_json::to_string(&entries).map_err(|error| RoomError::Internal(error.to_string()))
+}
+
+fn longest_entry(message: &RoomMessage, spare: usize) -> Option<(serde_json::Value, usize)> {
+    let mut limit = message.text.len();
+    while limit > ROOM_CONTEXT_TEXT_LIMIT {
+        let entry = context_entry(message, limit);
+        let bytes = entry.to_string().len() + 1;
+        if bytes <= spare {
+            return Some((entry, bytes));
+        }
+        limit = (limit / 4 * 3).min(spare);
+    }
+    None
 }
 
 pub async fn send(
@@ -371,6 +394,7 @@ pub(crate) async fn start_companion(
         Some(mesh_id),
         Some(context),
         relay,
+        None,
     )
 }
 
@@ -519,14 +543,18 @@ pub(crate) fn require_mesh(mesh_id: i64) -> Result<(), RoomError> {
         })
 }
 
-fn context_entry(message: &RoomMessage) -> serde_json::Value {
+fn context_entry(message: &RoomMessage, limit: usize) -> serde_json::Value {
+    let shortened = crate::coordinator::reads::clip(&message.text, limit);
     let mut entry = json!({
         "author": message
             .node_id
             .and_then(current_name)
             .unwrap_or_else(|| message.author.clone()),
-        "text": context_text(&message.text),
+        "text": shortened.as_deref().unwrap_or(&message.text),
     });
+    if shortened.is_some() {
+        entry["shortened"] = json!(true);
+    }
     if let Some(to) = message
         .recipient_node_id
         .and_then(current_name)
@@ -535,18 +563,6 @@ fn context_entry(message: &RoomMessage) -> serde_json::Value {
         entry["to"] = json!(to);
     }
     entry
-}
-
-fn context_text(text: &str) -> String {
-    let characters: Vec<char> = text.chars().collect();
-    if characters.len() <= ROOM_CONTEXT_TEXT_LIMIT {
-        return text.to_string();
-    }
-    let head: String = characters[..ROOM_CONTEXT_TEXT_HEAD].iter().collect();
-    let tail: String = characters[characters.len() - ROOM_CONTEXT_TEXT_TAIL..]
-        .iter()
-        .collect();
-    format!("{head} … {tail}")
 }
 
 fn current_name(node_id: i64) -> Option<String> {

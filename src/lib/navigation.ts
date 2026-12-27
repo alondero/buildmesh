@@ -16,6 +16,18 @@ interface NodeFocusOptions {
   focusTerminal?: boolean;
 }
 
+export function nodeOnScreen(): number | null {
+  const { shellMode, viewMode } = useUIStore.getState();
+  return shellMode === 'workspace' && viewMode !== 'chat' ? useAgentNodeStore.getState().activeNodeId : null;
+}
+
+export function meshOnScreen(): number | null {
+  const { shellMode, viewMode } = useUIStore.getState();
+  if (shellMode !== 'workspace' || viewMode === 'all' || viewMode === 'pinned') return null;
+  if (viewMode === 'single' && nodeOnScreen() !== null) return null;
+  return useMeshStore.getState().selectedMeshId;
+}
+
 /** Returns false when a stale target can no longer be displayed. */
 export function focusNode(nodeId: number, options: NodeFocusOptions = {}): boolean {
   const node = useAgentNodeStore.getState().nodesById[nodeId];

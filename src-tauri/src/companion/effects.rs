@@ -1,11 +1,11 @@
 use super::actions::{card, Approved, Gate, Mutation, Planned, Recipient};
-use super::tools::{SpawnInput, SpawnLedger, Tool};
+use super::tools::{IssueChange, RunControl, SpawnInput, SpawnLedger, Tool};
 use super::CompanionState;
 use crate::blocking::run_blocking;
 use crate::db;
 use crate::models::{RoomAction, RoomActionKind, RoomActionResult};
 use crate::services::github::repository::resolve_github_owner_repo;
-use crate::services::github::GitHubClient;
+use crate::services::github::{GitHubClient, GitHubError};
 use tauri::AppHandle;
 use tokio::sync::watch;
 
@@ -14,6 +14,7 @@ pub const ISSUE_BODY_MAX_BYTES: usize = 32_000;
 pub const ISSUE_LABELS_MAX: usize = 10;
 pub const MESSAGE_MAX_BYTES: usize = 16_000;
 pub const TARGETS_MAX: usize = 10;
+const REVIEW_ROUNDS: i32 = 3;
 pub const STALE_TARGET: &str = "Skipped: this node no longer exists";
 
 pub enum Plan {
@@ -45,6 +46,87 @@ fn distinct(node_ids: &[i64]) -> Result<(), String> {
         ));
     }
     Ok(())
+}
+
+fn label_names(labels: &[String]) -> Result<Vec<String>, String> {
+    let labels: Vec<String> = labels
+        .iter()
+        .map(|label| label.trim().to_string())
+        .filter(|label| !label.is_empty())
+        .collect();
+    if labels.len() > ISSUE_LABELS_MAX {
+        return Err(format!(
+            "An issue change takes at most {ISSUE_LABELS_MAX} labels"
+        ));
+    }
+    Ok(labels)
+}
+
+impl RunControl {
+    fn verb(self) -> &'static str {
+        match self {
+            RunControl::Pause => "Pause",
+            RunControl::Resume => "Resume",
+            RunControl::Cancel => "Cancel",
+            RunControl::StartNow => "Start now",
+        }
+    }
+
+    fn effect(self) -> &'static str {
+        match self {
+            RunControl::Pause => "Its current steps finish and no new step starts.",
+            RunControl::Resume => "It returns to the Mesh's queue.",
+            RunControl::Cancel => "It stops for good and the agents it started are closed.",
+            RunControl::StartNow => "It starts even when the Mesh is at its run limit.",
+        }
+    }
+
+    fn applies_to(self, state: &str) -> bool {
+        match self {
+            RunControl::Pause => state == "running",
+            RunControl::Resume => state == "paused",
+            RunControl::StartNow => state == "pending",
+            RunControl::Cancel => matches!(state, "pending" | "running" | "paused"),
+        }
+    }
+}
+
+pub(super) fn controllable_run(
+    run_id: i64,
+    action: RunControl,
+) -> Result<db::CircuitRunState, String> {
+    let run = db::circuit_run_state(run_id)
+        .map_err(|e| e.to_string())?
+        .ok_or_else(|| format!("Circuit Run {run_id} no longer exists"))?;
+    if action.applies_to(&run.state) {
+        return Ok(run);
+    }
+    Err(format!(
+        "{} does not apply: Circuit Run {run_id} is {}",
+        action.verb(),
+        run.state
+    ))
+}
+
+pub(super) fn reviewable(node_id: i64) -> Result<(), String> {
+    match db::live_run_for_source(node_id).map_err(|e| e.to_string())? {
+        Some(run_id) => Err(format!(
+            "Agent Node {node_id} already has live Circuit Run {run_id}, so no new review can start"
+        )),
+        None => Ok(()),
+    }
+}
+
+async fn mesh_field(mesh_id: i64, cross_mesh: bool) -> Result<Vec<(&'static str, String)>, String> {
+    if !cross_mesh {
+        return Ok(Vec::new());
+    }
+    run_blocking("companion_card_mesh", move || {
+        db::get_mesh_by_id(mesh_id)
+            .map(|mesh| vec![("Mesh", mesh.name)])
+            .map_err(|e| e.to_string())
+    })
+    .await
 }
 
 fn repository_label(mesh_id: i64) -> Result<String, String> {
@@ -84,15 +166,7 @@ pub async fn plan_for(
         } => {
             let title = bounded(&title, "An issue title", ISSUE_TITLE_MAX_BYTES)?;
             let body = bounded(&body, "An issue body", ISSUE_BODY_MAX_BYTES)?;
-            let labels: Vec<String> = labels
-                .unwrap_or_default()
-                .iter()
-                .map(|label| label.trim().to_string())
-                .filter(|label| !label.is_empty())
-                .collect();
-            if labels.len() > ISSUE_LABELS_MAX {
-                return Err(format!("An issue takes at most {ISSUE_LABELS_MAX} labels"));
-            }
+            let labels = label_names(&labels.unwrap_or_default())?;
             let repository =
                 run_blocking("companion_repository", move || repository_label(mesh_id)).await?;
             let mut fields = vec![("Title", title.clone()), ("Body", body.clone())];
@@ -136,6 +210,137 @@ pub async fn plan_for(
                     mesh_id,
                     issue_number,
                     body,
+                },
+            )
+        }
+        Tool::UpdateGithubIssue {
+            mesh_id,
+            issue_number,
+            state,
+            add_labels,
+            remove_labels,
+        } => {
+            if issue_number < 1 {
+                return Err("Name the issue to change by its number".into());
+            }
+            let add_labels = label_names(&add_labels)?;
+            let remove_labels = label_names(&remove_labels)?;
+            if state.is_none() && add_labels.is_empty() && remove_labels.is_empty() {
+                return Err("Say what should change: state, add_labels or remove_labels".into());
+            }
+            if let Some(both) = add_labels.iter().find(|label| {
+                remove_labels
+                    .iter()
+                    .any(|gone| gone.eq_ignore_ascii_case(label))
+            }) {
+                return Err(format!("{both} is in both add_labels and remove_labels"));
+            }
+            let repository =
+                run_blocking("companion_repository", move || repository_label(mesh_id)).await?;
+            let mut fields = Vec::new();
+            if let Some(state) = state {
+                let change = match state {
+                    IssueChange::Open => "Reopen the issue",
+                    IssueChange::Closed => "Close the issue",
+                };
+                fields.push(("State", change.to_string()));
+            }
+            if !add_labels.is_empty() {
+                fields.push(("Add labels", add_labels.join(", ")));
+            }
+            if !remove_labels.is_empty() {
+                fields.push(("Remove labels", remove_labels.join(", ")));
+            }
+            act(
+                card(
+                    RoomActionKind::UpdateIssue,
+                    task_id,
+                    format!("Change issue #{issue_number} in {repository}"),
+                    fields,
+                ),
+                Mutation::UpdateIssue {
+                    mesh_id,
+                    issue_number,
+                    state,
+                    add_labels,
+                    remove_labels,
+                },
+            )
+        }
+        Tool::ControlCircuitRun {
+            mesh_id,
+            run_id,
+            action,
+        } => {
+            let run = run_blocking("companion_circuit_target", move || {
+                db::circuit_run_state(run_id).map_err(|e| e.to_string())
+            })
+            .await?
+            .filter(|run| run.mesh_id == mesh_id)
+            .ok_or("That Circuit Run does not belong to this Mesh")?;
+            run_blocking("companion_circuit_control", move || {
+                controllable_run(run_id, action)
+            })
+            .await?;
+            let mut fields = mesh_field(mesh_id, cross_mesh).await?;
+            fields.extend([
+                ("Circuit", run.name.clone()),
+                ("Current state", run.state),
+                ("Effect", action.effect().to_string()),
+            ]);
+            act(
+                card(
+                    RoomActionKind::ControlCircuitRun,
+                    task_id,
+                    format!("{} Circuit Run {run_id}", action.verb()),
+                    fields,
+                ),
+                Mutation::ControlCircuitRun {
+                    run_id,
+                    name: run.name,
+                    action,
+                },
+            )
+        }
+        Tool::StartReview {
+            node_id,
+            max_rounds,
+            reviewer,
+        } => {
+            let max_rounds = max_rounds.unwrap_or(REVIEW_ROUNDS);
+            if !(1..=10).contains(&max_rounds) {
+                return Err("Review rounds must be between 1 and 10".into());
+            }
+            let name = run_blocking("companion_review_target", move || {
+                reviewable(node_id)?;
+                db::get_agent_node_by_id(node_id)
+                    .map(|node| target_label(&node, cross_mesh))
+                    .map_err(|e| e.to_string())
+            })
+            .await?;
+            let reviewer = reviewer
+                .map(|route| route.trim().to_string())
+                .filter(|route| !route.is_empty());
+            act(
+                card(
+                    RoomActionKind::StartReview,
+                    task_id,
+                    format!("Start a review of {name}"),
+                    vec![
+                        (
+                            "Reviewer",
+                            reviewer
+                                .clone()
+                                .unwrap_or_else(|| "the default reviewer".to_string()),
+                        ),
+                        ("Rounds", format!("at most {max_rounds}")),
+                    ],
+                ),
+                Mutation::StartReview {
+                    node_id,
+                    name,
+                    max_rounds,
+                    reviewer,
                 },
             )
         }
@@ -203,7 +408,7 @@ pub async fn plan_for(
             } else {
                 Vec::new()
             };
-            let mut fields = Vec::new();
+            let mut fields: Vec<(&str, String)> = mesh_field(mesh_id, cross_mesh).await?;
             let labels: Vec<String> = (1..=requests.len()).map(|n| format!("Node {n}")).collect();
             for (request, label) in requests.iter().zip(&labels) {
                 let work = match (request.issue_number, &request.initial_prompt) {
@@ -260,12 +465,14 @@ pub async fn plan_for(
                     .ok_or_else(|| "That Circuit does not belong to this Mesh".to_string())
             })
             .await?;
+            let mut fields = mesh_field(mesh_id, cross_mesh).await?;
+            fields.extend([("Circuit", circuit), ("Prompt", prompt.clone())]);
             act(
                 card(
                     RoomActionKind::StartCircuitRun,
                     task_id,
                     "Start a Circuit Run",
-                    vec![("Circuit", circuit), ("Prompt", prompt.clone())],
+                    fields,
                 ),
                 Mutation::StartCircuitRun {
                     mesh_id,
@@ -367,9 +574,16 @@ pub async fn plan_for(
         read @ (Tool::GetFleetOverview
         | Tool::ListNodes { .. }
         | Tool::InspectNode { .. }
+        | Tool::GetNodeChanges { .. }
+        | Tool::GetNodeOverlap { .. }
         | Tool::ListGithubIssues { .. }
         | Tool::ListGithubPrs { .. }
+        | Tool::GetGithubIssue { .. }
+        | Tool::GetGithubPr { .. }
         | Tool::GetCircuitSummary { .. }
+        | Tool::GetMachineLoad
+        | Tool::GetUsageLimits
+        | Tool::ReadResult { .. }
         | Tool::GetRoomReport { .. }
         | Tool::NavigateUi { .. }) => Ok(Plan::Read(read)),
     }
@@ -536,6 +750,103 @@ impl Performer<'_> {
                     Ok(vec![RoomActionResult {
                         url: Some(url),
                         ..done(format!("Comment on issue #{issue_number}"))
+                    }])
+                })
+                .await
+            }
+            Mutation::UpdateIssue {
+                mesh_id,
+                issue_number,
+                state,
+                add_labels,
+                remove_labels,
+            } => {
+                run_blocking("companion_update_issue", move || {
+                    let mesh = db::get_mesh_by_id(mesh_id).map_err(|e| e.to_string())?;
+                    let (owner, repo) = resolve_github_owner_repo(&mesh)?;
+                    let client = GitHubClient::new().map_err(|e| e.to_string())?;
+                    let url = format!("https://github.com/{owner}/{repo}/issues/{issue_number}");
+                    if client
+                        .is_pull_request(&owner, &repo, issue_number)
+                        .map_err(|e| e.to_string())?
+                    {
+                        return Err(format!(
+                            "#{issue_number} is a pull request; Companion changes issues only"
+                        ));
+                    }
+                    let line = |label: String, outcome: Result<(), GitHubError>| RoomActionResult {
+                        url: Some(url.clone()),
+                        error: outcome.err().map(|error| error.to_string()),
+                        ..done(label)
+                    };
+                    let mut results = Vec::new();
+                    for label in add_labels {
+                        let outcome = client.add_issue_label(&owner, &repo, issue_number, &label);
+                        results.push(line(format!("Add label {label}"), outcome));
+                    }
+                    for label in remove_labels {
+                        let outcome =
+                            client.remove_issue_label_checked(&owner, &repo, issue_number, &label);
+                        results.push(line(format!("Remove label {label}"), outcome));
+                    }
+                    if let Some(state) = state {
+                        let open = state == IssueChange::Open;
+                        let outcome = client.set_issue_state(&owner, &repo, issue_number, open);
+                        let label = if open { "Reopen" } else { "Close" };
+                        results.push(line(format!("{label} issue #{issue_number}"), outcome));
+                    }
+                    Ok(results)
+                })
+                .await
+            }
+            Mutation::ControlCircuitRun {
+                run_id,
+                name,
+                action,
+            } => {
+                let app = self.app.clone();
+                run_blocking("companion_circuit_control", move || {
+                    use crate::services::circuit_control as control;
+                    controllable_run(run_id, action)?;
+                    let app = Some(&app);
+                    match action {
+                        RunControl::Pause => control::pause_run(app, run_id),
+                        RunControl::Resume => control::resume_run(app, run_id),
+                        RunControl::Cancel => control::cancel_run(app, run_id),
+                        RunControl::StartNow => control::start_run_now(app, run_id),
+                    }
+                    .map_err(|e| e.to_string())?;
+                    let state = db::circuit_run_state(run_id).ok().flatten();
+                    Ok(vec![RoomActionResult {
+                        note: state.map(|run| format!("now {}", run.state)),
+                        ..done(format!("{name}, run {run_id}"))
+                    }])
+                })
+                .await
+            }
+            Mutation::StartReview {
+                node_id,
+                name,
+                max_rounds,
+                reviewer,
+            } => {
+                let app = self.app.clone();
+                run_blocking("companion_start_review", move || {
+                    reviewable(node_id)?;
+                    let store = crate::preferences::default_store();
+                    let run_id = crate::services::circuit_control::start_review(
+                        store.as_ref(),
+                        Some(&app),
+                        node_id,
+                        None,
+                        max_rounds,
+                        reviewer,
+                        None,
+                    )?;
+                    Ok(vec![RoomActionResult {
+                        node_id: Some(node_id),
+                        note: Some(format!("Circuit Run {run_id}")),
+                        ..done(format!("Review of {name}"))
                     }])
                 })
                 .await

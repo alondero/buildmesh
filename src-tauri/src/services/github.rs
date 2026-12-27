@@ -28,6 +28,7 @@ pub mod issues;
 pub mod pagination;
 pub mod prs;
 pub mod sync;
+mod threads;
 pub mod wire;
 
 // In scope for the `deserialize_opt_string` helper below.

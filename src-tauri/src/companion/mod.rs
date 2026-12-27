@@ -3,7 +3,10 @@ pub mod actions;
 mod compact;
 mod dialogue;
 pub mod effects;
+mod opening;
+mod reply;
 pub mod runner;
+mod shelf;
 pub mod tools;
 
 use crate::diagnostics::ipc::IpcEmitter;
@@ -101,8 +104,16 @@ pub struct CompanionNavigation {
     pub mesh_id: Option<i64>,
 }
 
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub struct CompanionFocus {
+    pub mesh_id: Option<i64>,
+    pub node_id: Option<i64>,
+}
+
 struct ActiveTask {
     snapshot: CompanionTask,
+    started: std::time::Instant,
+    earlier: Vec<opening::Exchange>,
     cancel: watch::Sender<bool>,
     confirmation: Option<tokio::sync::oneshot::Sender<bool>>,
 }
@@ -133,11 +144,13 @@ impl CompanionState {
         }) {
             return Err("A Companion task is already active".into());
         }
+        let generation = slot.as_ref().map_or(1, |t| t.snapshot.generation + 1);
+        let earlier = slot.take().map(opening::remember).unwrap_or_default();
         let (cancel, receiver) = watch::channel(false);
         let snapshot = CompanionTask {
             id: uuid::Uuid::new_v4().to_string(),
             revision: 0,
-            generation: slot.as_ref().map_or(1, |t| t.snapshot.generation + 1),
+            generation,
             prompt,
             mesh_id,
             relay,
@@ -150,10 +163,22 @@ impl CompanionState {
         };
         *slot = Some(ActiveTask {
             snapshot: snapshot.clone(),
+            started: std::time::Instant::now(),
+            earlier,
             cancel,
             confirmation: None,
         });
         Ok((snapshot, receiver))
+    }
+
+    fn earlier(&self, id: &str) -> Vec<opening::Exchange> {
+        self.0
+            .lock()
+            .unwrap()
+            .as_ref()
+            .filter(|t| t.snapshot.id == id && t.snapshot.mesh_id.is_none())
+            .map(|t| t.earlier.clone())
+            .unwrap_or_default()
     }
 
     pub fn update(

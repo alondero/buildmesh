@@ -271,6 +271,16 @@ async fn tools_list_offers_drive_tools_only_to_a_drive_token() {
             "list_nodes",
             "get_node",
             "get_node_log",
+            "get_node_report",
+            "get_node_changes",
+            "get_node_overlap",
+            "list_circuit_runs",
+            "list_issues",
+            "get_issue",
+            "list_pull_requests",
+            "get_pull_request",
+            "get_machine_load",
+            "get_usage_limits",
             "list_launch_configurations",
             "list_meshes"
         ]
@@ -280,6 +290,105 @@ async fn tools_list_offers_drive_tools_only_to_a_drive_token() {
     assert_eq!(drive.len(), read.len() + 2);
     assert!(drive.contains(&"spawn_node".to_string()));
     assert!(drive.contains(&"send_prompt".to_string()));
+}
+
+#[tokio::test]
+async fn a_read_token_reads_mesh_work_and_an_unknown_target_is_an_error_result() {
+    let _db = crate::db::test_support::isolated();
+    let tokens = enable_coordinator();
+    let node = seed_terminal_node("worker");
+
+    let runs = call(
+        &tokens.read,
+        "list_circuit_runs",
+        json!({ "mesh_id": node.mesh_id }),
+    )
+    .await;
+    assert_eq!(runs["isError"], false, "{runs}");
+    assert_eq!(result_json(&runs)["mesh_id"], node.mesh_id);
+    let report = call(
+        &tokens.read,
+        "get_node_report",
+        json!({ "node_id": node.id }),
+    )
+    .await;
+    assert_eq!(report["isError"], false);
+    assert!(result_json(&report)["last_message"].is_null());
+    let load = call(&tokens.read, "get_machine_load", json!({})).await;
+    assert_eq!(load["isError"], false);
+    assert!(!result_text(&load).contains("history"));
+
+    let usage = call(&tokens.read, "get_usage_limits", json!({})).await;
+    assert_eq!(usage["isError"], true);
+    assert!(result_text(&usage).contains("Desktop is not ready"));
+
+    let gone = node.id + 1_000;
+    for (name, arguments, expected) in [
+        (
+            "get_node_report",
+            json!({ "node_id": gone }),
+            "does not exist",
+        ),
+        (
+            "get_node_changes",
+            json!({ "node_id": gone }),
+            "does not exist",
+        ),
+        (
+            "get_node_overlap",
+            json!({ "mesh_id": gone }),
+            "does not exist",
+        ),
+        (
+            "list_circuit_runs",
+            json!({ "mesh_id": gone }),
+            "does not exist",
+        ),
+        ("list_issues", json!({ "mesh_id": gone }), "does not exist"),
+        (
+            "get_issue",
+            json!({ "mesh_id": gone, "number": 1 }),
+            "does not exist",
+        ),
+        (
+            "list_pull_requests",
+            json!({ "mesh_id": gone }),
+            "does not exist",
+        ),
+        (
+            "get_pull_request",
+            json!({ "mesh_id": gone, "number": 1 }),
+            "does not exist",
+        ),
+        (
+            "get_issue",
+            json!({ "mesh_id": node.mesh_id }),
+            "number must be",
+        ),
+        (
+            "list_issues",
+            json!({ "mesh_id": node.mesh_id, "state": "merged" }),
+            "state must be",
+        ),
+        (
+            "list_issues",
+            json!({ "mesh_id": node.mesh_id, "limit": 0 }),
+            "limit must be",
+        ),
+        (
+            "get_node_changes",
+            json!({ "node_id": node.id, "path": 3 }),
+            "path must be",
+        ),
+    ] {
+        let refused = call(&tokens.read, name, arguments.clone()).await;
+        assert_eq!(refused["isError"], true, "{name} {arguments}");
+        assert!(
+            result_text(&refused).contains(expected),
+            "{name} {arguments}: {}",
+            result_text(&refused)
+        );
+    }
 }
 
 #[tokio::test]

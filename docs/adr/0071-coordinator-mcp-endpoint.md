@@ -1,6 +1,6 @@
 # 71. The Coordinator API is also an MCP endpoint on the embedded server
 
-Status: accepted (2026-12-10); amended by ADR-0076
+Status: accepted (2026-12-10); amended by ADR-0076 and 2026-12-27
 
 ## Context
 
@@ -57,6 +57,24 @@ optional.
   separate trust decision. [ADR-0076](0076-mesh-setup-scoped-mcp-token.md)
   makes one narrower exception: a Mesh Setup node holds a token that reaches
   only its own Mesh's settings tools on this endpoint.
+
+### Amendment, 2026-12-27: reads without an HTTP route
+
+The endpoint gained ten read tools that no HTTP route offers:
+`get_node_report`, `get_node_changes`, `get_node_overlap`, `list_circuit_runs`,
+`list_issues`, `get_issue`, `list_pull_requests`, `get_pull_request`,
+`get_machine_load` and `get_usage_limits`. A Coordinator could see that a node had finished, but not
+what it changed, whether its checks passed or what a reviewer asked for. The
+tools call `coordinator/reads.rs`, which Companion uses too, so both get the
+same answer. A failure is an `isError` result with an `error` and no
+`http_status`.
+
+This widens what an existing read token reaches: it can now read node diffs and,
+through Buildmesh's GitHub login, the issues and pull requests of each Mesh's
+repository. Node diffs and commands pass the same secret scrubber as transcripts;
+GitHub text does not. Provider quotas and balances are readable too, without
+account emails. A diff over the engine's size limit is reported as too
+large instead of returned. No read tool changes anything.
 
 ## Considered alternatives
 

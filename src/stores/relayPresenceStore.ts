@@ -1,6 +1,6 @@
 import { create } from 'zustand';
+import { nodeOnScreen } from '../lib/navigation';
 import { caughtUp, onInput, returned, settleBriefing, type Briefing, type Presence } from '../lib/relayBriefing';
-import { useAgentNodeStore } from './agentNodeStore';
 import { refreshRollup, useRelayStore } from './relayStore';
 import { useUIStore } from './uiStore';
 
@@ -65,11 +65,6 @@ export function markNodeSeen(nodeId: number): void {
 
 export const foldBriefing = () => change(briefing => caughtUp(briefing, Date.now()));
 export const showBriefing = () => change(briefing => ({ ...briefing, open: true }));
-
-function nodeOnScreen(): number | null {
-  const { shellMode, viewMode } = useUIStore.getState();
-  return shellMode === 'workspace' && viewMode !== 'chat' ? useAgentNodeStore.getState().activeNodeId : null;
-}
 
 export function recordInput(node: number | null = null): void {
   const now = Date.now();

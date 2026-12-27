@@ -1,4 +1,4 @@
-use super::tools::SpawnInput;
+use super::tools::{IssueChange, RunControl, SpawnInput};
 use crate::models::{
     RoomAction, RoomActionField, RoomActionKind, RoomActionResult, RoomActionState,
 };
@@ -26,6 +26,13 @@ pub enum Mutation {
         issue_number: i64,
         body: String,
     },
+    UpdateIssue {
+        mesh_id: i64,
+        issue_number: i64,
+        state: Option<IssueChange>,
+        add_labels: Vec<String>,
+        remove_labels: Vec<String>,
+    },
     MessageNodes {
         recipients: Vec<Recipient>,
         text: String,
@@ -39,6 +46,17 @@ pub enum Mutation {
         mesh_id: i64,
         circuit_id: Option<i64>,
         prompt: String,
+    },
+    ControlCircuitRun {
+        run_id: i64,
+        name: String,
+        action: RunControl,
+    },
+    StartReview {
+        node_id: i64,
+        name: String,
+        max_rounds: i32,
+        reviewer: Option<String>,
     },
     StopNodes {
         nodes: Vec<(i64, String)>,

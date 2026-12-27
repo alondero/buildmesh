@@ -3,7 +3,7 @@ import { listen } from '../lib/tauri/eventListen';
 import type { CompanionTask } from '../types/generated/CompanionTask';
 import * as api from '../lib/tauri/companion';
 import { formatError } from '../lib/errorUtils';
-import { enterMesh, focusNode } from '../lib/navigation';
+import { enterMesh, focusNode, meshOnScreen, nodeOnScreen } from '../lib/navigation';
 import { useUIStore } from './uiStore';
 import { addToast, useToastStore } from './toastStore';
 
@@ -13,7 +13,7 @@ interface CompanionStore {
   error: string | null;
   visible: boolean;
   adopt: (task: CompanionTask) => boolean;
-  execute: (prompt: string, meshId?: number, roomContext?: string) => Promise<boolean>;
+  execute: (prompt: string) => Promise<boolean>;
   cancel: () => Promise<void>;
   respond: (approved: boolean) => Promise<void>;
 }
@@ -38,12 +38,12 @@ export const useCompanionStore = create<CompanionStore>((set, get) => ({
     }
     return true;
   },
-  execute: async (prompt, meshId, roomContext) => {
+  execute: async prompt => {
     if (get().starting || companionRunning(get().task)) return false;
     set({ starting: true, error: null });
     try {
       await initializeCompanion();
-      get().adopt(await api.executeCompanionPrompt(prompt, meshId, roomContext));
+      get().adopt(await api.executeCompanionPrompt(prompt, meshOnScreen(), nodeOnScreen()));
       return true;
     } catch (error) { reportCompanionError(error); return false; }
     finally { set({ starting: false }); }

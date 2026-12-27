@@ -296,7 +296,8 @@ minute. `repo_activity_tests.rs` pins the requests each check makes.
 
 A Relay prompt starts a Companion task with `relay: true`. Its brief carries
 the fleet baseline (`relay_rollup::baseline`): the rollup plus the 30 most
-recent milestones, cut to 60,000 bytes. Companion's answer and action cards are
+recent milestones, cut to 60,000 bytes. It also carries the last six exchanges
+from Relay and the Omnibar, kept in memory. Companion's answer and action cards are
 written to the Relay stream. A prompt addressed to one Mesh (`@mesh`) is also
 recorded in that Mesh's Channel; a prompt with no Mesh is recorded in Relay
 only.

@@ -140,9 +140,12 @@ pub struct RoomCircuitRun {
 pub enum RoomActionKind {
     CreateIssue,
     CommentIssue,
+    UpdateIssue,
     MessageNodes,
     SpawnNodes,
     StartCircuitRun,
+    ControlCircuitRun,
+    StartReview,
     StopNodes,
     ReconfigureReviewers,
 }

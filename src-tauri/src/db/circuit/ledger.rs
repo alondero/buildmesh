@@ -357,6 +357,10 @@ pub(crate) fn find_live_run_for_source_inner(
     .optional()
 }
 
+pub fn live_run_for_source(node_id: i64) -> SqlResult<Option<i64>> {
+    find_live_run_for_source_inner(&*crate::db::read_conn()?, node_id)
+}
+
 fn create_node_circuit_run_with_recovery_locked(
     db: &mut Connection,
     node_id: i64,

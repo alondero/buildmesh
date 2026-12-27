@@ -26,7 +26,7 @@ const extract = (text, pattern, what) => {
 };
 const catalog = extract(source('tools.rs'), /pub const CATALOG: &str = r#"([\s\S]*?)"#;/, 'the tool catalog');
 const role = extract(source('runner.rs'), /const ROLE: &str =\s*"([^"]*)"/, 'the Companion role');
-const relay = extract(source('runner.rs'), /fn relay_brief\(\) -> String \{\s*"([\s\S]*?)"\s*\.to_string/, 'the Relay brief').replace(/\\\r?\n\s*/g, '');
+const relay = extract(source('opening.rs'), /fn relay_brief\(\) -> String \{\s*"([\s\S]*?)"\s*\.to_string/, 'the Relay brief').replace(/\\\r?\n\s*/g, '');
 
 const nodes = [
   [11, 1, 'alpha', 'fix-date-parser', 'ready', 'Fixed the zoneless timestamp bug in src/dates.ts and added a regression test. 214 tests passed. PR #88 is open: https://github.com/acme/alpha/pull/88'],
@@ -46,7 +46,7 @@ function inventory(meshId, status) {
   for (const node of rows) counts[node.status] = (counts[node.status] ?? 0) + 1;
   return { meshes: [mesh(1, 'alpha'), mesh(2, 'beta')].filter(row => (meshId ?? row.id) === row.id), nodes: rows.map(node => ({ digest: digest(node), mesh_id: node.mesh_id, branch: node.name, source_issue: null })), counts, launch_configurations: [{ id: 'claude-default', name: 'Claude', harness: 'claude' }] };
 }
-const actions = new Set(['message_nodes', 'spawn_worktree_nodes', 'create_github_issue', 'comment_on_github_issue', 'start_circuit_run', 'terminate_nodes', 'bulk_reconfigure_reviewers', 'navigate_ui']);
+const actions = new Set(['message_nodes', 'spawn_worktree_nodes', 'create_github_issue', 'comment_on_github_issue', 'update_github_issue', 'start_circuit_run', 'control_circuit_run', 'start_review', 'terminate_nodes', 'bulk_reconfigure_reviewers', 'navigate_ui']);
 function execute(call, acted) {
   if (actions.has(call.tool)) { acted.push(call); return { status: 'succeeded' }; }
   const feed = items => ({ feed: { items }, matched_before_limit: items.length });
@@ -61,6 +61,17 @@ function execute(call, acted) {
     }
     case 'list_github_issues': return feed((issues[call.mesh_id] ?? []).filter(([, , label]) => (call.label ?? label) === label).map(([number, title, label]) => ({ number, title, body: 'Steps to reproduce are in the first comment.', state: 'open', labels: [label], blocked_by: [] })));
     case 'list_github_prs': return feed(call.mesh_id === 1 ? [{ number: 88, title: 'Fix zoneless timestamps', url: 'https://github.com/acme/alpha/pull/88', state: 'open' }] : []);
+    case 'get_github_issue': {
+      const found = (issues[call.mesh_id] ?? []).find(([number]) => number === call.issue_number);
+      if (!found) return { status: 'failed', error: 'GitHub API error 404' };
+      return { number: found[0], title: found[1], labels: [found[2]], state: 'open', body: 'Steps to reproduce are in the first comment.', comments: { items: [{ author: 'dana', body: 'Split the pane, then press Ctrl+C.' }], complete: true } };
+    }
+    case 'get_github_pr': return { number: call.pr_number, title: 'Fix zoneless timestamps', state: 'open', mergeable: true, checks: { runs: { total: 1, items: [{ name: 'verify', status: 'completed', conclusion: 'success' }] } }, reviews: { items: [], complete: true }, comments: { items: [], complete: true }, files: { items: [{ path: 'src/dates.ts', additions: 12, deletions: 3 }], complete: true } };
+    case 'get_node_changes': return { node_id: call.node_id, files: { total: 1, items: [{ path: 'src/index.ts', status: 'modified', additions: 40, deletions: 4 }] }, commits: [{ short_sha: 'a1b2c3d', summary: 'Work in progress' }], work: { commands: [{ command: 'npm test', kind: 'test', status: 'succeeded' }] } };
+    case 'get_node_overlap': return { mesh_id: call.mesh_id, nodes: [], files: [], pairs: [] };
+    case 'get_machine_load': return { supported: true, headroom: { verdict: 'room', additional_agents: 3 } };
+    case 'get_usage_limits': return { providers: [] };
+    case 'read_result': return { status: 'failed', error: 'There is no kept result to read' };
     case 'get_circuit_summary': return [];
     case 'get_room_report': return { report: { opened: 1, merged: 0 }, nodes: inventory(call.mesh_id).nodes };
     default: return { status: 'failed', error: 'unknown tool' };
@@ -170,7 +181,7 @@ export async function run(task, variant, model, options) {
       if (system) { writeFileSync(join(directory, 'system.txt'), role + catalog); args.push('--system-prompt-file', join(directory, 'system.txt')); }
       claude = new Claude(directory, [...LIVE, ...args], options);
     }
-    for (let step = 0; step < 24; step += 1) {
+    for (let step = 0; step < 40; step += 1) {
       let reply;
       if (live) reply = await claude.ask(event(step ? JSON.stringify(history.at(-1)) : opening()));
       else {
@@ -188,7 +199,7 @@ export async function run(task, variant, model, options) {
       totals.output += reply.usage.output_tokens;
       const call = JSON.parse(reply.text.trim());
       if ('response' in call) { answer = call.response; break; }
-      const result = execute(call, acted);
+      const result = call.calls ? { results: call.calls.map(one => ({ tool: one.tool, result: actions.has(one.tool) ? { status: 'failed', error: 'must be called on its own' } : execute(one, acted) })) } : execute(call, acted);
       history.push({ role: 'assistant', content: reply.text }, { role: 'tool', content: variant.includes('compact') ? compact(result) : result });
     }
   } catch (error) { failure = error.message; } finally {

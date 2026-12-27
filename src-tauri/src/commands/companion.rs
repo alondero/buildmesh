@@ -1,4 +1,4 @@
-use crate::companion::{CompanionSettingsUpdate, CompanionState, CompanionTask};
+use crate::companion::{CompanionFocus, CompanionSettingsUpdate, CompanionState, CompanionTask};
 use crate::diagnostics::ipc::IpcEmitter;
 use tauri::{AppHandle, State};
 
@@ -9,6 +9,7 @@ pub(crate) fn start_companion_task(
     mesh_id: Option<i64>,
     room_context: Option<String>,
     relay: bool,
+    focus: Option<CompanionFocus>,
 ) -> Result<CompanionTask, String> {
     let (snapshot, cancel) = state.start_on(prompt, mesh_id, relay)?;
     crate::services::mesh_room::record_companion_task(app, &snapshot);
@@ -17,7 +18,8 @@ pub(crate) fn start_companion_task(
     let task = snapshot.clone();
     tauri::async_runtime::spawn(async move {
         let result =
-            crate::companion::runner::run(&app, &owned, &task, room_context, cancel.clone()).await;
+            crate::companion::runner::run(&app, &owned, &task, room_context, focus, cancel.clone())
+                .await;
         let cancelled = *cancel.borrow();
         let event = if result.is_ok() || cancelled {
             "companion://completed"
@@ -52,6 +54,8 @@ pub async fn companion_execute_prompt(
     prompt: String,
     mesh_id: Option<i64>,
     room_context: Option<String>,
+    focused_mesh_id: Option<i64>,
+    focused_node_id: Option<i64>,
 ) -> Result<CompanionTask, String> {
     if room_context
         .as_ref()
@@ -59,7 +63,19 @@ pub async fn companion_execute_prompt(
     {
         return Err("Room context too long".into());
     }
-    start_companion_task(&app, state.inner(), prompt, mesh_id, room_context, false)
+    let focus = CompanionFocus {
+        mesh_id: focused_mesh_id,
+        node_id: focused_node_id,
+    };
+    start_companion_task(
+        &app,
+        state.inner(),
+        prompt,
+        mesh_id,
+        room_context,
+        false,
+        mesh_id.is_none().then_some(focus),
+    )
 }
 
 #[tauri::command]

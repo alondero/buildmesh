@@ -72,6 +72,28 @@ limit, a new process starts from the trimmed history. Harnesses without the
 recipe keep the one-shot path. Measurements are in
 [token efficiency](../development/token-efficiency.md).
 
+Amended 2026-12-27: a shortened result is no longer lost. The runner keeps an
+oversized result whole for the length of its task and shows the first part with
+a result number and `next_offset`; `read_result` returns the rest. A fleet list
+keeps every node and shortens only the longest last messages, from the middle,
+because the question a node asks is usually its last line. A Mesh's chat context
+uses its full 32,000 bytes, newest message first, instead of cutting every
+message to 400 characters. A reply the runner cannot read goes back to the model
+with the reason, up to three times in a row, instead of ending the task. One
+reply can hold up to eight lookups, which run together; an action is refused
+there and still runs alone behind its confirmation. The step limit is 40, and
+the last three tool results carry `steps_left`.
+
+Omnibar and Relay tasks now receive the last six exchanges and, from the
+Omnibar, the Mesh and node on screen. They are held in memory and are never
+given to a task in a Mesh's chat, which has its own record. New reads cover
+whole issue and pull request threads, a node's changes, overlapping work,
+machine load and usage limits; `coordinator/reads.rs` holds the ones the MCP
+endpoint shares. New actions change an issue's state or labels, control a
+Circuit Run and start a review. Merging or pushing a pull request, and approving
+a Circuit step that waits for a person, stay out: they are the user's own
+decisions about what enters the repository.
+
 The Rust task outlives its Omnibar sheet. Cancellation kills the inference
 process tree, rejects a pending confirmation, and stops subsequent actions.
 An already-started provisioning operation settles and reports its result before
