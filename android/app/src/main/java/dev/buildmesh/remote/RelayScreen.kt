@@ -49,7 +49,6 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
-import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.drawBehind
@@ -84,7 +83,6 @@ import kotlinx.serialization.json.contentOrNull
 import kotlinx.serialization.json.put
 
 private const val RELAY_PAGE = 200
-private const val LIST_END = 1_000_000
 private val SHORT_SCREEN = 480.dp
 
 @OptIn(ExperimentalLayoutApi::class)
@@ -325,7 +323,7 @@ private fun RelayTimeline(
     val opened = remember { mutableStateListOf<String>() }
     var limit by remember { mutableIntStateOf(RELAY_PAGE) }
     var anchor by remember { mutableStateOf<String?>(null) }
-    var following by remember { mutableStateOf(true) }
+    var following by rememberFollowing(list)
     var viewport by remember { mutableIntStateOf(0) }
     val matching = remember(state.messages, kinds, meshFilter) {
         state.messages.filter { matchesKinds(it, kinds) && (meshFilter == null || it.meshId == meshFilter) }
@@ -338,13 +336,8 @@ private fun RelayTimeline(
     val lifecycle by LocalLifecycleOwner.current.lifecycle.currentStateAsState()
     val resumed = lifecycle.isAtLeast(Lifecycle.State.RESUMED)
 
-    LaunchedEffect(list) {
-        snapshotFlow { list.isScrollInProgress to list.canScrollForward }.collect { (scrolling, below) ->
-            if (scrolling || !below) following = !below
-        }
-    }
     LaunchedEffect(last?.message?.id, last?.seq, kinds, meshFilter, state.view.fullMessages, viewport) {
-        if (following && rows.isNotEmpty()) list.scrollToItem(offset + rows.lastIndex, LIST_END)
+        if (following && rows.isNotEmpty()) list.scrollToEndOf(offset + rows.lastIndex)
     }
     LaunchedEffect(limit) {
         val index = rows.indexOfFirst { it.entry.message.id == anchor }
@@ -392,7 +385,7 @@ private fun RelayTimeline(
             }
             if (!following && rows.isNotEmpty()) {
                 Surface(
-                    onClick = { scope.launch { list.scrollToItem(offset + rows.lastIndex, LIST_END); following = true } },
+                    onClick = { scope.launch { list.scrollToEndOf(offset + rows.lastIndex); following = true } },
                     color = MeshColors.card,
                     shape = MaterialTheme.shapes.small,
                     border = BorderStroke(1.dp, MeshColors.borderStrong),

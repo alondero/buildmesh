@@ -6,6 +6,7 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.draw.clip
 import androidx.compose.foundation.layout.sizeIn
 import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.clickable
@@ -26,6 +27,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.TextRange
@@ -339,18 +341,19 @@ fun MeshChatScreen(
         }
     }
 
-    val atBottom by remember { derivedStateOf { !listState.canScrollForward } }
-    LaunchedEffect(rows.size) {
-        if (atBottom && rows.isNotEmpty()) listState.scrollToItem(rows.lastIndex)
+    val following by rememberFollowing(listState, meshId to view)
+    var viewport by remember { mutableIntStateOf(0) }
+    LaunchedEffect(rows, view, viewport) {
+        if (following && rows.isNotEmpty()) listState.scrollToEndOf(rows.lastIndex)
     }
-    LaunchedEffect(atBottom, rows.size, foreground) {
-        if (atBottom && foreground && messages.isNotEmpty()) store.saveChatReadAt(meshId, maxOf(messages.last().at, System.currentTimeMillis()))
+    LaunchedEffect(following, messages.lastOrNull()?.at, foreground) {
+        if (following && foreground && messages.isNotEmpty()) store.saveChatReadAt(meshId, maxOf(messages.last().at, System.currentTimeMillis()))
     }
     DisposableEffect(meshId) {
-        onDispose { if (atBottom && foreground && messages.isNotEmpty()) store.saveChatReadAt(meshId, maxOf(messages.last().at, System.currentTimeMillis())) }
+        onDispose { if (following && foreground && messages.isNotEmpty()) store.saveChatReadAt(meshId, maxOf(messages.last().at, System.currentTimeMillis())) }
     }
 
-    Column(Modifier.fillMaxSize().background(MeshColors.background).testTag("mesh-chat")) {
+    Column(Modifier.fillMaxSize().background(MeshColors.background).imePadding().testTag("mesh-chat")) {
         ChatHeader(
             nodeCount = members.size,
             working = working,
@@ -392,7 +395,7 @@ fun MeshChatScreen(
         }
         LazyColumn(
             state = listState,
-            modifier = Modifier.weight(1f).fillMaxWidth(),
+            modifier = Modifier.weight(1f).fillMaxWidth().onSizeChanged { viewport = it.height }.testTag("mesh-chat-log"),
             contentPadding = PaddingValues(horizontal = 16.dp, vertical = 12.dp),
             verticalArrangement = Arrangement.spacedBy(6.dp),
         ) {

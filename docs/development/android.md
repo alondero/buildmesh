@@ -732,6 +732,10 @@ shows the chat, so the phone sees them without the desktop chat open.
   ported: the phone's feed, merged count and recap always cover the whole
   repository.
 
+- **The list follows its end.** `FollowLatest.kt`, shared with Relay, records
+  whether the reader is at the end. Only scrolling clears that. Reading the
+  list position after new rows arrive cannot tell a reader who scrolled up from
+  one the new rows pushed off the end.
 - **Touch targets.** Every chat control is at least 48dp in both directions at
   every text size, and the tabs, recap ranges and header controls wrap rather
   than leave the screen.

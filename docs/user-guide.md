@@ -587,6 +587,9 @@ the whole repository's pull requests. The message box works the same way: `@`
 opens the mention menu, the footer shows who will receive the message, and
 Companion's steps, confirmation and cancellation are answered from the phone.
 A file path opens that node's changed files, since the phone has no editor.
+The conversation opens at the latest message and stays there as new ones arrive.
+Scroll up to read earlier messages without being moved; scroll back to the end
+to follow again.
 
 Messages go to Companion by default. Ask it how the Mesh is getting on, to
 investigate a report, direct an existing node, or spawn a Worktree Node for a

@@ -1,6 +1,10 @@
 package dev.buildmesh.remote
 
 import androidx.activity.ComponentActivity
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.click
@@ -8,10 +12,13 @@ import androidx.compose.ui.test.hasSetTextAction
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onAllNodesWithText
+import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.test.performTouchInput
+import androidx.compose.ui.test.swipeDown
+import androidx.compose.ui.test.swipeUp
 import androidx.lifecycle.Lifecycle
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import kotlinx.serialization.json.JsonNull
@@ -333,5 +340,101 @@ class MeshChatScreenTest {
         assertEquals(marked, store.readAt)
         compose.activityRule.scenario.moveToState(Lifecycle.State.RESUMED)
         compose.waitUntil(5000) { store.readAt > marked }
+    }
+
+    private fun reply(id: String, at: Long, text: String) =
+        statusMessage(id, at, text).copy(author = "Companion", kind = "assistant", nodeId = null, event = null, status = null)
+
+    private fun arrive(backend: FakeBackend, feed: FakeFeed, message: RoomMessage) {
+        val reads = backend.reads
+        backend.messages = backend.messages + message
+        feed.emit(FeedEvent.RoomUpdated(3L))
+        compose.waitUntil(5000) { backend.reads > reads }
+        compose.waitForIdle()
+    }
+
+    private fun longReply(name: String, at: Long) =
+        reply(name, at, "```\n" + (1..120).joinToString("\n") { "$name line $it" } + "\n```")
+
+    @Test fun theChannelOpensAtItsEndAndKeepsUpWithLongMessages() {
+        val start = System.currentTimeMillis() - 60_000L
+        val backend = FakeBackend().apply { messages = (1..8).map { longReply("old$it", start + it) } }
+        val feed = FakeFeed()
+        show(backend, MemoryStore(), listOf(node(17, "Created agent")), feed)
+        loaded(backend)
+        compose.waitUntil(5000) { compose.onAllNodesWithText("old8 line 120", substring = true).fetchSemanticsNodes().isNotEmpty() }
+        assertAtEnd()
+        for (step in 1..3) {
+            arrive(backend, feed, longReply("new$step", start + 100 + step))
+            compose.onNodeWithText("new$step line 120", substring = true).assertIsDisplayed()
+            assertAtEnd()
+        }
+        compose.onNodeWithText("Pull requests").performClick()
+        compose.waitForIdle()
+        compose.onNodeWithText("Activity").performClick()
+        compose.waitForIdle()
+        compose.onNodeWithText("new3 line 120", substring = true).assertIsDisplayed()
+        assertAtEnd()
+    }
+
+    @Test fun aNewMessageLeavesSomeoneReadingEarlierOnesWhereTheyAre() {
+        val start = System.currentTimeMillis() - 60_000L
+        val backend = FakeBackend().apply { messages = (1..8).map { longReply("old$it", start + it) } }
+        val store = MemoryStore()
+        val feed = FakeFeed()
+        show(backend, store, listOf(node(17, "Created agent")), feed)
+        loaded(backend)
+        compose.waitUntil(5000) { store.readAt > 0L }
+        compose.onNodeWithTag("mesh-chat-log").performTouchInput { swipeDown() }
+        compose.waitForIdle()
+        val marked = store.readAt
+        val before = scrollRange()
+        arrive(backend, feed, longReply("new", start + 100))
+        assertEquals(before.first, scrollRange().first)
+        assertEquals(marked, store.readAt)
+        repeat(12) {
+            compose.onNodeWithTag("mesh-chat-log").performTouchInput { swipeUp() }
+            compose.waitForIdle()
+        }
+        assertAtEnd()
+        arrive(backend, feed, longReply("later", start + 200))
+        compose.onNodeWithText("later line 120", substring = true).assertIsDisplayed()
+        assertAtEnd()
+    }
+
+    @Test fun leavingAfterATabChangeKeepsUnseenMessagesUnread() {
+        val start = System.currentTimeMillis() - 60_000L
+        val backend = FakeBackend().apply { messages = (1..8).map { longReply("old$it", start + it) } }
+        val store = MemoryStore()
+        val feed = FakeFeed()
+        var shown by mutableStateOf(true)
+        compose.setContent {
+            BuildmeshTheme {
+                if (shown) MeshChatScreen(backend, 3L, listOf(node(17, "Created agent")), store, {}, {}, feed)
+            }
+        }
+        loaded(backend)
+        compose.waitUntil(5000) { store.readAt > 0L }
+        compose.onNodeWithText("Pull requests").performClick()
+        compose.waitForIdle()
+        compose.onNodeWithText("Activity").performClick()
+        compose.waitForIdle()
+        compose.onNodeWithTag("mesh-chat-log").performTouchInput { swipeDown() }
+        compose.waitForIdle()
+        val marked = store.readAt
+        arrive(backend, feed, longReply("new", start + 100))
+        shown = false
+        compose.waitForIdle()
+        assertEquals(marked, store.readAt)
+    }
+
+    private fun scrollRange(): Pair<Float, Float> {
+        val range = compose.onNodeWithTag("mesh-chat-log").fetchSemanticsNode().config[SemanticsProperties.VerticalScrollAxisRange]
+        return range.value() to range.maxValue()
+    }
+
+    private fun assertAtEnd() {
+        val (value, max) = scrollRange()
+        assertEquals(max, value, 0f)
     }
 }
