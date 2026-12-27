@@ -145,8 +145,8 @@ export function SpawnOptionPicker({
       if (target instanceof Element && target.closest(`[data-dropdown-for="${menuKey}"]`)) return;
       setOpen(false);
     };
-    document.addEventListener('mousedown', handler);
-    return () => document.removeEventListener('mousedown', handler);
+    document.addEventListener('mousedown', handler, true);
+    return () => document.removeEventListener('mousedown', handler, true);
   }, [open, menuKey]);
 
   useAnchoredPosition(triggerRef, panelRef, open, { topLayer: true, minWidth: 240, margin: 8 });

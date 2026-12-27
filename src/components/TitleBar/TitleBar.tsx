@@ -26,40 +26,6 @@ import { useUIStore } from '../../stores/uiStore';
 import { SHORTCUT_CATALOG, shortcutLabel } from '../../lib/shortcutCatalog';
 import { InspectorIcon, UsageIcon } from '../Probe/probeIcons';
 
-/**
- * Bespoke window chrome for the frameless window (`decorations: false`).
- * macOS draws traffic lights on the LEFT — we can't bind to Tauri's own
- * `titleBarStyle: Overlay`, which would need `decorations: true` (a single
- * cross-platform field) and still leave the bar's height to fight, so the
- * lights are drawn by us and their rest / hover / pressed / inactive states
- * are emulated from `NSWindow` (ADR-0036). Drag-region placement
- * (per-target, never on buttons or SVGs) is the load-bearing detail; see
- * the recipe in `docs/development/windows.md`.
- *
- * Issue #1375 moved navigation title-bar-first: a labelled "Search or
- * open…" command field opens the Universal Command Omnibar (the palette
- * is the primary way to reach destinations), centred in the bar as the
- * primary affordance. Usage — a high-frequency, host-global utility —
- * gets its own labelled action instead of living behind icon-only Probe
- * navigation, and sits in the right-hand utility cluster next to the
- * Settings and Remote Access pills. Usage/Settings/Remote Access are
- * entry points, not readouts — their state lives in the surface they open.
- *
- * The search control sits beside the scope selector and narrows its grid.
- * It is hidden while Single displays an agent.
- *
- * The Zoom pill (left of Usage) is the exception to "entry points, not
- * readouts": it discloses a popover with the terminal text-size slider and
- * a live px readout, both bound to the terminalConfig pub/sub the zoom
- * shortcuts already drive.
- *
- * Issue #2421 replaced the shared label ladder (every label dropping to a
- * glyph at one width) with width tiers that mount different controls — see
- * `titleBarTiers.ts` for the current thresholds. Narrow windows get one
- * labelled `ViewSelector` and fold the four utilities into More; search,
- * Notifications and More stay in the bar at every width.
- */
-
 // `SHORTCUT_CATALOG` is a static module constant; resolving the
 // `open-omnibar` row once at module scope avoids an O(n) array `.find()`
 // on every render of `NavigationControls` (PR #1489 review #2B).
@@ -472,11 +438,11 @@ export function TitleBar() {
   return (
     <>
       <header
-        data-tauri-drag-region
+        data-tauri-drag-region="deep"
         className="grid h-14 shrink-0 grid-cols-[auto_minmax(0,1fr)_auto] items-stretch bg-bg-surface border-b border-border-subtle select-none min-[1300px]:grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)]"
       >
         {/* Left cell — clusters hug the start edge. */}
-        <div data-tauri-drag-region className="flex min-w-0 items-center pl-3 pr-2">
+        <div className="flex min-w-0 items-center pl-3 pr-2">
           {isMac && (
             // `group` lives on the cluster, not on each light: macOS reveals
             // all three glyphs together as soon as the pointer enters the
@@ -502,13 +468,9 @@ export function TitleBar() {
           <GridControls hidden={shellMode === 'relay' || viewMode === 'single' || viewMode === 'chat'} />
         </div>
 
-        {/* Centre cell — the #1375 command field. Non-draggable so clicks
-            don't grab the window. */}
         <NavigationControls />
 
-        {/* Right cell — clusters hug the end edge. Non-draggable children
-            (inputs/pills/buttons) keep their clicks; empty space drags. */}
-        <div data-tauri-drag-region className="flex items-center justify-end">
+        <div className="flex items-center justify-end">
           <div className="flex items-center gap-2 pr-1">
             <DevtoolsPortMark />
             {/* Notifications stays in the bar at every width: its badge is

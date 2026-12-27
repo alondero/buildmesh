@@ -22,7 +22,7 @@
  *   7. Custom attributeName is honoured (the third arg).
  */
 import { describe, it, expect, vi, afterEach } from 'vitest';
-import { render, fireEvent, cleanup, screen, act } from '@testing-library/react';
+import { render, fireEvent, cleanup, screen, act, renderHook } from '@testing-library/react';
 import { useState } from 'react';
 import { useClickOutside } from '../../src/hooks/useClickOutside';
 
@@ -242,5 +242,15 @@ describe('useClickOutside', () => {
 
     addSpy.mockRestore();
     removeSpy.mockRestore();
+  });
+
+  it('still closes when a window drag region swallows the bubbling mousedown', () => {
+    const dragScript = (e: Event) => e.stopImmediatePropagation();
+    document.addEventListener('mousedown', dragScript);
+    const onClose = vi.fn();
+    renderHook(() => useClickOutside('menu', onClose));
+    fireEvent.mouseDown(document.body);
+    document.removeEventListener('mousedown', dragScript);
+    expect(onClose).toHaveBeenCalledTimes(1);
   });
 });

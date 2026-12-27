@@ -186,19 +186,11 @@ describe('TitleBar (bespoke window chrome)', () => {
       expect(screen.getByRole('button', { name: 'Close window' })).toBeTruthy();
     });
 
-    it('marks the header, wordmark and side grid cells as drag regions but never the interactive clusters', async () => {
+    it('makes the whole header a deep drag region so any empty space grabs the window', async () => {
       const { container } = await renderTitleBar();
       const header = container.querySelector('header')!;
-      expect(header.hasAttribute('data-tauri-drag-region')).toBe(true);
-      expect(screen.getByRole('img', { name: 'Buildmesh' }).hasAttribute('data-tauri-drag-region')).toBe(true);
-      // The header is a 1fr/auto/1fr grid; the two side cells carry the
-      // drag region so their empty space grabs the window (the centre cell
-      // is the palette field and must not).
-      const cells = Array.from(header.children) as HTMLElement[];
-      expect(cells).toHaveLength(3);
-      expect(cells[0].hasAttribute('data-tauri-drag-region')).toBe(true);
-      expect(cells[1].hasAttribute('data-tauri-drag-region')).toBe(false);
-      expect(cells[2].hasAttribute('data-tauri-drag-region')).toBe(true);
+      expect(header.getAttribute('data-tauri-drag-region')).toBe('deep');
+      expect(header.querySelector('[data-tauri-drag-region]:not([data-tauri-drag-region="false"])')).toBeNull();
       // Buttons (and their glyphs) must stay the mousedown target — if any
       // carried the attribute, Tauri's drag script would eat the click.
       for (const label of ['Search or open', 'Open Usage', 'Open settings', 'Open mobile remote access', 'Minimize window', 'Maximize window', 'Close window']) {
@@ -640,7 +632,7 @@ describe('TitleBar (bespoke window chrome)', () => {
         useUIStore.setState({ viewMode: 'all', lastNonSingleMode: 'all' });
       });
       const controls = screen.getByTestId('grid-controls');
-      const cell = controls.closest('[data-tauri-drag-region]')!;
+      const cell = controls.parentElement!;
       expect(cell.contains(screen.getByTestId('view-selector'))).toBe(true);
       const paletteField = screen.getByTestId('titlebar-command-search');
       expect(cell.contains(paletteField)).toBe(false);
@@ -711,7 +703,7 @@ describe('TitleBar (bespoke window chrome)', () => {
         useUIStore.setState({ viewMode: 'all', lastNonSingleMode: 'all' });
       });
       await renderTitleBar();
-      const cell = selector().closest('[data-tauri-drag-region]')!;
+      const cell = selector().parentElement!.parentElement!;
       const children = Array.from(cell.children);
       const selectorIndex = children.indexOf(selector().parentElement!);
       const controlsIndex = children.indexOf(screen.getByTestId('grid-controls'));
@@ -1157,7 +1149,7 @@ describe('TitleBar (bespoke window chrome)', () => {
       expect(zoom.querySelector('[data-tauri-drag-region]')).toBeNull();
 
       fireEvent.click(zoom);
-      expect(screen.getByTestId('zoom-panel').hasAttribute('data-tauri-drag-region')).toBe(false);
+      expect(screen.getByTestId('zoom-panel').getAttribute('data-tauri-drag-region')).toBe('false');
       expect(screen.getByTestId('zoom-slider').hasAttribute('data-tauri-drag-region')).toBe(false);
     });
 
@@ -1220,6 +1212,20 @@ describe('TitleBar (bespoke window chrome)', () => {
       fireEvent.click(reset);
       expect(terminalFontSize()).toBe(TERMINAL_FONT_SIZE_DEFAULT);
       expect(reset.disabled).toBe(true);
+    });
+  });
+
+  describe('popovers opt out of the deep drag region', () => {
+    it.each([
+      ['view-selector', 'view-selector-panel'],
+      ['grid-filter-trigger', 'grid-search-input'],
+    ])('%s panel does not drag the window', async (trigger, inside) => {
+      await renderTitleBar();
+      act(() => {
+        useUIStore.setState({ viewMode: 'all', lastNonSingleMode: 'all' });
+      });
+      fireEvent.click(screen.getByTestId(trigger));
+      expect(screen.getByTestId(inside).closest('[data-tauri-drag-region]')!.getAttribute('data-tauri-drag-region')).toBe('false');
     });
   });
 });

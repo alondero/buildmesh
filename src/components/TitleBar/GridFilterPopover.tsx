@@ -62,7 +62,7 @@ export function GridFilterPopover() {
       {changed && <button type="button" aria-label="Clear all filters and sorting" title="Clear all filters and sorting"
         onClick={actions.resetGridControls} className="min-h-[24px] min-w-[24px] rounded-md text-text-secondary hover:bg-bg-card-hover">×</button>}
       {open && (
-        <div id="grid-filter-panel" role="region" aria-label="Filters and sort"
+        <div id="grid-filter-panel" data-tauri-drag-region="false" role="region" aria-label="Filters and sort"
           className="absolute left-0 top-full z-50 mt-2 max-h-[calc(100dvh-4rem)] w-72 max-w-[calc(100vw-16px)] space-y-3 overflow-y-auto rounded-md border border-border-default bg-bg-overlay p-3 text-micro shadow-lg">
           <p className="text-text-secondary" role="status">{count} of {scopedCount} nodes</p>
           <input ref={searchRef} type="search" value={query} placeholder="Filter by name…" aria-label="Search nodes"

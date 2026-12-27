@@ -134,9 +134,9 @@ describe('TitleBar on macOS', () => {
       expect(title).not.toContain('Ctrl');
     });
 
-    it('wordmark still carries data-tauri-drag-region; the traffic lights themselves do NOT', async () => {
+    it('the header drags deeply; the traffic lights themselves do NOT', async () => {
       await renderTitleBar();
-      expect(screen.getByRole('img', { name: 'Buildmesh' }).hasAttribute('data-tauri-drag-region')).toBe(true);
+      expect(screen.getByRole('img', { name: 'Buildmesh' }).closest('[data-tauri-drag-region]')!.getAttribute('data-tauri-drag-region')).toBe('deep');
       for (const kind of ['close', 'minimize', 'maximize']) {
         const button = screen.getByTestId(`macos-traffic-${kind}`);
         expect(button.hasAttribute('data-tauri-drag-region')).toBe(false);

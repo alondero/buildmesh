@@ -73,21 +73,9 @@ describe('TitleBar wordmark', () => {
   });
 
   describe('drag region', () => {
-    it('keeps the wrapper as the element under the pointer', () => {
+    it('leaves dragging to the deep header around it', () => {
       const { root } = wordmark();
-      // Tauri's drag script only checks the element the pointer is over
-      // (`e.target.hasAttribute('data-tauri-drag-region')`). Both children are
-      // pointer-events-none so the painted SVG nodes and the text span are
-      // never that element — otherwise the bar silently stops dragging over
-      // the logo.
-      expect(root.hasAttribute('data-tauri-drag-region')).toBe(true);
-      const children = Array.from(root.children);
-      expect(children).toHaveLength(2);
-      for (const child of children) {
-        // getAttribute, not .className: SVG elements expose className as an
-        // SVGAnimatedString, which stringifies to "[object SVGAnimatedString]".
-        expect(child.getAttribute('class') ?? '').toContain('pointer-events-none');
-      }
+      expect(root.hasAttribute('data-tauri-drag-region')).toBe(false);
     });
   });
 });

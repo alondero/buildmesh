@@ -48,19 +48,13 @@ function RelayMark({ className }: { className?: string }) {
 
 export function Wordmark() {
   return (
-    // The children are `pointer-events-none` so this wrapper stays the element
-    // under the pointer. Tauri's drag script only checks the target
-    // (`e.target.hasAttribute('data-tauri-drag-region')`), and the SVG's
-    // painted nodes or the wordmark span would otherwise claim that role and
-    // silently stop the bar dragging over the logo.
     <span
-      data-tauri-drag-region
       role="img"
       aria-label="Buildmesh"
       className="flex h-10 shrink-0 select-none items-center gap-[9px]"
     >
-      <RelayMark className="pointer-events-none h-[30px] w-[30px]" />
-      <span className="pointer-events-none text-[14px] font-extrabold leading-none tracking-[-0.03em] max-[1099px]:hidden">
+      <RelayMark className="h-[30px] w-[30px]" />
+      <span className="text-[14px] font-extrabold leading-none tracking-[-0.03em] max-[1099px]:hidden">
         <span className="text-text-primary">build</span>
         <span className="text-accent-cyan">mesh</span>
       </span>

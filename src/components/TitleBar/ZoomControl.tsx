@@ -179,6 +179,7 @@ export function ZoomControl() {
           id={panelId}
           role="dialog"
           aria-label={subject}
+          data-tauri-drag-region="false"
           data-testid="zoom-panel"
           className="absolute right-0 top-full z-50 mt-1 w-56 rounded-md border border-border-default bg-bg-card p-3 shadow-md animate-scale-in origin-top-right"
         >

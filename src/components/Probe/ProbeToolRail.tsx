@@ -74,8 +74,8 @@ export function ProbeToolRail({ narrow, trailing }: { narrow: boolean; trailing?
       if (triggerRef.current?.contains(target)) return;
       setMenuOpen(false);
     };
-    document.addEventListener('mousedown', onDocMouseDown);
-    return () => document.removeEventListener('mousedown', onDocMouseDown);
+    document.addEventListener('mousedown', onDocMouseDown, true);
+    return () => document.removeEventListener('mousedown', onDocMouseDown, true);
   }, [menuOpen]);
 
   // On open, move DOM focus to the tile `openMenu` chose (active tile on
