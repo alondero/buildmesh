@@ -34,6 +34,7 @@ import {
   meshDefaultLabel,
   meshDefaultProvider,
   MESH_DEFAULT_LABEL,
+  NEEDS_TASK_REASON,
 } from "../../src/mobile/spawnMenu";
 
 const node: AgentNode = {
@@ -282,6 +283,16 @@ describe("the phone's Spawn Menu (issue #2385)", () => {
       ] as Provider[]);
 
       expect(choices.map((choice) => choice.id)).toEqual(["kimi"]);
+    });
+
+    it("points a promptless create of a harness that needs a task at Capture", () => {
+      const cloud = { ...plainOption, id: "claude-cloud", label: "Claude Cloud",
+        capabilities: { supports_prefill: true, accepts_initial_prompt: true, requires_initial_prompt: true } };
+      const rows = [plainOption, cloud] as Provider[];
+
+      expect(launchChoices(rows, { needsPrompt: false }).map((choice) => choice.unavailableReason))
+        .toEqual([undefined, NEEDS_TASK_REASON]);
+      expect(launchChoices(rows).map((choice) => choice.unavailableReason)).toEqual([undefined, undefined]);
     });
 
     it("drops an unavailable row", () => {

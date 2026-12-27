@@ -1,9 +1,11 @@
 import { useState } from 'react';
 import { writeTextToClipboard } from '../../lib/clipboard';
 import { canResumeSuspendedNode, conversationNeverStarted } from '../../lib/suspended';
+import { cloudSessionUrl } from '../../lib/nodeTask';
+import { SafeLink } from '../shared/SafeLink';
 import { addToast } from '../../stores/toastStore';
 import type { AgentNode } from '../../types/generated/AgentNode';
-import { OVERLAY_PRIMARY_BTN, TerminalOverlayCard } from '../Terminal/TerminalOverlayCard';
+import { OVERLAY_PRIMARY_BTN, OVERLAY_SECONDARY_BTN, TerminalOverlayCard } from '../Terminal/TerminalOverlayCard';
 
 export type OverlayStatus = 'error' | 'lost' | 'suspended';
 
@@ -20,8 +22,6 @@ interface NodeTerminalOverlayProps {
   onDismiss: () => void;
 }
 
-const SECONDARY_BTN =
-  'min-h-[32px] rounded-md border border-border-strong bg-bg-surface px-3 py-1.5 text-micro font-medium text-text-secondary transition-colors hover:bg-bg-card-hover hover:text-text-primary disabled:opacity-50 focus-visible:outline-2 focus-visible:outline-accent-cyan';
 const QUIET_BTN =
   'min-h-[24px] rounded-md px-2 py-1 text-micro text-text-secondary transition-colors hover:bg-bg-card-hover hover:text-text-primary disabled:opacity-50 focus-visible:outline-2 focus-visible:outline-accent-cyan';
 
@@ -43,6 +43,7 @@ export function NodeTerminalOverlay({
   const [busyAction, setBusyAction] = useState<'resume' | 'fresh' | null>(null);
   const canResume = canResumeSuspendedNode(node);
   const hasSessionId = typeof node.cli_session_id === 'string' && node.cli_session_id.length > 0;
+  const cloudUrl = cloudSessionUrl(node);
   const busy = busyAction !== null;
 
   const runAction = async (kind: 'resume' | 'fresh', fn: () => Promise<void>) => {
@@ -116,17 +117,28 @@ export function NodeTerminalOverlay({
     actions.push(freshAction);
   }
 
+  if (cloudUrl !== null) {
+    description = node.status === 'error'
+      ? `${description} The cloud session is not affected: open it on claude.ai.`
+      : 'The cloud session does not depend on this terminal. Open it on claude.ai, or resume it here if your Claude account can attach to cloud sessions.';
+  }
+
   return (
     <TerminalOverlayCard testId="node-terminal-overlay" role={node.status === 'error' ? 'alert' : 'region'}
       title={title} description={description} toneClass={toneClass}>
       <div className="mt-4 flex flex-wrap items-center gap-2">
+        {cloudUrl !== null && (
+          <SafeLink url={cloudUrl} external className={`${OVERLAY_PRIMARY_BTN} inline-flex items-center`}>
+            Open on claude.ai
+          </SafeLink>
+        )}
         {actions.map((action, index) => (
           <button
             key={action.kind}
             type="button"
             disabled={busy}
             onClick={() => void runAction(action.kind, action.run)}
-            className={index === 0 ? OVERLAY_PRIMARY_BTN : SECONDARY_BTN}
+            className={index === 0 && cloudUrl === null ? OVERLAY_PRIMARY_BTN : OVERLAY_SECONDARY_BTN}
           >
             {busyAction === action.kind ? action.busyLabel : action.label}
           </button>
@@ -136,7 +148,7 @@ export function NodeTerminalOverlay({
           type="button"
           disabled={busy}
           onClick={onDetails}
-          className={SECONDARY_BTN}
+          className={OVERLAY_SECONDARY_BTN}
         >
           Node details
         </button>
@@ -145,7 +157,7 @@ export function NodeTerminalOverlay({
           <button
             type="button"
             onClick={() => void copyError(copyableError)}
-            className={SECONDARY_BTN}
+            className={OVERLAY_SECONDARY_BTN}
           >
             Copy error
           </button>

@@ -1158,12 +1158,23 @@ You need:
 - a Mesh whose `origin` is that GitHub repository, and a working GitHub sign-in
   in Buildmesh.
 
-**Start one.** Choose **Claude Cloud** in the Spawn Menu and type the task. The
-session starts from what is on GitHub, so push local commits first. The node has
-no worktree. Work in the session through the node's terminal, exactly as in
-`claude --cloud`. Closing the terminal or Buildmesh does not stop the session:
-the node becomes **Suspended**, and resuming it reopens the same session. When
-the session opens a pull request, the node shows it.
+**Start one.** Choose **Claude Cloud** in the Spawn Menu. The new node asks what
+the agent should work on; type the task and choose **Start**. On a phone, start it
+from **Capture**, which carries the task. The session starts from what is on
+GitHub, so push local commits first. The node has no worktree.
+
+What happens next depends on your Claude account:
+
+- If your account can attach to cloud sessions, you work in the session through
+  the node's terminal, exactly as in `claude --cloud`. Closing the terminal or
+  Buildmesh does not stop the session: the node becomes **Suspended**, and
+  **Resume** reopens the same session.
+- If it cannot, Claude starts the session, prints its link and exits. The node
+  becomes **Suspended** straight away. This is not a failure: choose **Open on
+  claude.ai** on the node to follow the session. **Resume** reports that attaching
+  is not enabled for your account.
+
+When the session opens a pull request, the node shows it.
 
 **Review its pull requests automatically.** In **Circuits > Manage > Create a
 circuit**, choose **Cloud session PR review**, then enable the circuit. From then
@@ -1196,11 +1207,13 @@ If something does not happen:
 | No review starts | Check that the Mesh default harness, or the circuit's reviewer, is a local agent and not Claude Cloud. Check that the circuit is enabled, the pull request is not a draft, and its description or commits contain the session link. If you opened the pull request in a local node, archive that node first. Allow up to about five minutes. |
 | **the cloud session could not be told** | The notification gives Claude's reason, often a sign-in problem. The findings are on the pull request; send them from the node or claude.ai. |
 | The step asks you to check whether the message arrived | Claude gave no clear answer. Buildmesh never sends it twice. Open the session and look, then continue the run. |
-| The node cannot be resumed | Buildmesh did not see Claude print the session's link when it started. Open the session on claude.ai. |
+| **Attaching to an existing cloud session is not enabled for your account** | Claude has not enabled this for your account, and Buildmesh cannot change that. Choose **Open on claude.ai** on the node. |
+| The node has no link and cannot be resumed | Buildmesh did not see Claude print the session's link when it started. Open the session on claude.ai. |
 
-This support is new. Its command forms were checked with Claude Code 2.1.354, but
-starting, reopening and messaging a real cloud session from Buildmesh, and Windows
-and WSL, have not been tested yet.
+This support is new. Its command forms, and what Claude says when a task is missing
+or attaching is not enabled, were checked with Claude Code 2.1.358. Starting,
+reopening and messaging a real cloud session from Buildmesh, and Windows and WSL,
+have not been tested yet.
 
 ## Understand a circuit checkpoint
 

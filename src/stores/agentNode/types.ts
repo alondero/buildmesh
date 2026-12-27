@@ -24,6 +24,8 @@ export interface AgentNodeState {
   circuitOwnerships: Record<number, CircuitAgentOwnership>;
   semanticTurns: Record<number, SemanticTurnPayload>;
   nodeErrors: Record<number, string>;
+  taskRequests: Record<number, true>;
+  cancelTaskRequest: (nodeId: number) => void;
   activeNodeId: number | null;
   loading: boolean;
   error: string | null;

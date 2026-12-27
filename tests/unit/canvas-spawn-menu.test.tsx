@@ -153,7 +153,7 @@ beforeEach(() => {
   // Restore the real (non-mocked) `selectProviderForMesh` between tests
   // — `useAgentNodeStore.setState` patches are scoped to each test.
   useAgentNodeStore.setState({});
-  useAgentNodeStore.setState({ nodesById: {}, nodeIds: [], nodeErrors: {} });
+  useAgentNodeStore.setState({ nodesById: {}, nodeIds: [], nodeErrors: {}, taskRequests: {} });
 });
 
 describe('CanvasSpawnMenu mount lifecycle (issue #1536)', () => {
@@ -658,6 +658,23 @@ describe('CanvasSpawnMenu spawn failure recovery (issue #2960)', () => {
     await waitFor(() => expect(useUIStore.getState().canvasSpawnMenuMeshId).toBeNull());
     expect(screen.queryByTestId('canvas-spawn-menu-busy')).toBeNull();
     expect(screen.getByTestId('canvas-spawn-location').closest('[inert]')).toBeNull();
+  });
+
+  it('closes the dialog when the created node asks for its task', async () => {
+    useMeshStore.setState({ meshes: [MESH], meshesById: new Map([[MESH.id, MESH]]) });
+    useUIStore.setState({ canvasSpawnMenuMeshId: MESH.id });
+    mockSelect(vi.fn(async (...args: unknown[]) => {
+      (args[8] as (node: { id: number }) => void)({ id: 42 });
+    }));
+    const idleNode = { id: 42, status: 'idle', use_worktree: false, provider: 'claude-cloud' } as unknown as AgentNode;
+    useAgentNodeStore.setState({ nodesById: { 42: idleNode }, nodeIds: [42] });
+    render(<CanvasSpawnMenu meshId={MESH.id} />);
+    fireEvent.click(screen.getByTestId('fake-spawn-pick'));
+    await waitFor(() => expect(screen.getByTestId('canvas-spawn-menu-busy').textContent).toContain('Starting agent'));
+
+    act(() => { useAgentNodeStore.setState({ taskRequests: { 42: true } }); });
+
+    await waitFor(() => expect(useUIStore.getState().canvasSpawnMenuMeshId).toBeNull());
   });
 
   it('starts a second node in the mesh root when the launch of the first one failed', async () => {

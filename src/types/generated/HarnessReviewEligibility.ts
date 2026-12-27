@@ -41,6 +41,8 @@ export interface HarnessReviewEligibility {
   supports_passive_turn_watcher: boolean;
   supports_native_turn_pull: boolean;
   supports_result_file_handoff: boolean;
+  /** Read by the node pane, which asks for the prompt before it launches. */
+  requires_initial_prompt: boolean;
 }
 
 type ReviewEligibilityCatalog = {
@@ -77,6 +79,7 @@ export const HARNESS_REVIEW_ELIGIBILITY_CATALOG = {
     "agy": {
       "is_plain_terminal": false,
       "requires_attention_hook": true,
+      "requires_initial_prompt": false,
       "supports_native_turn_pull": false,
       "supports_passive_turn_watcher": false,
       "supports_result_file_handoff": true
@@ -84,6 +87,7 @@ export const HARNESS_REVIEW_ELIGIBILITY_CATALOG = {
     "anthropic": {
       "is_plain_terminal": false,
       "requires_attention_hook": true,
+      "requires_initial_prompt": false,
       "supports_native_turn_pull": false,
       "supports_passive_turn_watcher": false,
       "supports_result_file_handoff": true
@@ -91,6 +95,7 @@ export const HARNESS_REVIEW_ELIGIBILITY_CATALOG = {
     "claude-cloud": {
       "is_plain_terminal": false,
       "requires_attention_hook": false,
+      "requires_initial_prompt": true,
       "supports_native_turn_pull": false,
       "supports_passive_turn_watcher": false,
       "supports_result_file_handoff": false
@@ -98,6 +103,7 @@ export const HARNESS_REVIEW_ELIGIBILITY_CATALOG = {
     "cline": {
       "is_plain_terminal": false,
       "requires_attention_hook": true,
+      "requires_initial_prompt": false,
       "supports_native_turn_pull": false,
       "supports_passive_turn_watcher": false,
       "supports_result_file_handoff": true
@@ -105,6 +111,7 @@ export const HARNESS_REVIEW_ELIGIBILITY_CATALOG = {
     "codex": {
       "is_plain_terminal": false,
       "requires_attention_hook": true,
+      "requires_initial_prompt": false,
       "supports_native_turn_pull": true,
       "supports_passive_turn_watcher": false,
       "supports_result_file_handoff": true
@@ -112,6 +119,7 @@ export const HARNESS_REVIEW_ELIGIBILITY_CATALOG = {
     "commandcode": {
       "is_plain_terminal": false,
       "requires_attention_hook": true,
+      "requires_initial_prompt": false,
       "supports_native_turn_pull": false,
       "supports_passive_turn_watcher": false,
       "supports_result_file_handoff": true
@@ -119,6 +127,7 @@ export const HARNESS_REVIEW_ELIGIBILITY_CATALOG = {
     "cursor": {
       "is_plain_terminal": false,
       "requires_attention_hook": true,
+      "requires_initial_prompt": false,
       "supports_native_turn_pull": false,
       "supports_passive_turn_watcher": false,
       "supports_result_file_handoff": true
@@ -126,6 +135,7 @@ export const HARNESS_REVIEW_ELIGIBILITY_CATALOG = {
     "devin": {
       "is_plain_terminal": false,
       "requires_attention_hook": true,
+      "requires_initial_prompt": false,
       "supports_native_turn_pull": false,
       "supports_passive_turn_watcher": false,
       "supports_result_file_handoff": true
@@ -133,6 +143,7 @@ export const HARNESS_REVIEW_ELIGIBILITY_CATALOG = {
     "dsh": {
       "is_plain_terminal": false,
       "requires_attention_hook": false,
+      "requires_initial_prompt": false,
       "supports_native_turn_pull": false,
       "supports_passive_turn_watcher": false,
       "supports_result_file_handoff": true
@@ -140,6 +151,7 @@ export const HARNESS_REVIEW_ELIGIBILITY_CATALOG = {
     "freebuff": {
       "is_plain_terminal": false,
       "requires_attention_hook": false,
+      "requires_initial_prompt": false,
       "supports_native_turn_pull": false,
       "supports_passive_turn_watcher": false,
       "supports_result_file_handoff": false
@@ -147,6 +159,7 @@ export const HARNESS_REVIEW_ELIGIBILITY_CATALOG = {
     "grok": {
       "is_plain_terminal": false,
       "requires_attention_hook": true,
+      "requires_initial_prompt": false,
       "supports_native_turn_pull": false,
       "supports_passive_turn_watcher": false,
       "supports_result_file_handoff": true
@@ -154,6 +167,7 @@ export const HARNESS_REVIEW_ELIGIBILITY_CATALOG = {
     "kimi": {
       "is_plain_terminal": false,
       "requires_attention_hook": true,
+      "requires_initial_prompt": false,
       "supports_native_turn_pull": false,
       "supports_passive_turn_watcher": false,
       "supports_result_file_handoff": true
@@ -161,6 +175,7 @@ export const HARNESS_REVIEW_ELIGIBILITY_CATALOG = {
     "mcode": {
       "is_plain_terminal": false,
       "requires_attention_hook": true,
+      "requires_initial_prompt": false,
       "supports_native_turn_pull": false,
       "supports_passive_turn_watcher": false,
       "supports_result_file_handoff": true
@@ -168,6 +183,7 @@ export const HARNESS_REVIEW_ELIGIBILITY_CATALOG = {
     "muse": {
       "is_plain_terminal": false,
       "requires_attention_hook": false,
+      "requires_initial_prompt": false,
       "supports_native_turn_pull": false,
       "supports_passive_turn_watcher": true,
       "supports_result_file_handoff": true
@@ -175,6 +191,7 @@ export const HARNESS_REVIEW_ELIGIBILITY_CATALOG = {
     "opencode2": {
       "is_plain_terminal": false,
       "requires_attention_hook": true,
+      "requires_initial_prompt": false,
       "supports_native_turn_pull": false,
       "supports_passive_turn_watcher": false,
       "supports_result_file_handoff": true
@@ -182,6 +199,7 @@ export const HARNESS_REVIEW_ELIGIBILITY_CATALOG = {
     "perch": {
       "is_plain_terminal": false,
       "requires_attention_hook": true,
+      "requires_initial_prompt": false,
       "supports_native_turn_pull": true,
       "supports_passive_turn_watcher": false,
       "supports_result_file_handoff": true
@@ -189,6 +207,7 @@ export const HARNESS_REVIEW_ELIGIBILITY_CATALOG = {
     "terminal": {
       "is_plain_terminal": true,
       "requires_attention_hook": false,
+      "requires_initial_prompt": false,
       "supports_native_turn_pull": false,
       "supports_passive_turn_watcher": false,
       "supports_result_file_handoff": false

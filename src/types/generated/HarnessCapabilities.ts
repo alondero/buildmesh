@@ -117,7 +117,7 @@ supports_prefill: boolean,
  * `supports_prefill`, otherwise typed into the PTY after startup. False
  * only for plain shells.
  */
-accepts_initial_prompt: boolean, 
+accepts_initial_prompt: boolean, requires_initial_prompt: boolean, 
 /**
  * True for plain shell providers — LLM-specific paths (naming, the
  * 3-second early-exit heuristic, etc.) all skip.

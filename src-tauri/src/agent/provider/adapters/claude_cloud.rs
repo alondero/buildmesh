@@ -23,6 +23,7 @@ impl AgentProvider for ClaudeCloudAdapter {
         {
             tracing::warn!("claude cloud: a prompt cannot be added while reopening a session");
         }
+        input.prefill = input.prefill.map(str::trim).filter(|task| !task.is_empty());
         let mut prepared = default_prepare(self, input);
         if !prepared
             .recipe
@@ -44,6 +45,7 @@ impl AgentProvider for ClaudeCloudAdapter {
             std::sync::LazyLock::new(|| HarnessDescriptor {
                 supports_resume: true,
                 remote_session: true,
+                requires_initial_prompt: true,
                 supports_extra_args: true,
                 supports_prefill: true,
                 prefill_auto_submits: true,

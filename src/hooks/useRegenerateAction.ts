@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import { useAgentNodeStore } from '../stores/agentNodeStore';
 import { REGENERATE_DISABLED_STATUSES, type RegenerateSelection } from '../lib/regenerate';
+import { revealTaskRequest } from '../lib/navigation';
 import { addToast } from '../stores/toastStore';
 import { formatError } from '../lib/errorUtils';
 import type { SpawnOption } from '../lib/groups';
@@ -27,7 +28,7 @@ export function useRegenerateAction(
     const request = selection
       ? regenerateAgentNode(node.id, providerId, selection)
       : regenerateAgentNode(node.id, providerId);
-    request.catch((err) => {
+    request.then(() => revealTaskRequest(node.id)).catch((err) => {
       addToast('Regenerate failed', formatError(err), 'error');
     });
   };

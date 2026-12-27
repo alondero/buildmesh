@@ -41,9 +41,12 @@ fn a_new_node_passes_its_task_as_one_argument() {
 }
 
 #[test]
-fn a_new_node_without_a_task_still_opens_a_cloud_session() {
-    let prepared = launch(SessionIdModeRef::Assign("local"), None);
-    assert_eq!(cloud_args(&prepared), ["--cloud"]);
+fn a_blank_task_is_never_sent_as_a_description() {
+    for blank in [None, Some(""), Some(" \r\n ")] {
+        let prepared = launch(SessionIdModeRef::Assign("local"), blank);
+        assert_eq!(cloud_args(&prepared), ["--cloud"], "{blank:?}");
+    }
+    assert!(CLAUDE_CLOUD.descriptor().requires_initial_prompt);
 }
 
 #[test]

@@ -10,10 +10,11 @@
  * spawn with the original cli_session_id intact.
  */
 import { describe, it, expect, beforeEach, vi } from 'vitest';
-import { render, fireEvent, screen } from '@testing-library/react';
+import { render, fireEvent, screen, waitFor } from '@testing-library/react';
 import { invoke } from '@tauri-apps/api/core';
 import { NodeItem } from '../../src/components/Sidebar/NodeItem';
 import { useAgentNodeStore } from '../../src/stores/agentNodeStore';
+import { useNodeActivityStore } from '../../src/stores/nodeActivityStore';
 import { seedAgentNodes } from './helpers/seedAgentNodes';
 import type { AgentNode } from '../../src/types/generated/AgentNode';
 
@@ -71,6 +72,18 @@ describe('NodeItem restart button', () => {
   it('renders a Retry resume button when the node is in error state with a cli_session_id', () => {
     renderNode(makeNode({ status: 'error', cli_session_id: 'a53dd36f-e703-4f27-9356-8e523472d94e' }));
     expect(screen.getByTitle('Retry resume with existing session')).toBeTruthy();
+  });
+
+  it('shows the pane that asks for a task when a cloud node is restarted', async () => {
+    const node = makeNode({ provider: 'claude-cloud', cli_session_id: null });
+    seedAgentNodes([node]);
+    useNodeActivityStore.setState({ selections: { [node.id]: { nodeId: node.id, utility: true } } });
+    renderNode(node);
+    fireEvent.click(screen.getByTestId('restart-button'));
+
+    await waitFor(() => expect(useAgentNodeStore.getState().activeNodeId).toBe(node.id));
+    expect(useNodeActivityStore.getState().selections[node.id]?.utility).toBe(false);
+    expect(mockInvoke).not.toHaveBeenCalledWith('spawn_agent', expect.anything());
   });
 
   it('renders a Restart button when the node is in error state without a cli_session_id', () => {

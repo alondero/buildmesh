@@ -94,6 +94,9 @@ async function registerAgentNodeListeners(
     await listen<LifecycleChangedPayload>('agent-lifecycle', (event) => {
       const nodeId = event.payload.session_id;
       surface.patchAgentNode(nodeId, lifecycleNodePatch(event.payload));
+      if (mayHaveUnseenSession(event.payload, surface)) {
+        void surface.fetchAgentNodes();
+      }
       if (event.payload.kind === 'signal_unavailable' || event.payload.kind === 'process_running') {
         return;
       }
@@ -160,6 +163,16 @@ async function registerAgentNodeListeners(
       reportSpawnFailure(event.payload.node_id, event.payload.error);
     }),
   );
+}
+
+function mayHaveUnseenSession(
+  event: LifecycleChangedPayload,
+  surface: Pick<AgentNodeActionSurface, 'findAgentNode'>,
+): boolean {
+  if (event.status !== 'suspended' && event.status !== 'error') return false;
+  if (event.cleared_session_id) return false;
+  const node = surface.findAgentNode(event.session_id);
+  return node !== undefined && !node.cli_session_id;
 }
 
 function reportSpawnFailure(nodeId: number, reason: string): void {

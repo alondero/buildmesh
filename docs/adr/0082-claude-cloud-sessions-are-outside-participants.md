@@ -72,8 +72,14 @@ request by someone without push access waits for approval.
   description; the poll logs it and skips it rather than guessing.
 - A run whose stored context cannot be read holds back the next round of its
   pull request, with a warning in the log.
+- `claude --cloud` without a task is an error on accounts that Anthropic has not
+  enabled for attaching, so the harness declares `requires_initial_prompt`: the
+  node pane asks for the task, and the spawn seam and the phone's create route
+  refuse a launch without one. On those accounts a new session prints its link and
+  exits, and `--cloud=<session id>` is refused, so a suspended node also links to
+  its claude.ai page.
 - The harness depends on CLI behavior. The argument forms were checked against
-  Claude Code 2.1.354 without starting a session. The JSON reply and the
+  Claude Code 2.1.358 without starting a session. The JSON reply and the
   errors follow the documentation, which does not say what a new session prints. Creating and attaching to a
   real session, delivering a real follow-up, and Windows and WSL have not been
   exercised. The first live run should confirm that the CLI prints the session

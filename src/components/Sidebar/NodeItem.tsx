@@ -22,6 +22,7 @@ import { useSubmenu } from '../../hooks/useSubmenu';
 import { dropdownId } from '../../lib/dropdownId';
 import { addToast } from '../../stores/toastStore';
 import { formatError } from '../../lib/errorUtils';
+import { revealTaskRequest } from '../../lib/navigation';
 import { getCircuitNodePresentation, hasActiveCircuitOwnership } from '../../lib/circuitNodePresentation';
 import { NodeStatusGlyph } from '../shared/NodeStatusGlyph';
 import { PinIcon, PinnedNodeMarker } from '../shared/PinIcon';
@@ -300,7 +301,7 @@ function NodeItemView({ node, providerList, onSelectNode, onDeleteNode, overlapM
           type="button"
           onClick={(e) => {
             e.stopPropagation();
-            spawnAgent(node.id, node.provider).catch((err) => {
+            spawnAgent(node.id, node.provider).then(() => revealTaskRequest(node.id)).catch((err) => {
               addToast('Restart failed', formatError(err), 'error');
             });
           }}
@@ -331,7 +332,7 @@ function NodeItemView({ node, providerList, onSelectNode, onDeleteNode, overlapM
             // through to Fresh (spawn.rs:supports_resume fall-through)
             // instead of erroring; for adapters that DO, the captured
             // `cli_session_id` is honoured.
-            spawnAgent(node.id, node.provider).catch((err) => {
+            spawnAgent(node.id, node.provider).then(() => revealTaskRequest(node.id)).catch((err) => {
               addToast('Resume failed', formatError(err), 'error');
             });
           }}
@@ -479,7 +480,7 @@ function NodeItemView({ node, providerList, onSelectNode, onDeleteNode, overlapM
               tabIndex={menuActions[contextMenu.activeIndex] === 'startFresh' ? 0 : -1}
               onClick={() => {
                 contextMenu.close();
-                restartFreshAgent(node.id).catch((err) => {
+                restartFreshAgent(node.id).then(() => revealTaskRequest(node.id)).catch((err) => {
                   addToast('Start Fresh failed', formatError(err), 'error');
                 });
               }}

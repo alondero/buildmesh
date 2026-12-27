@@ -128,6 +128,34 @@ describe('attachAgentNodeListeners', () => {
     expect(eventNames).toHaveLength(10);
   });
 
+  describe('a session id the backend read from terminal output', () => {
+    const deliver = async (node: Partial<AgentNode>, payload: Record<string, unknown>) => {
+      let lifecycle: ((event: { payload: unknown }) => void) | undefined;
+      vi.mocked(listen).mockImplementation(async (name, handler) => {
+        if (name === 'agent-lifecycle') lifecycle = handler as typeof lifecycle;
+        return () => {};
+      });
+      const surface = makeSurface([{ id: 7, ...node } as AgentNode]);
+      await attachAgentNodeListeners(surface);
+      lifecycle?.({ payload: { session_id: 7, kind: 'process_exited', ...payload } });
+      return surface;
+    };
+
+    it('is fetched when a node stops and the desktop has no id for it', async () => {
+      const surface = await deliver({ cli_session_id: null }, { status: 'suspended' });
+      expect(surface.fetchAgentNodes).toHaveBeenCalledOnce();
+    });
+
+    it.each([
+      ['the id is already known', { cli_session_id: 'session_1' }, { status: 'suspended' }],
+      ['the node is still running', { cli_session_id: null }, { status: 'running' }],
+      ['the backend just dropped the id', { cli_session_id: null }, { status: 'error', cleared_session_id: 'old' }],
+    ])('is not fetched when %s', async (_, node, payload) => {
+      const surface = await deliver(node, payload);
+      expect(surface.fetchAgentNodes).not.toHaveBeenCalled();
+    });
+  });
+
   it('returns a single unlisten handle that detaches every registered handler', async () => {
     // The setup's `listen` mock returns a Promise<() => void>. We
     // capture every unlistenFn and assert attach returns a function

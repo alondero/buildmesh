@@ -182,7 +182,7 @@ export function buildDefaultFixtures() {
       supports_result_file_handoff: true,
       produces_readable_transcript: true,
       supports_model_override: true, supports_model_effort_discovery: false, supports_agent: false, supports_effort_override: true,
-      supports_extra_args: true, supports_prefill: true, accepts_initial_prompt: true, is_plain_terminal: false,
+      supports_extra_args: true, supports_prefill: true, accepts_initial_prompt: true, requires_initial_prompt: false, is_plain_terminal: false,
       effort_control: { kind: 'closed', allowed: ['low', 'medium', 'high'] },
       permission_modes: [], default_permission_mode: null,
       display_modes: [

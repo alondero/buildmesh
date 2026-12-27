@@ -3,6 +3,9 @@ import type { ReactNode } from 'react';
 export const OVERLAY_PRIMARY_BTN =
   'min-h-[32px] rounded-md border border-transparent bg-accent-cyan/80 px-3 py-1.5 text-micro font-medium text-on-accent-cyan transition-colors hover:bg-accent-cyan active:bg-accent-blue disabled:opacity-50 focus-visible:outline-2 focus-visible:outline-accent-cyan';
 
+export const OVERLAY_SECONDARY_BTN =
+  'min-h-[32px] rounded-md border border-border-strong bg-bg-surface px-3 py-1.5 text-micro font-medium text-text-secondary transition-colors hover:bg-bg-card-hover hover:text-text-primary disabled:opacity-50 focus-visible:outline-2 focus-visible:outline-accent-cyan';
+
 interface TerminalOverlayCardProps {
   title: string;
   description: string;

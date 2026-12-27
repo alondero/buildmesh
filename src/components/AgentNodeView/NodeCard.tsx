@@ -1,3 +1,4 @@
+import { canAskForTask } from '../../lib/nodeTask';
 import { useDraggable, useDroppable } from '@dnd-kit/core';
 import { memo, Suspense, lazy, useEffect, useMemo, useState } from 'react';
 import { useShallow } from 'zustand/react/shallow';
@@ -17,6 +18,7 @@ import { SemanticTurnBanner } from './SemanticTurnBanner';
 import { MeshSetupProposalBanner } from './MeshSetupProposalBanner';
 import { usePendingMeshSetupChanges } from '../../stores/meshSetupProposalStore';
 import { NodeActivityTabs } from './NodeActivityTabs';
+import { NodeTaskCard } from './NodeTaskCard';
 import { NodeTerminalOverlay, isOverlayStatus } from './NodeTerminalOverlay';
 import { focusNode } from '../../lib/navigation';
 import { buildRunTerminalManager } from '../Terminal/BuildRunTerminalRegistry';
@@ -158,6 +160,9 @@ function NodeCardView({ nodeId, memberIds: memberIdsProp, isActive, onActivate, 
   const clearAttention = useAgentNodeStore((s) => s.clearAttention);
   const spawnAgent = useAgentNodeStore((s) => s.spawnAgent);
   const restartFreshAgent = useAgentNodeStore((s) => s.restartFreshAgent);
+  const taskRequested = useAgentNodeStore((s) => s.taskRequests[selectedId] === true)
+    && !!node && canAskForTask(node);
+  const cancelTaskRequest = useAgentNodeStore((s) => s.cancelTaskRequest);
   const nodeError = useAgentNodeStore((s) => s.nodeErrors[selectedId]);
   const pendingSetupChanges = usePendingMeshSetupChanges(node?.mesh_id, selectedId);
   useEffect(() => {
@@ -326,7 +331,16 @@ function NodeCardView({ nodeId, memberIds: memberIdsProp, isActive, onActivate, 
         ) : (
           <>
             <AgentTerminal key={node.id} nodeId={node.id} provider={node.provider} focusOnAttach={focusOnAttach} focusRequest={focusRequest?.sequence ?? 0} focusRequestTarget={focusRequest?.target ?? null} terminalVisible={terminalVisible} />
-            {!isClosing && isOverlayStatus(node.status) && dismissedOverlayKey !== `${node.id}:${node.status}` && (
+            {!isClosing && taskRequested && (
+              <NodeTaskCard
+                key={`task-${node.id}`}
+                node={node}
+                takeFocus={activeNodeId === node.id}
+                onStart={(task) => relaunch(() => spawnAgent(node.id, node.provider, { prefill: task }))}
+                onCancel={node.status === 'idle' ? undefined : () => cancelTaskRequest(node.id)}
+              />
+            )}
+            {!isClosing && !taskRequested && isOverlayStatus(node.status) && dismissedOverlayKey !== `${node.id}:${node.status}` && (
               <NodeTerminalOverlay
                 node={node}
                 errorMessage={nodeError}

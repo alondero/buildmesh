@@ -1,3 +1,4 @@
+import { canAskForTask } from '../lib/nodeTask';
 import { createCloseSlice } from './agentNode/closeSlice';
 import { createMutationSlice } from './agentNode/mutationSlice';
 import { createLifecycleSlice } from './agentNode/lifecycleSlice';
@@ -168,6 +169,7 @@ export function createAgentNodeStore() {
         circuitOwnerships: reconciledOwnerships,
         semanticTurns: nextSemanticTurns,
         nodeErrors: errorsUnchanged ? prevErrors : nextErrors,
+        taskRequests: openTaskRequests(prevState.taskRequests, newById),
         loading: false,
       });
       for (const [rawId, old] of Object.entries(oldById)) {
@@ -208,6 +210,7 @@ export function createAgentNodeStore() {
   circuitOwnerships: {},
   semanticTurns: {},
   nodeErrors: {},
+  taskRequests: {},
   activeNodeId: null,
   loading: false,
   error: null,
@@ -269,6 +272,7 @@ export function createAgentNodeStore() {
         nodeErrors: nextErrors,
       };
     });
+    if (patch.status !== undefined && !canAskForTask({ status: patch.status })) get().cancelTaskRequest(id);
     if (patch.status === 'archived') disposeTerminal(id);
   },
   patchCircuitOwnershipState: (runId, state) => {
@@ -387,6 +391,16 @@ export function createAgentNodeStore() {
   },
   };
   });
+}
+
+function openTaskRequests(requests: Record<number, true>, nodesById: Record<number, AgentNode>): Record<number, true> {
+  const open = Object.keys(requests).map(Number).filter((id) => {
+    const node = nodesById[id];
+    return node !== undefined && canAskForTask(node);
+  });
+  return open.length === Object.keys(requests).length
+    ? requests
+    : Object.fromEntries(open.map((id) => [id, true as const]));
 }
 
 export const useAgentNodeStore = createAgentNodeStore();

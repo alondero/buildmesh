@@ -99,6 +99,7 @@ pub enum AgentNodeError {
     /// launch does not accept one. Both surfaces return
     /// [`INITIAL_PROMPT_UNSUPPORTED`]; no row is inserted.
     InitialPromptUnsupported,
+    InitialPromptRequired(String),
     /// A backend orchestrator call (`spawn_agent_inner` today, but
     /// the variant is intentionally generic so future downstream
     /// calls share the path) failed. The wrapped string is the
@@ -127,6 +128,9 @@ impl std::fmt::Display for AgentNodeError {
             AgentNodeError::MeshNotFound(mesh_id) => write!(f, "mesh {mesh_id} not found"),
             AgentNodeError::InvalidConfiguration(e) => write!(f, "{}", e),
             AgentNodeError::InitialPromptUnsupported => write!(f, "{INITIAL_PROMPT_UNSUPPORTED}"),
+            AgentNodeError::InitialPromptRequired(label) => {
+                write!(f, "{}", initial_prompt_required(label))
+            }
             AgentNodeError::Backend(e) => write!(f, "{}", e),
             AgentNodeError::UnresumableHarness(e) => write!(f, "{}", e),
             AgentNodeError::OperationKeyConflict { key } => write!(
@@ -147,6 +151,10 @@ impl From<rusqlite::Error> for AgentNodeError {
 /// the harness that will launch cannot accept one. HTTP and the desktop
 /// commands share this exact text.
 pub const INITIAL_PROMPT_UNSUPPORTED: &str = "Choose an agent that supports an initial prompt";
+
+pub fn initial_prompt_required(label: &str) -> String {
+    format!("{label} needs a task before it can start. Describe the task and start it again.")
+}
 
 // Test-only modules are declared at the BOTTOM of this file on purpose.
 // `agent::output`'s source-scan guard takes each file's production text as

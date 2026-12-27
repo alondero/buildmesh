@@ -30,7 +30,7 @@ export function setWorktreeCloseActionResolverForTests(resolver?: WorktreeCloseA
 
 type RowRemoval = Pick<
   AgentNodeState,
-  'nodesById' | 'nodeIds' | 'activeNodeId' | 'semanticTurns' | 'nodeErrors'
+  'nodesById' | 'nodeIds' | 'activeNodeId' | 'semanticTurns' | 'nodeErrors' | 'taskRequests'
 >;
 
 function withoutRow(state: AgentNodeState, id: number, nextActiveId: number | null = null): RowRemoval | null {
@@ -41,12 +41,15 @@ function withoutRow(state: AgentNodeState, id: number, nextActiveId: number | nu
   delete semanticTurns[id];
   const nodeErrors = { ...state.nodeErrors };
   delete nodeErrors[id];
+  const taskRequests = { ...state.taskRequests };
+  delete taskRequests[id];
   return {
     nodesById,
     nodeIds: state.nodeIds.filter((nodeId) => nodeId !== id),
     activeNodeId: state.activeNodeId === id ? nextActiveId : state.activeNodeId,
     semanticTurns,
     nodeErrors,
+    taskRequests,
   };
 }
 

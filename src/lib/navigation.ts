@@ -38,6 +38,10 @@ export function focusNode(nodeId: number, options: NodeFocusOptions = {}): boole
   return true;
 }
 
+export function revealTaskRequest(nodeId: number): void {
+  if (useAgentNodeStore.getState().taskRequests[nodeId]) focusNode(nodeId, { view: 'mesh', utility: false });
+}
+
 export function enterMesh(meshId: number, options: { probeTab?: ProbeTab; projectSettingsView?: ProjectSettingsView; nodeId?: number; view?: 'mesh' | 'chat' } = {}): boolean {
   if (options.nodeId !== undefined) {
     const node = useAgentNodeStore.getState().nodesById[options.nodeId];

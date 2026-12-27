@@ -124,6 +124,7 @@ fn harness_capabilities(
         supports_extra_args: true,
         supports_prefill,
         accepts_initial_prompt: supports_prefill || !plain_terminal,
+        requires_initial_prompt: false,
         is_plain_terminal: plain_terminal,
         effort_control: crate::agent::capabilities::EffortControlKind::None,
         permission_modes: Vec::new(),

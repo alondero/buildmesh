@@ -251,6 +251,7 @@ pub struct HarnessDescriptor {
     pub prefill_auto_submits: bool,
     pub person_submits_prompts: bool,
     pub remote_session: bool,
+    pub requires_initial_prompt: bool,
 }
 
 impl Default for HarnessDescriptor {
@@ -273,6 +274,7 @@ impl Default for HarnessDescriptor {
             prefill_auto_submits: false,
             person_submits_prompts: false,
             remote_session: false,
+            requires_initial_prompt: false,
         }
     }
 }
@@ -386,6 +388,7 @@ pub struct HarnessCapabilities {
     /// `supports_prefill`, otherwise typed into the PTY after startup. False
     /// only for plain shells.
     pub accepts_initial_prompt: bool,
+    pub requires_initial_prompt: bool,
     /// True for plain shell providers — LLM-specific paths (naming, the
     /// 3-second early-exit heuristic, etc.) all skip.
     pub is_plain_terminal: bool,
@@ -696,6 +699,7 @@ pub fn capabilities_for<A: AgentProvider + ?Sized>(adapter: &A) -> HarnessCapabi
         supports_extra_args: descriptor.supports_extra_args,
         supports_prefill: descriptor.supports_prefill,
         accepts_initial_prompt,
+        requires_initial_prompt: descriptor.requires_initial_prompt,
         is_plain_terminal: descriptor.is_plain_terminal,
         effort_control: descriptor.effort_control.clone(),
         permission_modes: descriptor.permission_modes.clone(),

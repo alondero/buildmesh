@@ -106,6 +106,9 @@ export function CanvasSpawnMenu({ meshId }: CanvasSpawnMenuProps) {
   const pendingError = useAgentNodeStore((s) => (
     pendingNodeId === null ? undefined : s.nodeErrors[pendingNodeId]
   ));
+  const pendingTask = useAgentNodeStore((s) => (
+    pendingNodeId !== null && s.taskRequests[pendingNodeId] === true
+  ));
   const failureNodeId = failure?.nodeId ?? null;
   const failureNodeUseWorktree = useAgentNodeStore((s) => (
     failureNodeId === null ? undefined : s.nodesById[failureNodeId]?.use_worktree
@@ -140,12 +143,12 @@ export function CanvasSpawnMenu({ meshId }: CanvasSpawnMenuProps) {
       setPendingLaunch(null);
       return;
     }
-    if (pendingStatus !== undefined && pendingStatus !== 'idle' && pendingStatus !== 'spawning') {
+    if (pendingTask || (pendingStatus !== undefined && pendingStatus !== 'idle' && pendingStatus !== 'spawning')) {
       inFlightRef.current = false;
       setPendingLaunch(null);
       close();
     }
-  }, [pendingLaunch, pendingStatus, pendingError, close]);
+  }, [pendingLaunch, pendingStatus, pendingTask, pendingError, close]);
 
   useEffect(() => {
     if (pendingLaunch === null) return;

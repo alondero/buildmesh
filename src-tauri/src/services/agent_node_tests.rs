@@ -3093,6 +3093,45 @@ fn regenerate_refuses_to_move_a_worktree_node_to_a_cloud_session() {
 }
 
 #[test]
+fn a_node_regenerated_as_a_cloud_session_waits_for_a_task_without_its_old_session() {
+    let prefs_dir = tempfile::tempdir().unwrap();
+    let store = crate::preferences::PreferencesStore::new(prefs_dir.path().into());
+    let _db = crate::db::test_support::isolated();
+    let mesh_id = fresh_mesh();
+    let node = create(NodeCreateParams {
+        mesh_id,
+        path: "/tmp/buildmesh_regen_cloud_session",
+        branch: "main",
+        provider: Some("anthropic"),
+        source_issue: None,
+        source_pr: None,
+        source_pr_pinned_sha: None,
+        use_worktree_override: Some(false),
+        name_override: None,
+        head_repo_owner: None,
+        head_repo_clone_url: None,
+        configuration: None,
+        initial_prompt: None,
+        operation: None,
+    })
+    .unwrap();
+    db::update_cli_session_id(node.id, "a53dd36f-e703-4f27-9356-8e523472d94e").unwrap();
+
+    assert!(regenerate_await_task_blocking(node.id).unwrap().is_none());
+    assert!(db::get_agent_node_by_id(node.id)
+        .unwrap()
+        .cli_session_id
+        .is_some());
+
+    assert!(!regenerate_apply_blocking_from(&store, node.id, "anthropic", "claude-cloud").unwrap());
+    let waiting = regenerate_await_task_blocking(node.id)
+        .unwrap()
+        .expect("a cloud session needs a task");
+    assert_eq!(waiting.provider, "claude-cloud");
+    assert_eq!(waiting.cli_session_id, None);
+}
+
+#[test]
 fn regenerate_apply_blocking_writes_provider_and_decides_resume() {
     let prefs_dir = tempfile::tempdir().unwrap();
     let store = crate::preferences::PreferencesStore::new(prefs_dir.path().into());

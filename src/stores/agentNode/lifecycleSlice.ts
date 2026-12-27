@@ -1,6 +1,7 @@
 import type { AgentNodeState, SetAgentNodeState, GetAgentNodeState, AgentNodeRuntime } from './types';
 import type { AgentNode } from '../../types/generated/AgentNode';
 import { formatError } from '../../lib/errorUtils';
+import { canAskForTask, nodeNeedsTask } from '../../lib/nodeTask';
 import * as api from '../../lib/tauri/agent';
 import { addToast } from '../toastStore';
 import type { SpawnAgentIntent } from '../../types/generated/SpawnAgentIntent';
@@ -26,7 +27,7 @@ function resolveSpawnAgentIntent(
   }
   return { type: 'fresh' };
 }
-export function createLifecycleSlice(set: SetAgentNodeState, get: GetAgentNodeState, runtime: AgentNodeRuntime): Pick<AgentNodeState, 'spawnAgent' | 'regenerateAgentNode' | 'restartFreshAgent' | 'spawnHandoverAgent' | 'killAgent' | 'sendToAgent' | 'writeToAgent' | 'handoverToNode' | 'clearAttention'> {
+export function createLifecycleSlice(set: SetAgentNodeState, get: GetAgentNodeState, runtime: AgentNodeRuntime): Pick<AgentNodeState, 'spawnAgent' | 'cancelTaskRequest' | 'regenerateAgentNode' | 'restartFreshAgent' | 'spawnHandoverAgent' | 'killAgent' | 'sendToAgent' | 'writeToAgent' | 'handoverToNode' | 'clearAttention'> {
   return {
   spawnAgent: async (nodeId, provider, rowsOrOptions, maybeCols) => {
     const options: SpawnAgentOptions =
@@ -38,10 +39,15 @@ export function createLifecycleSlice(set: SetAgentNodeState, get: GetAgentNodeSt
           };
     const node = get().nodesById[nodeId];
     if (!node || node.status === 'archived') return;
+    const intent = resolveSpawnAgentIntent(options, node);
+    if (intent.type === 'fresh' && nodeNeedsTask(node)) {
+      set((state) => ({ taskRequests: { ...state.taskRequests, [nodeId]: true } }));
+      return;
+    }
+    get().cancelTaskRequest(nodeId);
     const request = Symbol('spawn');
     runtime.spawnRequests.set(nodeId, request);
     runtime.nodeRevision += 1;
-    const intent = resolveSpawnAgentIntent(options, node);
     if (['idle', 'error', 'suspended', 'lost'].includes(node.status)) {
       set((state) => {
         const hasErr = state.nodeErrors[nodeId] !== undefined;
@@ -92,6 +98,15 @@ export function createLifecycleSlice(set: SetAgentNodeState, get: GetAgentNodeSt
     await get().fetchAgentNodes();
   },
 
+  cancelTaskRequest: (nodeId) => {
+    if (get().taskRequests[nodeId] === undefined) return;
+    set((state) => {
+      const taskRequests = { ...state.taskRequests };
+      delete taskRequests[nodeId];
+      return { taskRequests };
+    });
+  },
+
   regenerateAgentNode: async (nodeId, newProviderId, selection) => {
     try {
       await api.regenerateAgentNode(nodeId, newProviderId, selection);
@@ -99,6 +114,9 @@ export function createLifecycleSlice(set: SetAgentNodeState, get: GetAgentNodeSt
       const updated = get().nodesById[nodeId];
       if (!updated) {
         throw new Error(`regenerate_agent_node: node ${nodeId} not found after refetch`);
+      }
+      if (nodeNeedsTask(updated) && !updated.cli_session_id && canAskForTask(updated)) {
+        await get().restartFreshAgent(nodeId);
       }
       return updated;
     } catch (e) {

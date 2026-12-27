@@ -12,6 +12,8 @@ import { hasLimitedLiveStatus } from "../lib/status";
  */
 export const MESH_DEFAULT_LABEL = "Mesh default";
 
+export const NEEDS_TASK_REASON = 'Needs a task. Start it from Capture.';
+
 /**
  * One row of the Spawn Menu, resolved into the ids a launch request carries.
  */
@@ -52,7 +54,11 @@ export function launchChoices(providers: Provider[], { needsPrompt = true, inclu
         label: configuration?.name ?? row.label,
         provider: configuration?.spawn_option_id ?? row.id,
         ...(configuration ? { configurationId: configuration.id } : {}),
-        ...(row.unavailable_reason ? { unavailableReason: row.unavailable_reason } : {}),
+        ...(row.unavailable_reason
+          ? { unavailableReason: row.unavailable_reason }
+          : !needsPrompt && capabilities?.requires_initial_prompt
+            ? { unavailableReason: NEEDS_TASK_REASON }
+            : {}),
         ...(row.verification_warning ? { warning: row.verification_warning } : {}),
         ...(hasLimitedLiveStatus(capabilities) ? { limitedLiveStatus: true } : {}),
       };

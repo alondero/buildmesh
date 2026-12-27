@@ -441,6 +441,14 @@ pub(super) async fn spawn_with_intent_inner<E: SpawnEffects + Sync>(
             return Err(error);
         }
     };
+    if adapter.descriptor().requires_initial_prompt
+        && resume.is_none()
+        && prefill.as_deref().is_none_or(|text| text.trim().is_empty())
+    {
+        let error = crate::services::agent_node::initial_prompt_required(&adapter.ui().label);
+        effects.report_failure(node_id, is_resume_intent, false, &error);
+        return Err(error);
+    }
     // A harness without CLI prefill launches plain and has the prompt typed
     // into its PTY once the TUI has booted.
     let (prefill, typed_prompt) =

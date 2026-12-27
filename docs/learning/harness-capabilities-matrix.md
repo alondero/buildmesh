@@ -114,7 +114,7 @@ Legend: ✅ advertised, ❌ not advertised. Column shorthand:
 | Cline | ✅ | ✅ | ✅ | ❌ | ✅ | ✅ | ✅ | ❌ | ✅ | ✅ | ✅ | ❌ | Native Provider; hook delivers turn completion only (no clean-exit dispatch); reader over `<id>.messages.json` (#1776) |
 | Perch | ✅ | ✅ | ✅ | ❌ | ✅ | ✅ | ✅ | ❌ | ✅ | ✅ | ❌ | ❌ | Resume via `--thread`; model and closed effort set through a per-node settings directory; attention through Perch's state report (2.4.147+); no interactive prompt argument; [deep dive](perch-harness-capabilities.md) |
 | Devin | ✅ | ✅ | ✅ | ❌ | ✅ | ✅ | ✅ | ❌ | ❌ | ✅ | ✅ | ❌ | `-- <prompt>` prefill; result-file completion in Circuits; [deep dive](devin-harness-capabilities.md) |
-| Claude Cloud | ✅ | ❌ | ❌ | ❌ | ❌ | ❌ | ❌ | ❌ | ❌ | ✅ | ✅ | ❌ | The agent runs on Anthropic's machines (`remote_session`): Root Node only, suspended on exit, no Circuit steps or reviews, no provider routes; Circuits react to its pull requests ([ADR 0082](../adr/0082-claude-cloud-sessions-are-outside-participants.md)) |
+| Claude Cloud | ✅ | ❌ | ❌ | ❌ | ❌ | ❌ | ❌ | ❌ | ❌ | ✅ | ✅ | ❌ | The agent runs on Anthropic's machines (`remote_session`): needs a task to start (`requires_initial_prompt`), Root Node only, suspended on exit, no Circuit steps or reviews, no provider routes; Circuits react to its pull requests ([ADR 0082](../adr/0082-claude-cloud-sessions-are-outside-participants.md)) |
 | Terminal | ❌ | ❌ | ❌ | ❌ | ❌ | ❌ | ❌ | ❌ | ❌ | ❌ | ❌ | ✅ | Plain shell; the only `PlainShell` launch mode |
 
 Thirteen harnesses are archive-resumable (Resume **and** Transcript): Claude

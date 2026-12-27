@@ -1008,3 +1008,49 @@ fn every_spawn_failure_path_records_its_reason() {
         "the orchestrator must pass the spawn error through as it is"
     );
 }
+
+#[tokio::test(flavor = "current_thread")]
+async fn a_cloud_node_without_a_task_never_reaches_launch() {
+    let _db = crate::db::test_support::isolated();
+    let blank = SpawnIntent::Loop {
+        initial_prompt: " \n ".into(),
+    };
+    let nothing_to_resume = SpawnIntent::Resume {
+        cause: ResumeCause::Explicit,
+    };
+    for (index, intent) in [SpawnIntent::Fresh, blank, nothing_to_resume]
+        .into_iter()
+        .enumerate()
+    {
+        let node_id = node_for_failed_launch(&format!("cloud-{index}"), "claude-cloud");
+        let request = SpawnRequest::new(node_id, intent.clone(), TerminalSize::default());
+        let error = spawn_with_intent_inner(None, request, &FailingLaunch::default())
+            .await
+            .expect_err("a cloud session needs a task");
+        assert!(error.contains("needs a task"), "{intent:?}: {error}");
+    }
+
+    let node_id = node_for_failed_launch("cloud-kept", "claude-cloud");
+    crate::db::update_cli_session_id(node_id, "session_01AbCdEfGhJkLmNpQrStUvWx").unwrap();
+    let (node, _) = fail_launch(node_id, SpawnIntent::Fresh).await;
+    assert_eq!(
+        node.cli_session_id.as_deref(),
+        Some("session_01AbCdEfGhJkLmNpQrStUvWx"),
+        "a refused restart must not lose the session the node already has"
+    );
+
+    for intent in [
+        SpawnIntent::Resume {
+            cause: ResumeCause::Explicit,
+        },
+        SpawnIntent::Loop {
+            initial_prompt: "fix the bug".into(),
+        },
+    ] {
+        let request = SpawnRequest::new(node_id, intent, TerminalSize::default());
+        let error = spawn_with_intent_inner(None, request, &FailingLaunch::default())
+            .await
+            .expect_err("the scripted launch fails");
+        assert_eq!(error, "harness not found on PATH", "must reach launch");
+    }
+}

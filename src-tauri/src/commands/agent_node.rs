@@ -670,8 +670,8 @@ pub async fn regenerate_agent_node(
         spawn_with_intent, ResumeCause, SpawnIntent, SpawnRequest, TerminalSize,
     };
     use crate::services::agent_node::{
-        regenerate_apply_prepared_blocking, regenerate_load_blocking, regenerate_prepare_selection,
-        regenerate_reload_blocking,
+        regenerate_apply_prepared_blocking, regenerate_await_task_blocking,
+        regenerate_load_blocking, regenerate_prepare_selection, regenerate_reload_blocking,
     };
 
     // 1–2. Load + validate off-thread. `regenerate_load_blocking` is
@@ -719,6 +719,16 @@ pub async fn regenerate_agent_node(
         regenerate_apply_prepared_blocking(node_id, prepared).map_err(|e| e.to_string())
     })
     .await?;
+    if !resume {
+        let awaiting_task =
+            crate::commands::run_blocking("regenerate_agent_node_await_task", move || {
+                regenerate_await_task_blocking(node_id).map_err(|e| e.to_string())
+            })
+            .await?;
+        if let Some(node) = awaiting_task {
+            return Ok(node);
+        }
+    }
 
     let intent = if resume {
         // Issue #1550 — a same-harness regenerate reuses the captured
