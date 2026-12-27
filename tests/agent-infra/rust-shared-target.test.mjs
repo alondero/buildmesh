@@ -19,7 +19,7 @@ test('package name is read from the package section', () => {
 test('local package names are the root crate and its path dependencies', () => {
   assert.deepEqual(localPackageNames('[package]\nname = "buildmesh"\n\n[dependencies]\nbuildmesh_macros = { path = "proc-macros" }\nserde = "1"\n'), ['buildmesh', 'buildmesh_macros']);
   const manifest = readFileSync(fileURLToPath(new URL('../../src-tauri/Cargo.toml', import.meta.url)), 'utf8');
-  assert.deepEqual(localPackageNames(manifest), ['buildmesh', 'buildmesh_macros']);
+  assert.deepEqual(localPackageNames(manifest), ['buildmesh', 'buildmesh_macros', 'tauri-plugin-opener']);
 });
 
 test('the desktop library emits only the Rust crate type its consumers link', () => {

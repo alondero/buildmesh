@@ -238,7 +238,7 @@ host (test profile, then Clippy):
 | Target | First build in the worktree | Later builds |
 |---|---|---|
 | Empty private target | 233 s + 135 s: every dependency compiles twice before a line of this repository does | incremental (about 35 s per gate after a one-function edit) |
-| Seeded private target (`link-deps --cargo-deps`) | 4 s copy, then 121 s + 92 s for this repository's two packages | incremental, and other worktrees compile at the same time |
+| Seeded private target (`link-deps --cargo-deps`) | 4 s copy, then 121 s + 92 s for this repository's local packages | incremental, and other worktrees compile at the same time |
 | Shared target (`link-deps --cargo-target`) | 120 s + 89 s | the same 120 s + 89 s again after every other worktree's build |
 
 - **`link-deps --cargo-deps` is the setup for agents that work at the same
@@ -247,8 +247,8 @@ host (test profile, then Clippy):
   kept and copy-on-write where the filesystem supports it) into a private
   `src-tauri/target`, leaving out the fingerprints and libraries of this
   repository's own packages. Cargo accepts
-  the copied dependencies as fresh, so only `buildmesh` and `buildmesh_macros`
-  compile, and they keep their own incremental cache from then on. It copies
+  the copied dependencies as fresh, so only this repository's local packages
+  (the root crate and its path dependencies) compile, and they keep their own incremental cache from then on. It copies
   nothing into a target that already has `debug/deps`, and it discards the copy
   when the source target changed while it was being read. A copy in progress
   is marked by `.buildmesh-seeding` in the target, so a copy that was killed
