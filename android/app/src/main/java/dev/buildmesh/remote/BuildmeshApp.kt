@@ -344,8 +344,10 @@ private fun BuildmeshShell(vm: BuildmeshViewModel, invitation: String, requested
                         "issues", "archive" -> vm.api?.let { ResourceScreen(it, meshId, screen, state, vm, { id -> openNode(id) }, if (screen == "issues") focusIssue else 0L) }
                         "pulls" -> vm.api?.let { PullRequestsScreen(it, meshId, vm, { id -> openNode(id) }, focusPull.takeIf { n -> n > 0L }) }
                         "chat" -> vm.api?.let { api ->
-                            MeshChatScreen(api, meshId, state.nodes.filter { node -> node.number("mesh_id") == meshId }, vm,
-                                { id -> openNode(id) }, { id -> openNode(id, "changes") })
+                            Box(Modifier.fillMaxSize().consumeWindowInsets(padding)) {
+                                MeshChatScreen(api, meshId, state.nodes.filter { node -> node.number("mesh_id") == meshId }, vm,
+                                    { id -> openNode(id) }, { id -> openNode(id, "changes") })
+                            }
                         }
                         "usage" -> vm.api?.let { UsageScreen(it, vm) }
                         "pr" -> if (selected != null) vm.api?.let { CreatePrScreen(it, selected.number("mesh_id"), nodeId, vm) }
