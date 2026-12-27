@@ -72,6 +72,26 @@ pub(super) fn reject_unsupported_initial_prompt(
     }
 }
 
+fn reject_missing_initial_prompt(
+    harness_id: &str,
+    initial_prompt: Option<&str>,
+) -> Result<(), AgentNodeError> {
+    let adapter = crate::models::Provider::from_db_str(harness_id).adapter();
+    if adapter.descriptor().requires_initial_prompt
+        && initial_prompt.is_none_or(|text| text.trim().is_empty())
+    {
+        return Err(AgentNodeError::InitialPromptRequired(adapter.ui().label));
+    }
+    Ok(())
+}
+
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum CreateMode {
+    Idle,
+    Pending,
+    StartsNow,
+}
+
 /// One create-family request, assembled by the caller.
 ///
 /// The create entry points used to take their inputs as long positional
@@ -121,13 +141,14 @@ pub fn create_with_source_pr_fork_configured_from(
     request: NodeCreateParams<'_>,
 ) -> Result<CreatedNode, AgentNodeError> {
     let prefs = store.load().map_err(AgentNodeError::Backend)?;
-    create_with_source_pr_fork_configured_with(prefs, request)
+    create_with_source_pr_fork_configured_with(prefs, request, CreateMode::Idle)
 }
 
 /// The create itself, with the preferences already read.
 fn create_with_source_pr_fork_configured_with(
     mut prefs: crate::preferences::AppPreferences,
     request: NodeCreateParams<'_>,
+    mode: CreateMode,
 ) -> Result<CreatedNode, AgentNodeError> {
     let NodeCreateParams {
         mesh_id,
@@ -173,6 +194,9 @@ fn create_with_source_pr_fork_configured_with(
     // error, and on the harness that will launch rather than the raw request
     // string or a saved-configuration id.
     reject_unsupported_initial_prompt(&plan.harness.harness, initial_prompt)?;
+    if mode == CreateMode::StartsNow {
+        reject_missing_initial_prompt(&plan.harness.harness, initial_prompt)?;
+    }
     let remote_session = crate::models::Provider::from_db_str(&plan.harness.harness)
         .adapter()
         .descriptor()
@@ -401,15 +425,39 @@ pub fn create_blocking_configured(
     request: NodeCreateParams<'_>,
     pending: bool,
 ) -> Result<CreatedNode, AgentNodeError> {
+    create_blocking_configured_in(request, idle_or_pending(pending))
+}
+
+pub fn create_blocking_for_start(
+    request: NodeCreateParams<'_>,
+) -> Result<CreatedNode, AgentNodeError> {
+    create_blocking_configured_in(request, CreateMode::StartsNow)
+}
+
+fn idle_or_pending(pending: bool) -> CreateMode {
+    if pending {
+        CreateMode::Pending
+    } else {
+        CreateMode::Idle
+    }
+}
+
+fn create_blocking_configured_in(
+    request: NodeCreateParams<'_>,
+    mode: CreateMode,
+) -> Result<CreatedNode, AgentNodeError> {
     match crate::preferences::default_store() {
-        Some(store) => create_blocking_configured_from(&store, request, pending),
+        Some(store) => {
+            let prefs = store.load().map_err(AgentNodeError::Backend)?;
+            create_blocking_configured_with(prefs, request, mode)
+        }
         // A build with **no** store installed (a test that never installed one)
         // reads the code-defined defaults, so a caller that does not depend on
         // stored preferences keeps working (issue #1482).
         None => create_blocking_configured_with(
             crate::preferences::AppPreferences::default(),
             request,
-            pending,
+            mode,
         ),
     }
 }
@@ -425,14 +473,14 @@ pub fn create_blocking_configured_from(
     pending: bool,
 ) -> Result<CreatedNode, AgentNodeError> {
     let prefs = store.load().map_err(AgentNodeError::Backend)?;
-    create_blocking_configured_with(prefs, request, pending)
+    create_blocking_configured_with(prefs, request, idle_or_pending(pending))
 }
 
 /// The shared runner, with the preferences already read.
 fn create_blocking_configured_with(
     prefs: crate::preferences::AppPreferences,
     request: NodeCreateParams<'_>,
-    pending: bool,
+    mode: CreateMode,
 ) -> Result<CreatedNode, AgentNodeError> {
     let NodeCreateParams {
         mesh_id,
@@ -487,7 +535,7 @@ fn create_blocking_configured_with(
     //    both paths. A circuit-worker caller passing
     //    `use_worktree_override = Some(false)` now sees its override
     //    honored on the Pending path, not silently swallowed.
-    if pending {
+    if mode == CreateMode::Pending {
         create_pending_with_source_pr_fork_and_worktree_with(
             prefs,
             NodeCreateParams {
@@ -534,6 +582,7 @@ fn create_blocking_configured_with(
                 initial_prompt,
                 operation,
             },
+            mode,
         )
     }
 }
@@ -613,6 +662,7 @@ fn create_pending_with_source_pr_fork_and_worktree_with(
             operation: None,
             ..request
         },
+        CreateMode::Pending,
     )?
     .node;
     finish_pending_create(node)

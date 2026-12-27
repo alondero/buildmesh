@@ -530,21 +530,7 @@ fn create_node_blocking(
     request: &CreateAndStartRequest,
     operation: Option<&db::CreateOperationBinding>,
 ) -> Result<crate::services::agent_node::CreatedNode, AgentNodeError> {
-    if request
-        .prompt
-        .as_deref()
-        .is_none_or(|text| text.trim().is_empty())
-    {
-        let selection = request
-            .configuration
-            .as_ref()
-            .map_or(request.provider.as_str(), |c| c.spawn_option_id.as_str());
-        let adapter = crate::preferences::resolve_harness_provider(selection).adapter();
-        if adapter.descriptor().requires_initial_prompt {
-            return Err(AgentNodeError::InitialPromptRequired(adapter.ui().label));
-        }
-    }
-    crate::services::agent_node::create_blocking_configured(
+    crate::services::agent_node::create_blocking_for_start(
         crate::services::agent_node::NodeCreateParams {
             mesh_id: request.mesh_id,
             path: "",
@@ -561,7 +547,6 @@ fn create_node_blocking(
             initial_prompt: request.prompt.as_deref(),
             operation,
         },
-        false,
     )
 }
 
@@ -1082,6 +1067,45 @@ mod tests {
         .await
         .expect("the same submission starts once it has a task");
         assert_eq!(start.started_nodes().len(), 1);
+    }
+
+    #[tokio::test]
+    async fn a_missing_task_is_judged_on_the_plan_that_would_launch() {
+        let (_db, mesh_id) = fixture();
+        let mut plan = crate::preferences::launch_configurations::resolve(
+            &crate::preferences::AppPreferences::default(),
+            "claude-cloud",
+            &Default::default(),
+        )
+        .unwrap();
+        plan.spawn_option_id = "removed-profile".to_string();
+        let submission = CreateAndStartRequest {
+            provider: "removed-profile".to_string(),
+            configuration: Some(crate::preferences::launch_configurations::snapshot(plan)),
+            prompt: None,
+            ..request(mesh_id, Some("op-1"))
+        };
+        let start = ScriptedStart::succeeding();
+        let rejection = run(submission.clone(), &start).await.unwrap_err();
+        assert!(rejection.message().contains("Claude Cloud needs a task"));
+        assert_eq!(node_count(), 0);
+
+        let rejection = run(
+            CreateAndStartRequest {
+                mesh_id: mesh_id + 1000,
+                ..submission
+            },
+            &start,
+        )
+        .await
+        .unwrap_err();
+        assert!(
+            matches!(
+                rejection,
+                CreateRejection::Create(AgentNodeError::MeshNotFound(_))
+            ),
+            "{rejection:?}"
+        );
     }
 
     #[tokio::test]

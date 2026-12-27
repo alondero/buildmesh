@@ -428,7 +428,14 @@ pub fn regenerate_apply_prepared_blocking(
 
 pub fn regenerate_await_task_blocking(node_id: i64) -> Result<Option<AgentNode>, AgentNodeError> {
     let node = db::get_agent_node_by_id(node_id)?;
-    let adapter = crate::preferences::resolve_harness_provider(&node.provider).adapter();
+    let launched = node
+        .launch_configuration
+        .as_ref()
+        .and_then(|configuration| configuration.resolved.as_ref())
+        .map(|plan| crate::models::Provider::from_db_str(&plan.harness.harness));
+    let adapter = launched
+        .unwrap_or_else(|| crate::preferences::resolve_harness_provider(&node.provider))
+        .adapter();
     if !adapter.descriptor().requires_initial_prompt {
         return Ok(None);
     }
