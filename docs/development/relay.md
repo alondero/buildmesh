@@ -226,7 +226,7 @@ them input and saves the result in local storage
   that is only starting, as when the app resumes them, does not count); or five minutes of input in
   Relay (`READ_MS`), a pause counting for at most one; or **Fold**. Time with a
   draft in the composer does not count, so the page does not fold mid-sentence. The
-  folded line goes 30 minutes later.
+  folded line and the line in the timeline go 30 minutes later.
 - **Dropping in**: when the person leaves again without catching up and stayed
   under 30 minutes, the next briefing keeps the first start and what was seen.
 

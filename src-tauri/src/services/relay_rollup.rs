@@ -405,7 +405,10 @@ pub(crate) fn inputs() -> Result<RollupInputs, RoomError> {
         .iter()
         .filter(|node| {
             !is_live(node.status)
-                && node.status != SessionStatus::Archived
+                && !matches!(
+                    node.status,
+                    SessionStatus::Archived | SessionStatus::Error | SessionStatus::Lost
+                )
                 && node.provider != "terminal"
         })
         .map(|node| (node.mesh_id, node.id))

@@ -868,6 +868,23 @@ describe('Relay briefing', () => {
     spy.mockRestore();
   });
 
+  it.each([[29, true], [31, false]])('drops that line with the briefing, half an hour after catching up (%i min)', async (minutes, shown) => {
+    away();
+    useRelayPresence.setState(({ briefing }) => ({ briefing: { ...briefing!, caughtUp: true, open: false, caughtUpAt: Date.now() - minutes * 60_000 } }));
+    await desk();
+    expect(screen.queryByTestId('relay-left') !== null).toBe(shown);
+    expect(screen.queryByTestId('relay-briefing') !== null).toBe(shown);
+    expect(rows()).toHaveLength(3);
+  });
+
+  it('counts opening a finished node by its name as having looked', async () => {
+    away();
+    await desk();
+    fireEvent.click(within(screen.getByTestId('briefing-finished/10')).getByRole('button', { name: 'fix-login' }));
+    expect(useUIStore.getState().shellMode).toBe('workspace');
+    expect(useRelayPresence.getState().briefing).toMatchObject({ caughtUp: true, open: false });
+  });
+
   it('drafts a reply to the node and sends nothing', async () => {
     away();
     await desk();

@@ -6,7 +6,7 @@ import {
 } from '../../stores/relayStore';
 import type { ActionDecisions } from '../Mesh/chat/ChatActionCard';
 import { Divider } from '../Mesh/chat/ChatFeed';
-import { isFailed, isSettled } from '../../lib/relayBriefing';
+import { isFailed, isOver, isSettled } from '../../lib/relayBriefing';
 import { useRelayPresence } from '../../stores/relayPresenceStore';
 import { leftAt } from './RelayBriefing';
 import { RelayRow } from './RelayRow';
@@ -74,7 +74,7 @@ export function RelayStreamPane({ now }: { now: Date }) {
   const heightBeforeOlder = useRef<number | null>(null);
   const [away, setAway] = useState(false);
   const [limit, setLimit] = useState(PAGE);
-  const from = useRelayPresence(state => state.briefing?.from);
+  const from = useRelayPresence(state => state.briefing && !isOver(state.briefing, now.getTime()) ? state.briefing.from : undefined);
   const backAt = useRelayPresence(state => state.briefing?.open ? state.briefing.backAt : undefined);
   const left = useRef<HTMLDivElement>(null);
   const openedAt = useRef<number | undefined>(undefined);

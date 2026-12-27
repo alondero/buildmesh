@@ -11,6 +11,7 @@ interface RelaySourceProps {
   runId?: number;
   name?: string;
   stacked?: boolean;
+  onOpenNode?: (nodeId: number) => void;
 }
 
 export function useMeshName(meshId: number | undefined, fallback?: string): string | undefined {
@@ -18,13 +19,13 @@ export function useMeshName(meshId: number | undefined, fallback?: string): stri
   return known ?? fallback ?? (meshId === undefined ? undefined : `Mesh ${meshId}`);
 }
 
-export function RelaySource({ meshId, meshName, nodeId, runId, name, stacked }: RelaySourceProps) {
+export function RelaySource({ meshId, meshName, nodeId, runId, name, stacked, onOpenNode }: RelaySourceProps) {
   const mesh = useMeshName(meshId, meshName);
   const reachable = useAgentNodeStore(state => {
     const node = nodeId === undefined ? undefined : state.nodesById[nodeId];
     return node !== undefined && node.status !== 'archived';
   });
-  const open = nodeId !== undefined && reachable ? () => { openNode(nodeId); }
+  const open = nodeId !== undefined && reachable ? () => { if (openNode(nodeId)) onOpenNode?.(nodeId); }
     : meshId !== undefined && runId !== undefined ? () => { openRun(meshId, runId); }
       : undefined;
   const place = meshId !== undefined && mesh && <button type="button" title={`Open the Channel for ${mesh}`} onClick={() => openChannel(meshId)}

@@ -59,7 +59,7 @@ function FinishRow({ finish, briefing, now }: { finish: RollupFinish; briefing?:
   const { nodeId, meshId, meshName, name, status } = finish;
   return <li data-testid={`briefing-${finish.key}`} data-seen={seen || undefined}>
     <Row time={leftAt(finish.sinceMs, now)}
-      source={<RelaySource meshId={meshId} meshName={meshName} nodeId={nodeId} name={name} />}
+      source={<RelaySource meshId={meshId} meshName={meshName} nodeId={nodeId} name={name} onOpenNode={markNodeSeen} />}
       actions={<>
         {seen && <span className="flex min-h-6 items-center text-meta text-text-secondary">Opened</span>}
         {(status === 'ready' || status === 'completed') && <button type="button" className={button} aria-label={`Reply to ${name}`}
@@ -77,7 +77,7 @@ function GoingRow({ work, updates, now }: { work: RollupWork; updates: RelayMess
   const latest = updates[updates.length - 1];
   const text = latest ? headlineOf(latest.message.text) : headlineOf(work.text);
   return <li data-testid={`briefing-${work.key}`}>
-    <Row time={work.kind === 'node' && STOPPED.has(work.status) ? 'just paused' : `for ${formatElapsed(Math.max(0, now.getTime() - work.sinceMs))}`}
+    <Row time={work.kind === 'node' && STOPPED.has(work.status) ? 'just stopped' : `for ${formatElapsed(Math.max(0, now.getTime() - work.sinceMs))}`}
       source={<RelaySource meshId={work.meshId} meshName={work.meshName} nodeId={work.nodeId} runId={work.runId} name={work.name} />}
       actions={updates.length > 0 && <button type="button" aria-expanded={open} className={button} aria-label={`${updates.length} ${updates.length === 1 ? 'update' : 'updates'} from ${work.name}`}
         onClick={() => setOpen(!open)}>{updates.length} {updates.length === 1 ? 'update' : 'updates'}</button>}>
