@@ -6,12 +6,17 @@ import { useMeshHealth } from '../../hooks/useMeshHealth';
 import { useMeshRecovery } from '../../hooks/useMeshRecovery';
 import { useGitPruneInfo } from '../../hooks/useGitPruneInfo';
 import { useAsyncEffect } from '../../hooks/useAsyncEffect';
+import { useClickOutside } from '../../hooks/useClickOutside';
+import { useProviderList } from '../../hooks/useProviderList';
+import { dropdownId } from '../../lib/dropdownId';
+import type { RecoveryAgentChoice } from '../../lib/meshSyncRecovery';
 import { readGitPruneInfo } from '../../lib/gitPruneInfo';
 import { ConfirmDialog } from '../ConfirmDialog/ConfirmDialog';
 import {
   deleteBranches,
   deleteWorktrees,
   getChangedWorktrees,
+  getDefaultProvider,
   getWorktreeDeleteChecks,
   openInFileManager,
   pruneRemoteTracking,
@@ -25,6 +30,7 @@ import {
 import type { WorktreeDeleteCheck } from '../../types/generated/WorktreeDeleteCheck';
 import type { WorktreeDeleteRequest } from '../../types/generated/WorktreeDeleteRequest';
 import { LoadingState, RefreshControl } from '../shared/Spinner';
+import { SpawnButtonCluster } from '../Sidebar/SpawnButtonCluster';
 import { ProbeTabBody } from './ProbeTabBody';
 import { ProbeScopeNote, ProbeSection } from './ProbeSection';
 function FolderOpenIcon({ className }: { className?: string }) {
@@ -245,7 +251,7 @@ function RepositoryContents() {
     refreshHealth();
     void load();
   }, [refreshHealth, load]);
-  const { restore, free, inFlight: recoveryInFlight, message: recoveryMessage } =
+  const { restore, free, spawnAgent, spawning, inFlight: recoveryInFlight, message: recoveryMessage } =
     useMeshRecovery(activeMeshId, refreshAfterRecovery);
 
   // Has this mesh got any health signal to surface? Mirrors the legacy
@@ -450,10 +456,13 @@ function RepositoryContents() {
             )}
             {hasHealthSignal ? (
               <HealthBlock
+                meshId={activeMeshId}
                 health={health}
                 inFlight={recoveryInFlight}
                 onRestore={restore}
                 onFree={free}
+                onSpawnAgent={(choice) => void spawnAgent(health, choice)}
+                spawning={spawning}
                 message={recoveryMessage}
               />
             ) : (
@@ -677,10 +686,13 @@ function healthOneLiner(health: MeshHealth): string {
 }
 
 interface HealthBlockProps {
+  meshId: number;
   health: MeshHealth;
   inFlight: boolean;
   onRestore: () => void;
   onFree: (holder: HoldingWorktree) => void;
+  onSpawnAgent: (choice?: RecoveryAgentChoice) => void;
+  spawning: boolean;
   message: string | null;
 }
 
@@ -729,8 +741,16 @@ function PoolFillFailureNotice({ failure }: PoolFillFailureNoticeProps) {
  * rule). Same shape as the legacy section's HealthBlock; just retuned to
  * the probe's design tokens.
  */
-function HealthBlock({ health, inFlight, onRestore, onFree, message }: HealthBlockProps) {
+function HealthBlock({ meshId, health, inFlight, onRestore, onFree, onSpawnAgent, spawning, message }: HealthBlockProps) {
   const localBase = health.local_base_branch ?? 'base';
+  const providers = useProviderList();
+  const promptProviders = useMemo(
+    () => providers.filter(option => option.capabilities?.accepts_initial_prompt),
+    [providers],
+  );
+  const [menuOpen, setMenuOpen] = useState(false);
+  const menuKey = dropdownId('repository-recovery', meshId);
+  useClickOutside<string>(menuOpen ? menuKey : null, () => setMenuOpen(false));
 
   // Mirror the backend guard chain for the "Restore root to base" button:
   // disabled when there's a guard that would refuse, with the guard's
@@ -783,6 +803,32 @@ function HealthBlock({ health, inFlight, onRestore, onFree, message }: HealthBlo
             Free {localBase} ({health.base_branch_holder.name})
           </button>
         )}
+      </div>
+
+      <div className="flex flex-wrap items-center gap-2">
+        <span
+          className="text-micro text-text-secondary"
+          title={`Spawns an agent at the project root to keep local work safe, resolve conflicts and return to an up-to-date ${localBase}.`}
+        >
+          Resolve with an agent
+        </span>
+        <SpawnButtonCluster
+          providers={promptProviders}
+          dropdownKey={menuKey}
+          primaryAriaLabel="Resolve repository state"
+          busyLabel="Starting agent…"
+          getDefaultProvider={() => getDefaultProvider(meshId)}
+          isOpen={menuOpen}
+          onToggleDropdown={() => setMenuOpen(open => !open)}
+          onSpawnDefault={() => { setMenuOpen(false); onSpawnAgent(); }}
+          onSelectProvider={(providerId, _altKey, configurationId, loginId) => {
+            setMenuOpen(false);
+            onSpawnAgent({ providerId, configurationId, loginId });
+          }}
+          disabled={inFlight}
+          isSpawning={spawning}
+          compact
+        />
       </div>
 
       {message && (

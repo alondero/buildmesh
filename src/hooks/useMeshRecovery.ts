@@ -1,14 +1,17 @@
 import { useCallback, useRef, useState } from 'react';
 import { formatError } from '../lib/errorUtils';
+import { spawnRepositoryRecoveryAgent, type RecoveryAgentChoice } from '../lib/meshSyncRecovery';
 import {
   freeBaseBranch,
   restoreMeshToBase,
   type HoldingWorktree,
+  type MeshHealth,
 } from '../lib/tauri';
 
 export function useMeshRecovery(meshId: number | null, onMutate: () => void) {
   const [restoreInFlight, setRestoreInFlight] = useState(false);
   const [freeInFlight, setFreeInFlight] = useState(false);
+  const [spawnInFlight, setSpawnInFlight] = useState(false);
   const [message, setMessage] = useState<string | null>(null);
 
   const inFlightRef = useRef(false);
@@ -49,10 +52,28 @@ export function useMeshRecovery(meshId: number | null, onMutate: () => void) {
     }
   }, [meshId, onMutate]);
 
+  const spawnAgent = useCallback(async (health: MeshHealth, choice?: RecoveryAgentChoice) => {
+    if (meshId === null) return;
+    if (inFlightRef.current) return;
+    inFlightRef.current = true;
+    setSpawnInFlight(true);
+    setMessage(null);
+    try {
+      await spawnRepositoryRecoveryAgent(meshId, health, choice);
+    } catch (e) {
+      setMessage(`Could not start the agent. ${formatError(e)}`);
+    } finally {
+      setSpawnInFlight(false);
+      inFlightRef.current = false;
+    }
+  }, [meshId]);
+
   return {
     restore,
     free,
-    inFlight: restoreInFlight || freeInFlight,
+    spawnAgent,
+    spawning: spawnInFlight,
+    inFlight: restoreInFlight || freeInFlight || spawnInFlight,
     message,
   };
 }

@@ -485,7 +485,10 @@ asking it to resolve conflicts and merge or rebase upstream cleanly.
 `lib/meshSyncRecovery` owns that spawn; it refuses a Mesh that is gone, a
 default provider that is missing from the spawn menu or cannot take an initial
 prompt, and a provider-list read failure, and spawning does not resolve the
-card — only a later verified sync does. `Skipped` (no remote) and `NoUpstream` (a branch that
+card — only a later verified sync does. The Repository health card uses the same
+module through `useMeshRecovery`, with a prompt built from `MeshHealth` that asks
+for a return to the base branch. Its Spawn Menu omits agents that take no initial
+prompt, and a pick replaces the default. `Skipped` (no remote) and `NoUpstream` (a branch that
 tracks nothing) do neither: both are ordinary states that raise nothing, and
 neither resolves an earlier failure, because neither verified anything. Only a
 result that *verified* the mesh (`Synced`, `UpToDate`) closes its card, and its resolution deliberately does

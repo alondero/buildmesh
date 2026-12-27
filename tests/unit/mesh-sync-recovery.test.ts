@@ -2,7 +2,8 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { invoke } from '@tauri-apps/api/core';
 import type { Mesh } from '../../src/types/generated/Mesh';
 import type { AgentNode } from '../../src/types/generated/AgentNode';
-import { meshSyncRecoveryPrompt, spawnSyncRecoveryAgent } from '../../src/lib/meshSyncRecovery';
+import type { MeshHealth } from '../../src/types/generated/MeshHealth';
+import { meshSyncRecoveryPrompt, repositoryRecoveryPrompt, spawnRepositoryRecoveryAgent, spawnSyncRecoveryAgent } from '../../src/lib/meshSyncRecovery';
 import { useMeshStore } from '../../src/stores/meshStore';
 import { useAgentNodeStore } from '../../src/stores/agentNodeStore';
 import { seedAgentNodes } from './helpers/seedAgentNodes';
@@ -98,6 +99,65 @@ describe('meshSyncRecoveryPrompt', () => {
     expect(prompt).toMatch(/upstream/i);
     expect(prompt).toMatch(/preserve/i);
     expect(prompt).toMatch(/force-push/i);
+  });
+});
+
+const PARKED: MeshHealth = {
+  base_ref: 'origin/main', local_base_branch: 'main', current_branch: 'refactor/records',
+  current_short_sha: 'abc1234', is_detached: false, is_dirty: true, unpushed_ahead: 11,
+  has_upstream: true, is_drifted: true, base_branch_holder: null, pool_fill_failure: null,
+};
+
+describe('repositoryRecoveryPrompt', () => {
+  it('describes a parked root and asks for a safe return to the base branch', () => {
+    const prompt = repositoryRecoveryPrompt(MESH.name, PARKED);
+    expect(prompt).toContain('Checked out: `refactor/records` (not the base branch)');
+    expect(prompt).toContain('Uncommitted changes: yes');
+    expect(prompt).toContain('Unpushed commits: 11.');
+    expect(prompt).toContain('Return the root checkout to `main`, up to date with `origin/main`');
+    expect(prompt).toMatch(/resolve any conflicts/i);
+    expect(prompt).toMatch(/preserve all local work/i);
+    expect(prompt).toMatch(/do not push, force-push, delete branches/i);
+    expect(prompt).not.toMatch(/held by|--detach/);
+  });
+
+  it('keeps the current branch when the Base Ref does not exist', () => {
+    const prompt = repositoryRecoveryPrompt(MESH.name, { ...PARKED, current_branch: 'master', is_drifted: false });
+    expect(prompt).toContain('Checked out: `master`.');
+    expect(prompt).toContain('If `origin/main` still does not exist, do not create it or switch branches');
+  });
+
+  it('names the worktree that holds the base branch', () => {
+    const prompt = repositoryRecoveryPrompt(MESH.name, {
+      ...PARKED, base_branch_holder: { name: 'holder', path: '/wt/holder', is_active: true },
+    });
+    expect(prompt).toContain('held by the worktree "holder" at `/wt/holder`, which an agent is using');
+    expect(prompt).toContain('git checkout --detach');
+  });
+
+  it('describes a detached root without a known base branch', () => {
+    const prompt = repositoryRecoveryPrompt(MESH.name, {
+      ...PARKED, current_branch: null, is_detached: true, local_base_branch: null, has_upstream: false,
+    });
+    expect(prompt).toContain('detached HEAD at `abc1234`');
+    expect(prompt).toContain('No upstream; commits not on the base branch: 11.');
+    expect(prompt).not.toMatch(/null|undefined/);
+  });
+});
+
+describe('spawnRepositoryRecoveryAgent', () => {
+  it('launches the picked configuration and login', async () => {
+    const select = vi.fn().mockResolvedValue(NODE);
+    const original = useAgentNodeStore.getState().selectProviderForMesh;
+    useAgentNodeStore.setState({ selectProviderForMesh: select });
+    try {
+      await spawnRepositoryRecoveryAgent(MESH.id, PARKED, { providerId: 'codex', configurationId: 'fast', loginId: 'work' });
+    } finally {
+      useAgentNodeStore.setState({ selectProviderForMesh: original });
+    }
+    expect(select).toHaveBeenCalledWith(
+      MESH.id, MESH.name, MESH.path, 'codex', false, repositoryRecoveryPrompt(MESH.name, PARKED), 'fast', 'work',
+    );
   });
 });
 

@@ -1830,8 +1830,13 @@ saved into the newly selected one.
 **Repository** covers maintenance, and separates repairing from deleting:
 
 - **Health and recovery** reports drift, a base branch held by a node, and
-  unpushed commits, and offers the one-click Restore and Free actions. A
-  healthy project says so explicitly rather than showing nothing.
+  unpushed commits, and offers the one-click Restore and Free actions. When
+  Restore is blocked, or you would rather hand it over, **Resolve with an
+  agent** starts an agent at the project root. It is asked to keep your local
+  work, resolve conflicts and return the root to an up-to-date base branch,
+  without pushing. The button uses the project's default agent, and its arrow
+  opens the Spawn Menu to pick another. A healthy
+  project says so explicitly rather than showing nothing.
 - **Branches and worktrees** lists local branches and worktrees per
   repository, selects the merged/orphaned/clean ones for you, and prunes
   remote-tracking references. The main checkout cannot be selected, nor can

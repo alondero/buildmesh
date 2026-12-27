@@ -24,6 +24,7 @@ import { emit } from '@tauri-apps/api/event';
 import userEvent from '@testing-library/user-event';
 import { invoke } from '@tauri-apps/api/core';
 import { ProbePanel } from '../../src/components/Probe/ProbePanel';
+import { __resetSharedProviderListForTests } from '../../src/hooks/useProviderList';
 import { useUIStore } from '../../src/stores/uiStore';
 import { useMeshStore } from '../../src/stores/meshStore';
 import { useAgentNodeStore } from '../../src/stores/agentNodeStore';
@@ -855,6 +856,80 @@ describe('RepositoryTab (issue #1460)', () => {
     })) as HTMLButtonElement;
     expect(restore.disabled).toBe(true);
     expect(restore.title).toContain('free it first');
+  });
+
+  it('spawns the default agent at the project root when Restore is blocked by local work', async () => {
+    const user = userEvent.setup();
+    mockBackend({ health: { ...DRIFTED_HEALTH, base_branch_holder: null, is_dirty: true, unpushed_ahead: 11 } });
+    overrideCommand('get_default_provider', () => Promise.resolve('codex'));
+    overrideCommand('list_providers', () => Promise.resolve([
+      { id: 'codex', label: 'Codex', capabilities: { accepts_initial_prompt: true } },
+    ]));
+    const creation = deferred<unknown>();
+    overrideCommand('create_agent_node', () => creation.promise);
+    openProbeDestination('worktrees');
+
+    const restore = await screen.findByRole('button', { name: /Restore root to main/i });
+    expect(restore).toHaveProperty('disabled', true);
+    await user.click(screen.getByRole('button', { name: 'Resolve repository state' }));
+
+    await waitFor(() => expect(callsTo('create_agent_node')).toHaveLength(1));
+    expect(callsTo('create_agent_node')[0][1]).toEqual(expect.objectContaining({
+      meshId: 42,
+      provider: 'codex',
+      useWorktree: false,
+      initialPrompt: expect.stringContaining('Checked out: `feature/wip` (not the base branch)'),
+    }));
+    expect(screen.getByText('Starting agent…').closest('button')).toHaveProperty('disabled', true);
+
+    await act(async () => creation.reject(new Error('disk full')));
+    expect(await screen.findByText(/Could not start the agent\. .*disk full/)).toBeTruthy();
+    expect(screen.getByRole('button', { name: 'Resolve repository state' })).toHaveProperty('disabled', false);
+  });
+
+  it('spawns the agent picked from the Spawn Menu, which leaves out agents that take no prompt', async () => {
+    const user = userEvent.setup();
+    __resetSharedProviderListForTests();
+    mockBackend({ health: { ...DRIFTED_HEALTH, base_branch_holder: null, is_dirty: true } });
+    const row = (id: string, label: string, accepts_initial_prompt: boolean) => ({
+      id, label, color: '', icon: '', resumable: false, harness_id: id, provider_id: null,
+      is_proxied: false, group_key: id, capabilities: { accepts_initial_prompt },
+    });
+    overrideCommand('list_providers', () => Promise.resolve([
+      row('codex', 'Codex', true), row('opencode', 'OpenCode', true), row('terminal', 'Terminal', false),
+    ]));
+    overrideCommand('get_default_provider', () => Promise.resolve('codex'));
+    openProbeDestination('worktrees');
+
+    await user.click(await screen.findByRole('button', { name: 'Choose provider to resolve repository state with' }));
+    expect(await screen.findByRole('menuitem', { name: /OpenCode/ })).toBeTruthy();
+    expect(screen.queryByRole('menuitem', { name: /Terminal/ })).toBeNull();
+    await user.click(screen.getByRole('menuitem', { name: /OpenCode/ }));
+
+    await waitFor(() => expect(callsTo('create_agent_node')).toHaveLength(1));
+    expect(callsTo('create_agent_node')[0][1]).toEqual(expect.objectContaining({
+      meshId: 42, provider: 'opencode', useWorktree: false,
+      initialPrompt: expect.stringContaining('Return the root checkout to `main`'),
+    }));
+    expect(screen.queryByRole('menuitem', { name: /OpenCode/ })).toBeNull();
+  });
+
+  it('blocks the other recovery actions while the agent starts, and reports an unusable default agent', async () => {
+    const user = userEvent.setup();
+    mockBackend({ health: { ...DRIFTED_HEALTH, base_branch_holder: null } });
+    const provider = deferred<string>();
+    overrideCommand('get_default_provider', () => provider.promise);
+    openProbeDestination('worktrees');
+
+    const restore = await screen.findByRole('button', { name: /Restore root to main/i });
+    expect(restore).toHaveProperty('disabled', false);
+    await user.click(screen.getByRole('button', { name: 'Resolve repository state' }));
+    expect(restore).toHaveProperty('disabled', true);
+
+    await act(async () => provider.resolve('missing'));
+    expect(await screen.findByText(/default agent for this Mesh is not available/)).toBeTruthy();
+    expect(restore).toHaveProperty('disabled', false);
+    expect(callsTo('create_agent_node')).toHaveLength(0);
   });
 });
 
