@@ -14,7 +14,7 @@ import {
 import { useProbeResize, PROBE_PANEL_BOUNDS } from './useProbeResize';
 import { useResizeWidth } from '../../hooks/useResizeWidth';
 import { preferredDockWidth } from '../../lib/dockSizing';
-import { ProbeToolRail, LABEL_COLLAPSE_WIDTH } from './ProbeToolRail';
+import { ProbeToolRail } from './ProbeToolRail';
 import { RelatedTools } from './RelatedTools';
 import { probeGroupId } from '../../lib/probeGroups';
 import { preloadWhenIdle } from '../../lib/preload';
@@ -180,9 +180,9 @@ function ProbePanelContent() {
       <section
         role="region"
         aria-label="Probe panel"
-        className="flex flex-col h-full w-full overflow-hidden border-l border-border-subtle"
+        className="relative flex flex-col h-full w-full overflow-hidden border-l border-border-subtle"
       >
-        <ProbeToolRail narrow={bodyWidth < LABEL_COLLAPSE_WIDTH} trailing={closeButton} />
+        <ProbeToolRail trailing={closeButton} />
 
         <div
           data-testid="probe-context-header"

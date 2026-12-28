@@ -321,8 +321,9 @@ descriptions are optional tooltip and accessible-description text, sourced
 from the existing destination metadata. More keeps native button focus;
 omnibar Up/Down traverse a single column with wrap-around while focus stays
 in the search input. Left/Right keep input caret behavior. The All tools
-picker keeps its separate responsive grid (two columns, one when narrow) and
-arrow-key model.
+picker is also a single column at every panel width, and Up/Down/Home/End move
+focus through it. It opens under its button and grows to the panel's height, so
+it scrolls only when the panel is too short for the list.
 
 Related Files/Changes and Issues/Pull Requests share a strip slot, with
 unchanged command IDs. The working-set reducer

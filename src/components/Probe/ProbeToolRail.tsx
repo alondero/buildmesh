@@ -10,28 +10,29 @@ import { useResizeWidth } from '../../hooks/useResizeWidth';
 import {
   TOOL_DISCOVERY_GROUPS,
   TOOL_DISCOVERY_TILES,
-  toolDiscoveryArrowTarget,
 } from '../CommandOmnibar/toolDiscovery';
 import { DestinationRow } from '../DestinationRow';
 import { LayoutGridIcon } from './probeIcons';
 
-export const LABEL_COLLAPSE_WIDTH = 320;
+const RAIL_HEIGHT = 'max(28px, 1.75rem) + 0.5rem';
+const MENU_STYLE = {
+  top: `calc(${RAIL_HEIGHT} + 0.25rem)`,
+  maxHeight: `calc(100% - (${RAIL_HEIGHT}) - 0.75rem)`,
+  width: 'calc(16rem * var(--ui-text-scale, 1))',
+  maxWidth: 'calc(100% - 1rem)',
+};
 
 const tabId = (tab: ProbeTab) => `probe-rail-tab-${probeGroupId(tab)}`;
 const menuTileId = (tab: ProbeTab) => `probe-rail-menu-${tab}`;
 
-type ArrowDir = 'up' | 'down' | 'left' | 'right';
-
-const MENU_KEYS: Record<string, ArrowDir | 'start' | 'end'> = {
+const MENU_KEYS: Record<string, 'up' | 'down' | 'start' | 'end'> = {
   ArrowDown: 'down',
   ArrowUp: 'up',
-  ArrowLeft: 'left',
-  ArrowRight: 'right',
   Home: 'start',
   End: 'end',
 };
 
-export function ProbeToolRail({ narrow, trailing }: { narrow: boolean; trailing?: ReactNode }) {
+export function ProbeToolRail({ trailing }: { trailing?: ReactNode }) {
   const probeTab = useUIStore((s) => s.probeTab);
   const workingSet = useUIStore((s) => s.probeWorkingSet);
   const openProbeTab = useUIStore((s) => s.openProbeTab);
@@ -166,32 +167,14 @@ export function ProbeToolRail({ narrow, trailing }: { narrow: boolean; trailing?
       0,
       TOOL_DISCOVERY_TILES.findIndex((t) => t.tab === menuFocusTab),
     );
-    let nextTab: ProbeTab;
-    if (action === 'start') {
-      nextTab = TOOL_DISCOVERY_TILES[0].tab;
-    } else if (action === 'end') {
-      nextTab = TOOL_DISCOVERY_TILES[TOOL_DISCOVERY_TILES.length - 1].tab;
-    } else if (narrow) {
-      // The menu renders as a single vertical column when the rail is
-      // narrow — the keyboard model must match the visual model, so the
-      // 2-column virtual grid (`toolDiscoveryArrowTarget`) is replaced by
-      // a linear walk and horizontal arrows are inert (there is no second
-      // column to reach).
-      if (action === 'left' || action === 'right') return;
-      if (action === 'down') {
-        nextTab = TOOL_DISCOVERY_TILES[
-          (currentIndex + 1) % TOOL_DISCOVERY_TILES.length
-        ].tab;
-      } else {
-        nextTab = TOOL_DISCOVERY_TILES[
-          (currentIndex - 1 + TOOL_DISCOVERY_TILES.length) % TOOL_DISCOVERY_TILES.length
-        ].tab;
-      }
-    } else {
-      nextTab = TOOL_DISCOVERY_TILES[
-        toolDiscoveryArrowTarget(currentIndex, action)
-      ].tab;
-    }
+    const count = TOOL_DISCOVERY_TILES.length;
+    const nextIndex = {
+      start: 0,
+      end: count - 1,
+      down: (currentIndex + 1) % count,
+      up: (currentIndex - 1 + count) % count,
+    }[action];
+    const nextTab = TOOL_DISCOVERY_TILES[nextIndex].tab;
     // Menus use manual activation: arrows move focus only, Enter/click
     // switches — same contract as the omnibar's tool grid.
     setMenuFocusTab(nextTab);
@@ -206,11 +189,11 @@ export function ProbeToolRail({ narrow, trailing }: { narrow: boolean; trailing?
 
   return (
     <div
-      className="relative shrink-0 border-b border-border-subtle"
+      className="shrink-0 border-b border-border-subtle"
       data-testid="probe-tool-rail"
       onBlur={onRailBlur}
     >
-      <div className="flex items-center gap-1 px-1.5 py-1">
+      <div className="flex items-center gap-1 px-1.5" style={{ height: `calc(${RAIL_HEIGHT})` }}>
         <div
           ref={setTablistRef}
           role="tablist"
@@ -276,7 +259,8 @@ export function ProbeToolRail({ narrow, trailing }: { narrow: boolean; trailing?
           aria-label="All tools"
           data-testid="probe-tool-menu"
           onKeyDown={onMenuKeyDown}
-          className="absolute left-2 right-2 top-full mt-1 z-20 max-h-72 overflow-y-auto overflow-x-hidden rounded-lg border border-border-default bg-bg-overlay shadow-md p-2 animate-scale-in"
+          className="absolute right-2 z-20 origin-top-right overflow-y-auto overflow-x-hidden rounded-lg border border-border-default bg-bg-overlay shadow-md p-2 animate-scale-in"
+          style={MENU_STYLE}
         >
           {TOOL_DISCOVERY_GROUPS.map((group, groupIndex) => (
             <div
@@ -288,9 +272,7 @@ export function ProbeToolRail({ narrow, trailing }: { narrow: boolean; trailing?
               <span className="block mt-1 mb-1 text-micro font-semibold uppercase tracking-[0.14em] text-text-muted">
                 {group.title}
               </span>
-              {/* Single column at narrow widths: a 2-column grid truncates
-                  tile names to ~4 characters at the dock's 240px minimum. */}
-              <div className={`grid gap-1 ${narrow ? 'grid-cols-1' : 'grid-cols-2'}`}>
+              <div className="grid grid-cols-1 gap-0.5">
                 {group.tiles.map((tile) => {
                   const Icon = PROBE_TAB_DEFINITIONS[tile.tab].icon;
                   const active = tile.tab === probeTab;

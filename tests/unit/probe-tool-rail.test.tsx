@@ -462,33 +462,25 @@ describe('ProbeToolRail (ADR-0032)', () => {
 
     fireEvent.click(screen.getByTestId('probe-rail-all-tools'));
     const menu = screen.getByRole('menu', { name: 'All tools' });
-    // Wide widths keep the 2-column virtual grid: right moves one column,
-    // down crosses group headings two tiles at a time.
-    fireEvent.keyDown(menu, { key: 'ArrowRight' });
-    // Code group grid: files (active, focused) → ArrowRight → review.
+    fireEvent.keyDown(menu, { key: 'ArrowDown' });
     expect(screen.getByTestId('probe-tool-menu-review').getAttribute('tabindex')).toBe('0');
     expect(useUIStore.getState().probeTab).toBe('files');
 
-    fireEvent.keyDown(menu, { key: 'ArrowDown' });
-    expect(screen.getByTestId('probe-tool-menu-overlaps').getAttribute('tabindex')).toBe('0');
+    fireEvent.keyDown(menu, { key: 'End' });
+    expect(document.activeElement?.id).toBe('probe-rail-menu-tokens');
+    fireEvent.keyDown(menu, { key: 'Home' });
+    expect(document.activeElement?.id).toBe('probe-rail-menu-files');
     expect(useUIStore.getState().probeTab).toBe('files');
-
-    fireEvent.keyDown(menu, { key: 'ArrowDown' });
-    expect(screen.getByTestId('probe-tool-menu-worktrees').getAttribute('tabindex')).toBe('0');
   });
 
-  it('walks the narrow menu as a 1D list — ArrowDown reaches the adjacent tile, horizontal arrows are inert', () => {
-    // Review-found defect: the menu stacks to one column when narrow, but
-    // the keyboard model kept the 2-column virtual grid — ArrowDown skipped
-    // every other tile and ArrowRight/Left jumped across phantom columns.
-    window.localStorage.setItem(PROBE_PANEL_STORAGE_KEY, '240');
+  it.each(['240', '600'])('walks the menu as one column at %spx — ArrowDown reaches the adjacent tile, horizontal arrows are inert', (width) => {
+    window.localStorage.setItem(PROBE_PANEL_STORAGE_KEY, width);
     openPanel('files');
 
     fireEvent.click(screen.getByTestId('probe-rail-all-tools'));
     expect(document.activeElement?.id).toBe('probe-rail-menu-files');
     const menu = screen.getByRole('menu', { name: 'All tools' });
 
-    // Under the old model this landed on the third tile (a full virtual row down).
     fireEvent.keyDown(menu, { key: 'ArrowDown' });
     expect(document.activeElement?.id).toBe('probe-rail-menu-review');
 
@@ -515,31 +507,7 @@ describe('ProbeToolRail (ADR-0032)', () => {
     expect(document.activeElement?.id).toBe('probe-rail-menu-tokens');
   });
 
-  it('collapses tab labels to icons and stacks the menu in one column at the narrow-width breakpoint', () => {
-    // The narrow prop derives from the persisted panel body width; seed the
-    // same storage key the resize hook reads so the mount boots narrow.
-    window.localStorage.setItem(PROBE_PANEL_STORAGE_KEY, '240');
-    openPanel('files');
-    act(() => {
-      useUIStore.getState().openProbeTab('issues');
-    });
-
-    const tab = screen.getByRole('tab', { name: 'GitHub' });
-    // Icon-only: the visible label is gone but the accessible name remains
-    // via aria-label (probe-ui-checklist.md §4 — icon-only buttons name
-    // their object).
-    expect(tab.textContent).not.toContain('GitHub');
-    expect(tab.getAttribute('aria-label')).toBe('GitHub');
-
-    // The menu must drop to one column — a 2-column grid truncates tile
-    // names to noise at the dock's 240px minimum (probe-ui-checklist.md §2).
-    fireEvent.click(screen.getByTestId('probe-rail-all-tools'));
-    const menu = screen.getByRole('menu', { name: 'All tools' });
-    expect(menu.querySelector('.grid-cols-1')).not.toBeNull();
-    expect(menu.querySelector('.grid-cols-2')).toBeNull();
-  });
-
-  it('names icon tabs by tooltip and keeps the two-column menu at the default width', () => {
+  it('names icon tabs by tooltip and accessible name', () => {
     openPanel('files');
     act(() => {
       useUIStore.getState().openProbeTab('issues');
@@ -549,9 +517,5 @@ describe('ProbeToolRail (ADR-0032)', () => {
     expect(tab.textContent).toBe('');
     expect(tab.getAttribute('aria-label')).toBe('GitHub');
     expect(tab.getAttribute('title')).toBe('GitHub');
-
-    fireEvent.click(screen.getByTestId('probe-rail-all-tools'));
-    const menu = screen.getByRole('menu', { name: 'All tools' });
-    expect(menu.querySelector('.grid-cols-2')).not.toBeNull();
   });
 });

@@ -90,21 +90,19 @@ and a deliberate echo of the tool grid it opens.
   (roving tabindex, Arrow/Home/End over stable positions, automatic
   activation); the menu follows the menu pattern (arrows move focus only,
   Enter/click activates, Esc closes and restores focus to the trigger).
-  Menu arrow navigation follows the *visual* layout: the palette's virtual
-  2-column grid (`toolDiscoveryArrowTarget`) at wide widths, a linear walk
-  with inert horizontal arrows when the menu stacks to one column at
-  narrow widths — a keyboard model that disagrees with the layout on screen
-  is a defect, not a variation.
+  Menu arrow navigation follows the *visual* layout: a linear walk with
+  inert horizontal arrows, because the menu is one column at every width
+  (refined 2026-12-28; it was a 2-column grid at wide widths). A keyboard
+  model that disagrees with the layout on screen is a defect, not a
+  variation.
 - **The header keeps its job.** The inspector header remains the context
   surface (lens, subject, following/pinned mode, pin control); the rail is
   navigation only and deliberately carries no context information.
-- **Narrow widths degrade by column, not by truncation.** Below 320px panel
-  width the tab labels collapse to icons (names remain in `title` and
-  `aria-label`), and the tool menu drops to a single column — a 2-column
-  grid truncates tile names to a few characters at the dock's 240px
-  minimum (`probe-ui-checklist.md` §2: 240px is the case to design for) —
-  with the menu's arrow keys switching to a linear walk so the keyboard
-  model matches the stacked layout.
+- **The menu shows every destination at once.** It is one column that grows
+  to the panel's height and scrolls only when the panel is shorter than the
+  list. A second column truncated tile names at the dock's 240px minimum,
+  and a fixed height hid destinations while the panel had room for them
+  (refined 2026-12-28).
 
 ## Consequences
 
