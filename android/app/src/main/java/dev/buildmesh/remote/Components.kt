@@ -1,11 +1,29 @@
 package dev.buildmesh.remote
 
+import android.content.ClipData
+import android.content.ClipboardManager
+import android.content.Context
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.KeyboardActions
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.outlined.Notes
+import androidx.compose.material.icons.filled.Close
+import androidx.compose.material.icons.filled.Search
+import androidx.compose.material.icons.outlined.AccountTree
+import androidx.compose.material.icons.outlined.Adjust
+import androidx.compose.material.icons.outlined.ContentCopy
+import androidx.compose.material.icons.outlined.Difference
+import androidx.compose.material.icons.outlined.Forum
+import androidx.compose.material.icons.outlined.Inventory2
+import androidx.compose.material.icons.outlined.Terminal
 import androidx.compose.material3.*
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
@@ -13,13 +31,17 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -138,9 +160,10 @@ fun SummaryStrip(
         Triple(HomeFilter.All, totalCount, "All"),
     )
     val shape = MaterialTheme.shapes.medium
-    val stacked = LocalDensity.current.fontScale > InlineLabelMaxFontScale
+    BoxWithConstraints(modifier.fillMaxWidth()) {
+    val stacked = LocalDensity.current.fontScale > InlineLabelMaxFontScale || maxWidth < 280.dp
     Row(
-        modifier.fillMaxWidth().height(IntrinsicSize.Min).clip(shape)
+        Modifier.fillMaxWidth().height(IntrinsicSize.Min).clip(shape)
             .background(MeshColors.surface).border(1.dp, MeshColors.borderDefault, shape),
     ) {
         segments.forEachIndexed { index, (value, count, label) ->
@@ -191,9 +214,65 @@ fun SummaryStrip(
             }
         }
     }
+    }
 }
 
+@Composable
+fun SearchField(value: String, onValueChange: (String) -> Unit, modifier: Modifier = Modifier, label: String? = null, placeholder: String? = null) {
+    val keyboard = LocalSoftwareKeyboardController.current
+    OutlinedTextField(
+        colors = buildmeshTextFieldColors(),
+        value = value,
+        onValueChange = onValueChange,
+        label = label?.let { { Text(it) } },
+        placeholder = placeholder?.let { { Text(it, maxLines = 1, overflow = TextOverflow.Ellipsis) } },
+        leadingIcon = { Icon(Icons.Default.Search, null, tint = MeshColors.secondary) },
+        trailingIcon = if (value.isEmpty()) null else ({
+            IconButton(onClick = { onValueChange("") }) { Icon(Icons.Default.Close, "Clear search", tint = MeshColors.secondary) }
+        }),
+        singleLine = true,
+        shape = MaterialTheme.shapes.medium,
+        keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
+        keyboardActions = KeyboardActions(onSearch = { keyboard?.hide() }),
+        modifier = modifier,
+    )
+}
+
+@Composable
+fun NodeActionsSheet(node: JsonObject, onDismiss: () -> Unit, onReach: (step: String) -> Unit, onClose: (() -> Unit)?) {
+    val context = LocalContext.current
+    val branch = node.text("branch")
+    ActionsSheet(node.text("name"), onDismiss) {
+        SheetAction("Open terminal", icon = Icons.Outlined.Terminal) { onReach("terminal") }
+        SheetAction("Review changes", icon = Icons.Outlined.Difference) { onReach("changes") }
+        SheetAction("Create pull request", icon = Icons.Outlined.AccountTree) { onReach("pr") }
+        if (branch.isNotEmpty()) SheetAction("Copy branch name", branch, Icons.Outlined.ContentCopy) {
+            copyText(context, "Branch", branch)
+            onDismiss()
+        }
+        if (onClose != null) SheetAction("Close agent", icon = Icons.Default.Close, color = MeshColors.redStrong, onClick = onClose)
+    }
+}
+
+internal fun copyText(context: Context, label: String, text: String) =
+    context.getSystemService(ClipboardManager::class.java).setPrimaryClip(ClipData.newPlainText(label, text))
+
 @OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun ActionsSheet(title: String, onDismiss: () -> Unit, actions: @Composable ColumnScope.() -> Unit) {
+    ModalBottomSheet(onDismissRequest = onDismiss, sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)) {
+        Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(bottom = 16.dp)) {
+            Text(
+                title,
+                style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.SemiBold, letterSpacing = 0.05.em),
+                color = MeshColors.secondary,
+                modifier = Modifier.padding(horizontal = 24.dp, vertical = 8.dp).semantics { heading() },
+            )
+            actions()
+        }
+    }
+}
+
 @Composable
 fun MeshActionsSheet(
     mesh: JsonObject,
@@ -205,37 +284,27 @@ fun MeshActionsSheet(
     onOpenIssues: (() -> Unit)? = null,
     onOpenArchive: (() -> Unit)? = null,
 ) {
-    val name = mesh.text("name")
-    ModalBottomSheet(onDismissRequest = onDismiss) {
-        Text(
-            name,
-            style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.SemiBold, letterSpacing = 0.05.em),
-            color = MeshColors.secondary,
-            modifier = Modifier.padding(horizontal = 24.dp, vertical = 8.dp),
-        )
-        Column(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            if (onNewBlankNode != null) SheetAction("New blank node", "Start a terminal without a prompt", onNewBlankNode)
-            if (onOpenPrompts != null) SheetAction("Prompts", "Start an agent from a saved or built-in prompt", onOpenPrompts)
-            if (onOpenChannel != null) SheetAction("Channel", "Chat with this mesh", onOpenChannel)
-            if (onOpenPulls != null) SheetAction("Pull requests", "See open PR status", onOpenPulls)
-            if (onOpenArchive != null) SheetAction("Archive", "Resume an existing CLI session", onOpenArchive)
-            if (onOpenIssues != null) SheetAction("GitHub Issues", "Spawn an agent prefilled with an issue", onOpenIssues)
-        }
-        Spacer(Modifier.height(16.dp))
+    ActionsSheet(mesh.text("name"), onDismiss) {
+        if (onNewBlankNode != null) SheetAction("New blank node", "Start a terminal without a prompt", Icons.Outlined.Terminal, onClick = onNewBlankNode)
+        if (onOpenPrompts != null) SheetAction("Prompts", "Start an agent from a saved or built-in prompt", Icons.AutoMirrored.Outlined.Notes, onClick = onOpenPrompts)
+        if (onOpenChannel != null) SheetAction("Channel", "Chat with this mesh", Icons.Outlined.Forum, onClick = onOpenChannel)
+        if (onOpenPulls != null) SheetAction("Pull requests", "See pull request status", Icons.Outlined.AccountTree, onClick = onOpenPulls)
+        if (onOpenArchive != null) SheetAction("Archive", "Resume an existing CLI session", Icons.Outlined.Inventory2, onClick = onOpenArchive)
+        if (onOpenIssues != null) SheetAction("GitHub Issues", "Spawn an agent prefilled with an issue", Icons.Outlined.Adjust, onClick = onOpenIssues)
     }
 }
 
 @Composable
-private fun SheetAction(label: String, hint: String, onClick: () -> Unit) {
-    Card(
-        onClick = onClick,
-        colors = CardDefaults.cardColors(containerColor = MeshColors.card),
-        shape = MaterialTheme.shapes.medium,
-        modifier = Modifier.fillMaxWidth(),
+private fun SheetAction(label: String, hint: String = "", icon: ImageVector, color: Color = MeshColors.text, onClick: () -> Unit) {
+    Row(
+        Modifier.fillMaxWidth().clickable(role = Role.Button, onClick = onClick).heightIn(min = 52.dp).padding(horizontal = 24.dp, vertical = 8.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(16.dp),
     ) {
-        Column(Modifier.fillMaxWidth().padding(12.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-            Text(label, style = MaterialTheme.typography.titleSmall, color = MeshColors.text)
-            Text(hint, style = MaterialTheme.typography.bodySmall, color = MeshColors.secondary)
+        Icon(icon, null, tint = if (color == MeshColors.text) MeshColors.secondary else color)
+        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+            Text(label, style = MaterialTheme.typography.titleSmall, color = color)
+            if (hint.isNotEmpty()) Text(hint, style = MaterialTheme.typography.bodySmall, color = MeshColors.secondary)
         }
     }
 }

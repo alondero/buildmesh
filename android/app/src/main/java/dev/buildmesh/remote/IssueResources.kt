@@ -77,7 +77,7 @@ fun IssuesResourceScreen(api: BuildmeshApi, meshId: Long, state: RemoteState, vm
     val filtered = filterIssues(issues, filter)
     PullToRefreshList(refresh, Modifier.fillMaxSize()) {
         LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-            item { OutlinedTextField(colors = buildmeshTextFieldColors(), value = filter, onValueChange = { filter = it }, label = { Text("Filter issues") }, singleLine = true, modifier = Modifier.fillMaxWidth()) }
+            item { SearchField(filter, { filter = it }, label = "Filter issues", modifier = Modifier.fillMaxWidth()) }
             item { LoadNotice(load) { refresh.request() } }
             load.data?.let { feed -> issueCompletenessNote(feed)?.let { note -> item { Text(note, color = MeshColors.secondary) } } }
             if (load.data != null && filtered.isEmpty()) item {

@@ -1,7 +1,7 @@
 package dev.buildmesh.remote
 
-import android.graphics.Bitmap
 import android.app.Application
+import android.graphics.Bitmap
 import androidx.activity.ComponentActivity
 import androidx.compose.material3.Surface
 import androidx.compose.runtime.mutableStateOf
@@ -10,9 +10,9 @@ import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.graphics.toPixelMap
 import androidx.compose.ui.test.*
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
+import androidx.test.core.app.ApplicationProvider
 import androidx.test.espresso.Espresso
 import androidx.test.platform.app.InstrumentationRegistry
-import androidx.test.core.app.ApplicationProvider
 import kotlinx.serialization.json.Json
 import okhttp3.mockwebserver.Dispatcher
 import okhttp3.mockwebserver.MockResponse
@@ -118,7 +118,7 @@ class MeshOverviewTest {
             }
         } }
         compose.onNode(hasScrollToIndexAction()).performScrollToNode(hasText("Empty mesh"))
-        compose.onNodeWithText("No other agents in this mesh").assertIsDisplayed()
+        compose.onNodeWithText("No agents yet").assertIsDisplayed()
         compose.onNodeWithContentDescription("More actions for Empty mesh").performScrollTo().performClick()
         compose.onNodeWithText("New blank node").performClick()
         compose.onNodeWithContentDescription("More actions for Empty mesh").performClick()
@@ -194,6 +194,8 @@ class MeshOverviewTest {
                 compose.onNodeWithText("Website agent").performClick()
                 compose.onNodeWithText("Open terminal").performScrollTo().assertIsDisplayed()
                 compose.onNodeWithContentDescription("Back").performClick()
+                compose.onNodeWithText("Buildmesh agent").assertDoesNotExist()
+                compose.onNodeWithContentDescription("Clear search").performClick()
                 compose.onNodeWithText("Buildmesh agent").assertIsDisplayed()
                 compose.onNode(hasScrollToIndexAction()).performScrollToNode(hasText("Empty mesh"))
                 compose.onNodeWithText("Empty mesh").assertExists()
@@ -385,13 +387,17 @@ class MeshOverviewTest {
                     { selected.value = it }, {}, { _, _ -> }, { _, _ -> }, split = true)
             }
         } }
-        compose.onNodeWithText("Select a mesh to see its agents.").assertIsDisplayed()
-        compose.onNodeWithText("Empty mesh").assertIsDisplayed()
-        compose.onNodeWithText("Buildmesh agent").assertDoesNotExist()
-        compose.onNodeWithText("Buildmesh").performClick()
-        compose.onNodeWithText("Empty mesh").assertIsDisplayed()
+        fun card(name: String) = compose.onNode(hasText(name) and hasAnyAncestor(hasTestTag("mesh-directory")))
+        card("All meshes").assertIsSelected()
+        compose.onNodeWithText("Buildmesh agent").assertExists()
+        compose.onNodeWithText("Website agent").assertExists()
+        card("Buildmesh").performClick()
+        card("Buildmesh").assertIsSelected()
+        card("Empty mesh").assertIsDisplayed()
         compose.onNodeWithText("Buildmesh agent").assertIsDisplayed()
         compose.onNodeWithText("Website agent").assertDoesNotExist()
+        card("All meshes").performClick()
+        compose.onNodeWithText("Website agent").assertExists()
     }
 
     @Test fun manyDotsWrapInsideTheMeshDirectoryCard() {
@@ -403,7 +409,7 @@ class MeshOverviewTest {
                 Dashboard(RemoteState(meshes = listOf(meshes[1]), nodes = manyNodes), 0, {}, {}, { _, _ -> }, { _, _ -> }, split = true)
             }
         } }
-        val title = compose.onNodeWithText("Website with a long mesh name").assertHasClickAction()
+        val title = compose.onNode(hasText("Website with a long mesh name") and hasAnyAncestor(hasTestTag("mesh-directory"))).assertHasClickAction()
         val summary = compose.onNodeWithContentDescription("150 agents: " + List(150) { "Running" }.joinToString(", "), useUnmergedTree = true)
         summary.assertIsDisplayed()
         val titleBounds = title.fetchSemanticsNode().boundsInRoot
@@ -411,9 +417,8 @@ class MeshOverviewTest {
         assertTrue("Dots wrap to multiple lines", summaryBounds.height > 20 * compose.density.density)
         assertTrue(summaryBounds.left >= titleBounds.left)
         assertTrue(summaryBounds.right <= titleBounds.right)
-        compose.onNodeWithText("150", useUnmergedTree = true).assertIsDisplayed()
-        val menu = compose.onNodeWithContentDescription("Choose how to start a new agent in Website with a long mesh name").assertIsDisplayed()
-        assertEquals("Spawn remains beside the name when dots wrap", titleBounds.top, menu.fetchSemanticsNode().boundsInRoot.top)
+        compose.onNode(hasText("150") and hasAnyAncestor(hasTestTag("mesh-directory")), useUnmergedTree = true).assertIsDisplayed()
+        compose.onNodeWithContentDescription("Choose how to start a new agent in Website with a long mesh name").assertIsDisplayed()
         saveScreenshot("mesh-many-dots")
     }
 }

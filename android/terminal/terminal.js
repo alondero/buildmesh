@@ -130,6 +130,24 @@ window.buildmeshLayout = layout;
 // phone that panned back into the scrollback has no way to reach the live tail
 // again except dragging the whole history back.
 window.buildmeshScrollToBottom = () => terminal.scrollToBottom();
+window.buildmeshFontSize = px => {
+  if (terminal.options.fontSize === px) return;
+  terminal.options.fontSize = px;
+  layout();
+};
+window.buildmeshText = limit => {
+  const buffer = terminal.buffer.active;
+  const lines = [];
+  for (let y = 0; y < buffer.length; y += 1) {
+    const row = buffer.getLine(y);
+    const continues = buffer.getLine(y + 1)?.isWrapped === true;
+    const text = row?.translateToString(!continues) ?? '';
+    if (row?.isWrapped && lines.length > 0) lines[lines.length - 1] += text;
+    else lines.push(text);
+  }
+  while (lines.length > 0 && lines[lines.length - 1].trim() === '') lines.pop();
+  return lines.slice(-limit).join('\n');
+};
 layout();
 reportModes();
 window.BuildmeshTerminal.ready();

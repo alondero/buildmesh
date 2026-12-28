@@ -2745,7 +2745,7 @@ paste the full pairing URL and the **Root CA SHA-256** fingerprint shown in
 the desktop's Certificate section. See
 [Android build and installation](development/android.md).
 
-In Android **New task**, tap the microphone in **What should the agent do?**
+In Android **Capture**, tap the microphone in **What should the agent do?**
 to speak your task. Android's speech input dialog adds the transcript to your
 saved draft. You can edit it before choosing **Start agent**, and cancel speech
 input to keep the draft as it was. Availability and offline support depend on
@@ -2785,32 +2785,34 @@ agent to open a worktree PR from its terminal. **Settings → Forget this
 desktop** removes this phone's saved session. Revoke the device on the desktop
 to remove its authorization. Certificate resets require fresh pairing.
 
-Android has three places you can move between from the bottom bar:
-**Meshes**, **Usage** and **Settings**. On a tablet, or a fold opened flat,
-the bar becomes a rail down the side. Everything else is a step inside one of
-them, and Back takes you up one step. Starting a task is a button, not a place:
-**New task** floats over Meshes (at the top of the rail on a tablet) and opens
-**Capture** for the mesh you have selected.
+The Android bottom bar moves between **Agents**, **Relay**, **Capture** and
+**Usage**. Everything else is a step inside one of them, and Back takes you up
+one step. **Settings** is the gear on the Agents screen.
 
-In Android **Meshes**, the screen is the list of meshes. Tap a mesh name to
-open that mesh's agents. Each mesh shows a status dot per open agent and
-their count. Meshes without open agents have muted names and say **No agents
-yet**; they remain tappable. Meshes with open agents appear first, preserving
-your desktop mesh order within each group. The **+** beside the mesh name
-starts a task with its default agent; the adjacent arrow offers other launch
-configurations.
+Android **Agents** counts the agents that need you, the ones running, and all
+of them; tap a count to show only those. Agents that need you come first, with
+the reply the desktop would offer, then each mesh with its agents. The **+**
+beside a mesh name starts a task with its default agent; the arrow beside it
+offers other launch configurations, and **⋮** holds **Channel**, **Pull
+requests**, **Issues** and **Archive**. Hold an agent to open its terminal or
+changes, copy its branch name, or close it. Back returns to the list as you
+left it.
 
-A mesh's page lists its open agents. An agent waiting on you is pinned at
-the top, once, with the reply the desktop would offer. A paired group stays
-together in that list. **Pull requests**,
-**Issues**, and **Archive** stay on that mesh, including when it has no open
-agents. A mesh page has no mesh switcher and no status filter: press Back and
-choose another mesh. On a tablet, or a fold opened flat, the mesh list stays on
-the side and the agents stay beside it, so choosing a mesh does not leave the
-list.
+On a tablet, an unfolded foldable or a phone held sideways, the bar becomes a
+rail and a list of your meshes stands beside the agents. Choose a mesh to see
+only its agents, or **All meshes** to see everything. Where there is room for
+both, an agent you open keeps the list beside it. Rotating or folding the phone
+keeps your place, your text and the terminal's connection.
 
-The phone opens on **Meshes**. Status reporting warnings mean the
-agent's activity may be out of date; inspect its terminal to check.
+In an Android terminal, **⋮** at the top right copies the terminal's text,
+changes its text size and reconnects it.
+
+To start a task from another Android app, share text or a link and choose **New
+Buildmesh agent**. It is added to your draft in **Capture**; nothing starts
+until you tap **Start agent**.
+
+Status reporting warnings mean the agent's activity may be out of date; inspect
+its terminal to check.
 
 **Capture** saves an idea draft on this phone as you type. Choose a mesh and
 an available agent (your choices are remembered on this phone), then select **Start working on this**. The idea becomes

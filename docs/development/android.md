@@ -236,18 +236,47 @@ The destinations are **Agents**, **Relay**, **Capture** and **Usage**
 browser's `MobileNav` has no Relay. Relay's icon carries an amber count of the
 nodes and Circuit Runs that need you, and no badge at zero. They sit in a bottom navigation
 bar on a phone; Capture's icon sits in the bar's only accent pill
-(`MeshColors.accentRest`). A window at least 600dp wide swaps the bar for a
-navigation rail, and Agents shows `MeshDirectory` beside `MeshWork` for the
-selected mesh. The shell measures the window once and hands the answer to both
-the navigation component and `Dashboard(split = …)`, so one measurement
-decides both (`AppNavigationTest.aWideWindowSwapsTheBarForARailAndKeepsBothPanesOnScreen`
-pins the wide case). Only destinations carry the bar or rail; a node, its
+(`MeshColors.accentRest`).
+
+`WindowLayout.kt` holds every layout threshold. The shell measures the window
+once and provides the answer as `LocalWindowLayout`, so the navigation, the
+panes and the screens inside them cannot disagree:
+
+| Field | When | Effect |
+|---|---|---|
+| `wide` | 600dp or wider | The rail replaces the bar; Agents shows `MeshDirectory` beside `AgentsHome` |
+| `listBeside` | 840dp or wider, or a separating vertical hinge with room on both sides; never when `short` | An opened agent, its terminal, changes, diff and pull request keep `AgentsHome` beside them |
+| `short` | Lower than 480dp | 48dp app bar that hides while the keyboard is open, one key row in the terminal, inline Send |
+| `hinge` | A half-opened fold | The leading pane ends at the hinge and the gap covers it |
+
+`WindowLayoutTest` pins the thresholds, and
+`AppNavigationTest.aLargeWindowKeepsTheAgentListBesideTheOpenedAgent` the two
+panes. Screens outside those panes stop at `ReadableWidth` (760dp). The insets
+are the system bars and the display cutout together; the shell consumes them, so
+a screen's own `imePadding()` adds only what the keyboard covers beyond them.
+
+A diff is selected in blocks of 100 lines. A lazy list drops rows that scroll
+away, and a selection that spans dropped rows would be copied without them.
+
+The Channel needs 560dp of height before it stacks its header, tabs and
+composer, which take 330dp; a flip phone's cover is below that as well.
+
+`MainActivity` declares the size, orientation and keyboard changes it handles
+itself. A rotation or a fold re-lays out the same composition, which keeps the
+terminal's WebView, its socket and unsent input. A screen that changes from one
+column to two keeps its content at one place in the composition (`ColumnPair`),
+because content that moves between two branches loses its open dialogs. A theme change still recreates
+it.
+
+Only destinations carry the bar, and the rail also stays beside an agent that
+has the list beside it; otherwise a node, its
 terminal, changes, diff, pull request creation, issues, pulls, archive, chat,
 settings and Jump are full steps with Back
 (`AppNavigationTest.homeListsAgentsAndOpeningOneHidesTheBarUntilBack`).
 
 Settings is reached from the gear action in the home app bar, not from the
-bottom bar; Back returns to Agents. Capture is a destination rather than a
+bottom bar; Back returns to Agents, which keeps its filter, search and scroll
+position (`HomeListState`, which the list beside an opened agent shares). Choosing **Agents** again scrolls it to the top. Capture is a destination rather than a
 floating button: the phone home has no FAB, and the rail keeps Capture
 alongside Agents and Usage. A mesh heading's **New agent** split button opens Capture
 with that mesh (and the chosen launch) already selected; the bar remains and
@@ -262,7 +291,13 @@ choosing a destination in the bar, or opening an agent from a notification, ends
 that. Opening an agent also selects its mesh
 (`openNode`), so the wide split pane and Capture keep the agent's mesh.
 Rotating or unfolding into a wide window turns home into the list-and-agents
-split layout and keeps the selected mesh.
+split layout.
+
+Text shared to Buildmesh from another app opens Capture with the text under any
+unsent prompt (`sharedPrompt` and `appendToDraft` in `MainActivity.kt`). It
+waits for pairing when the phone is not paired, and starts nothing by itself. A
+restored activity, or one reopened from Recents, ignores the intent it was
+started with (`sharedPromptOf`), so the text is not added again.
 
 The phone home (`AgentsHome`) is the converged list: summary strip
 (`SummaryStrip` — Need you / Running / All), search field, attention first
@@ -280,7 +315,7 @@ now`, `No agents match`), and `CenterNote` is also used for the Issues, Changes,
 Archive and Usage empty states. Like the desktop sidebar, meshes with
 non-archived nodes come first; both bands preserve saved mesh order. On a wide
 window `MeshDirectory` keeps that band order and shows each mesh's wrapping
-status dots and count; both panes use the same headings, rows and More sheet.
+status dots and count under an **All meshes** card, which is selected first.
 
 Chat (`screen == "chat"`) is a full step opened from a mesh's More sheet: its
 app bar carries the mesh's name, Back returns to Agents, and an agent's name in
@@ -304,7 +339,7 @@ desktop accepted it; a send that fails signals the card, which clears the
 in-flight marker and hands the controls back instead of showing "Sending…"
 until the desktop replaces the request. State is keyed by the request rather
 than the node, so a node that asks again arrives with live controls. On a wide
-window the deck stays in `MeshWork` beside the mesh list. The dashboard
+window the deck stays in `AgentsHome` beside the mesh list. The dashboard
 refreshes by pull-to-refresh as well as through the app-bar action, and the
 app-bar progress bar belongs to the first load and to a read the user asked
 for — the five-second poll does not pulse the chrome. The bar overlays the
@@ -333,10 +368,11 @@ rename validation, the unresumable-harness sentence and a failed spawn — are
 shown in its own words, and the confirmation dialog keeps its text while the
 close is sending. The row leaves the home list only after the desktop
 acknowledges the close; a refusal keeps it. The swipe stays a shortcut to the
-same confirmation. Below controls, **Open terminal** is the full-width primary
+same confirmation. Above the controls, **Open terminal** is the full-width primary
 action, with **Review changes** and **Create pull request** sharing the next
 row and **Start review…** beneath them; Circuit run and pull request panels
-follow. `Create pull request` is Android-only on node detail; the browser's
+follow the controls, and a run that needs you comes before the glance. From
+640dp the controls and panels form a second column. `Create pull request` is Android-only on node detail; the browser's
 node pull request panel is read-only. The reply composer is pinned under the
 scrolling page with one accent-filled **Send reply** button; when the agent is
 busy or the screen is not accepting a reply, the composer stays visible and
@@ -372,7 +408,9 @@ representative stays first, its members keep their order, and no activity
 leaves its mesh group. Missing or archived
 parents, cross-mesh links and cycles leave agents accessible. Desktop manual
 groups remain local desktop view state.
-Swipe an agent row toward the start edge to reveal **Close**, then tap it and
+Hold an agent row for its next steps (`NodeActionsSheet`): **Open terminal**,
+**Review changes**, **Create pull request**, **Copy branch name** and **Close
+agent**. Swipe an agent row toward the start edge to reveal **Close**, then tap it and
 confirm to stop and remove that individual agent. Swipe back or tap the row to
 hide the action; swiping alone does not close anything. TalkBack exposes the
 same action without a swipe. Closing keeps the worktree and files, including
@@ -557,8 +595,10 @@ show next.
 
 The same row offers the keys a phone keyboard does not have that a harness
 session needs from the phone, plus two one-shot modifiers. **Esc** and
-**Ctrl+C** are drawn first, then the modifiers, then **Tab**, the arrows and
-**Enter**. Those keys are one tap. **Ctrl+C** stays one tap so an interrupt
+**Ctrl+C** are drawn first, then the modifiers, then **Tab** and the arrows.
+**Enter** ends the row and does not scroll away. An upright phone splits them over two rows (`TerminalKeyRows`), with Enter
+at the end of the first, so none needs a scroll at the default text size; a
+short window, an open keyboard or a pane wider than 640dp has one row. Those keys are one tap. **Ctrl+C** stays one tap so an interrupt
 does not take a second press. **Shift** and **Ctrl** apply to the next key
 and then drop; tapping the same one again cancels it. **Shift** then **Tab** sends Shift+Tab, which cycles
 Claude Code and Codex mode and cycles OpenCode's agent the other way.
@@ -581,11 +621,20 @@ Older output is often the only way to read what an agent did, and the soft
 keyboard shrinks the pane to the point where scrolling is the only way to keep
 reading — so the pane also reports when the viewport leaves or returns to the
 live tail (`scrollState` over the `BuildmeshTerminal` bridge) and offers a
-**Latest** control in its app bar while it is away from the tail.
+**Latest** control at the end of the key row while it is away from the tail.
 `buildmeshScrollToBottom()` returns the viewport to the tail. The control sits
-in the app bar rather than floating over the terminal because an `AndroidView`
+beside the keys rather than floating over the terminal because an `AndroidView`
 is a real View: it draws above, and takes the touch before, any Compose
 content that overlaps it.
+
+The app bar's menu on this screen (`TerminalMenu.kt`) holds what the terminal
+itself cannot offer. **Copy text…** opens the newest 1,000 lines as native text
+to select or copy whole, because a drag on the terminal scrolls it;
+`buildmeshText()` joins wrapped rows, so a copied command is one line. **Text
+size** steps xterm's font between 8 and 22 (`buildmeshFontSize()`) and is kept
+with the display preferences. The grid changes with it, so the agent's terminal
+is resized. **Reconnect** replaces the socket, or reloads the page when it never
+opened.
 
 The ViewModel owns foreground polling and its share of the event feed. The poll reads one
 snapshot (`/api/meshes`, `/api/nodes`, `/api/providers`) every 5s while

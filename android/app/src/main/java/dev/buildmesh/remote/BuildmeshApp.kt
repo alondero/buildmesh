@@ -9,6 +9,7 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -20,27 +21,31 @@ import androidx.compose.material3.*
 import androidx.compose.material3.pulltorefresh.PullToRefreshBox
 import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.saveable.rememberSaveableStateHolder
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalLayoutDirection
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.graphics.vector.ImageVector
-import androidx.compose.ui.platform.testTag
-import androidx.compose.ui.platform.LocalDensity
-import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.zIndex
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.journeyapps.barcodescanner.ScanContract
 import com.journeyapps.barcodescanner.ScanOptions
-import kotlinx.coroutines.delay
-import kotlinx.serialization.json.*
 import kotlin.math.roundToInt
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
+import kotlinx.serialization.json.*
 
 private enum class Destination(val label: String, val icon: ImageVector, val screen: String) {
     Agents("Agents", Icons.Default.Hub, "home"),
@@ -76,22 +81,38 @@ private fun DestinationIcon(target: Destination, needsYou: Int) = when {
 }
 
 @Composable
-fun BuildmeshApp(vm: BuildmeshViewModel, invitation: String = "", requestedNodeId: Long = 0L, onNodeRequestConsumed: () -> Unit = {}) {
-    // The window is measured once, here. That one answer chooses the navigation
-    // component and whether the mesh list shares the screen with the selected
-    // mesh's agents, so the two can never disagree about what "wide" means.
+fun BuildmeshApp(vm: BuildmeshViewModel, invitation: String = "", requestedNodeId: Long = 0L, onNodeRequestConsumed: () -> Unit = {},
+    sharedText: String = "", onSharedTextConsumed: () -> Unit = {}) {
+    val start = appWindowInsets.asPaddingValues().calculateLeftPadding(LocalLayoutDirection.current)
     BoxWithConstraints(Modifier.fillMaxSize()) {
-        BuildmeshShell(vm, invitation, requestedNodeId, onNodeRequestConsumed, wide = maxWidth >= MeshSplitMinWidth)
+        CompositionLocalProvider(LocalWindowLayout provides windowLayout(maxWidth, maxHeight, rememberHinge(), start)) {
+            BuildmeshShell(vm, invitation, requestedNodeId, onNodeRequestConsumed, sharedText, onSharedTextConsumed)
+        }
     }
 }
 
-@OptIn(ExperimentalMaterial3Api::class)
+private val AgentSteps = setOf("node", "terminal", "changes", "diff", "pr")
+private val FullWidthScreens = AgentSteps + setOf("home", "relay")
+private val ListPaneWidth = 340.dp
+
+@OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
 @Composable
-private fun BuildmeshShell(vm: BuildmeshViewModel, invitation: String, requestedNodeId: Long, onNodeRequestConsumed: () -> Unit, wide: Boolean) {
+private fun BuildmeshShell(vm: BuildmeshViewModel, invitation: String, requestedNodeId: Long, onNodeRequestConsumed: () -> Unit,
+    sharedText: String, onSharedTextConsumed: () -> Unit) {
+    val layout = LocalWindowLayout.current
+    val wide = layout.wide
     val state by vm.state.collectAsStateWithLifecycle()
     var screen by rememberSaveable { mutableStateOf("home") }
     var meshId by rememberSaveable { mutableLongStateOf(0) }
+    var scopeMesh by rememberSaveable { mutableLongStateOf(0) }
     var nodeId by rememberSaveable { mutableLongStateOf(0) }
+    var pendingShare by rememberSaveable { mutableStateOf("") }
+    var shares by rememberSaveable { mutableIntStateOf(0) }
+    val home = rememberHomeListState()
+    var closingBeside by rememberSaveable { mutableStateOf<Long?>(null) }
+    val scope = rememberCoroutineScope()
+    LaunchedEffect(state.draftNamespace) { if (state.draftNamespace.isNotEmpty()) home.belongTo(state.draftNamespace) }
+    val terminalTools = remember { TerminalTools() }
     var launch by rememberSaveable { mutableStateOf("") }
     var file by rememberSaveable { mutableStateOf("") }
     var pendingNodeId by rememberSaveable { mutableLongStateOf(0L) }
@@ -107,7 +128,10 @@ private fun BuildmeshShell(vm: BuildmeshViewModel, invitation: String, requested
     // (a notification, the waiting deck, an issue, a new task).
     fun openNode(id: Long, next: String = "node") {
         nodeId = id
-        state.nodes.firstOrNull { it.number("id") == id }?.number("mesh_id")?.takeIf { it > 0L }?.let { meshId = it }
+        state.nodes.firstOrNull { it.number("id") == id }?.number("mesh_id")?.takeIf { it > 0L }?.let {
+            meshId = it
+            if (scopeMesh != 0L) scopeMesh = it
+        }
         screen = next
     }
     fun openCapture(id: Long, option: String) {
@@ -119,6 +143,10 @@ private fun BuildmeshShell(vm: BuildmeshViewModel, invitation: String, requested
         cameFromRelay = target == Destination.Relay
         agentsFromRelay = false
         screen = target.screen
+    }
+    fun chooseDestination(target: Destination) {
+        if (target == Destination.Agents && screen == target.screen) scope.launch { home.list.animateScrollToItem(0) }
+        showDestination(target)
     }
     fun openAgentsFromRelay() {
         showDestination(Destination.Agents)
@@ -144,6 +172,18 @@ private fun BuildmeshShell(vm: BuildmeshViewModel, invitation: String, requested
             pendingNodeId = 0L
         }
     }
+    LaunchedEffect(sharedText) {
+        if (sharedText.isEmpty()) return@LaunchedEffect
+        pendingShare = sharedText
+        onSharedTextConsumed()
+    }
+    LaunchedEffect(pendingShare, state.paired, state.draftNamespace) {
+        if (pendingShare.isEmpty() || !state.paired || state.draftNamespace.isEmpty()) return@LaunchedEffect
+        vm.saveDraft("capture", appendToDraft(vm.draft("capture"), pendingShare))
+        pendingShare = ""
+        shares++
+        showDestination(Destination.Capture)
+    }
     // Back climbs one step: detail screens return to the screen that opened
     // them, and an agent, a resource list or the mesh page return to the mesh.
     // Everything else is a destination, whose Back is the start destination.
@@ -163,10 +203,27 @@ private fun BuildmeshShell(vm: BuildmeshViewModel, invitation: String, requested
     }
     BackHandler(state.paired && (screen != "home" || agentsFromRelay)) { back() }
     val destination = destinationOf(screen)
-    val showNavigation = state.paired && destination != null
+    val listBeside = state.paired && layout.listBeside && screen in AgentSteps
+    val showNavigation = state.paired && (destination != null || listBeside)
+    val currentDestination = destination ?: if (cameFromRelay) Destination.Relay else Destination.Agents
+    val showAppBar = state.paired && !(layout.short && WindowInsets.isImeVisible)
     val selectedMesh = state.meshes.firstOrNull { it.number("id") == meshId }
     val selected = state.nodes.firstOrNull { it.number("id") == nodeId }
     val snackbar = remember { SnackbarHostState() }
+    fun openMeshStep(id: Long, target: String) {
+        meshId = id
+        focusIssue = 0
+        focusPull = 0
+        promptsOrigin = "home"
+        screen = target
+    }
+    fun answerRequest(id: Long, sequence: String, onDone: (Boolean) -> Unit): Boolean =
+        vm.action(onFailed = { onDone(false) }) { api -> api.sendKeys(id, sequence); onDone(true) }
+    fun chooseAnswer(id: Long, choice: String) {
+        vm.saveDraft("reply-$id", choice)
+        openNode(id)
+    }
+    fun reachAgent(id: Long, step: String) = openNode(id, step)
     if (screen != "capture" && screen != "prompts") StartedAgentEffect(vm) { openNode(it) }
     LaunchedEffect(state.notice) {
         if (state.notice.isNotEmpty()) { snackbar.showSnackbar(state.notice); vm.dismissError() }
@@ -177,28 +234,39 @@ private fun BuildmeshShell(vm: BuildmeshViewModel, invitation: String, requested
     val showProgress = state.busy || state.manualRefresh || (state.refreshing && !state.loaded)
     var pulling by remember { mutableStateOf(false) }
     LaunchedEffect(state.refreshing) { if (pulling && !state.refreshing) pulling = false }
+    val insets = appWindowInsets
     Scaffold(
+        contentWindowInsets = insets,
         topBar = {
-            if (state.paired) TopAppBar(title = {
+            if (showAppBar) TopAppBar(
+                expandedHeight = if (layout.short && LocalDensity.current.fontScale <= InlineLabelMaxFontScale) 48.dp else TopAppBarDefaults.TopAppBarExpandedHeight,
+                windowInsets = insets.only(WindowInsetsSides.Horizontal + WindowInsetsSides.Top),
+                title = {
                 if (screen == "home") Column {
                     BuildmeshWordmark()
                     if (state.stale) StaleWorkspaceLine(state.lastReadAt)
                 } else {
                     val title = when (screen) {
-                        "node", "terminal", "changes", "diff", "pr" -> selected?.text("name") ?: "Agent Node"
+                        "node", "terminal" -> selected?.text("name") ?: "Agent Node"
+                        "changes" -> "Changes"; "diff" -> file.substringAfterLast('/'); "pr" -> "Create pull request"
                         "chat" -> selectedMesh?.text("name") ?: "Channel"
                         "issues" -> "Issues"; "pulls" -> "Pull requests"; "archive" -> "Archive"; "capture" -> "Capture"; "prompts" -> "Prompts"; "relay" -> "Relay"
                         "connection" -> "Settings"; "usage" -> "Usage"; "jump" -> "Jump"; else -> "Buildmesh"
                     }
                     val statusLabel = if (screen == "node" && selected != null) nodeLabel(selected) else null
-                    val terminalSubtitle = if (screen == "terminal" && selected != null) listOf(nodeProviderLabel(selected, state.providers), selected.text("branch")).filter { it.isNotBlank() }.joinToString(" · ") else null
+                    val subtitle = when (screen) {
+                        "terminal" -> selected?.let { listOf(nodeProviderLabel(it, state.providers), it.text("branch")).filter(String::isNotBlank).joinToString(" · ") }
+                        "changes", "diff", "pr" -> selected?.text("name")
+                        "issues", "pulls", "archive" -> selectedMesh?.text("name")
+                        else -> null
+                    }
                     Column {
                         Text(title, maxLines = 1, overflow = TextOverflow.Ellipsis)
                         if (state.stale) StaleWorkspaceLine(state.lastReadAt)
                         else if (statusLabel != null && selected != null) {
                             Text(statusLabel, style = MaterialTheme.typography.labelMedium, color = MeshColors.statusText(selected.text("status")), maxLines = 1, overflow = TextOverflow.Ellipsis)
-                        } else if (!terminalSubtitle.isNullOrBlank()) {
-                            Text(terminalSubtitle, style = MaterialTheme.typography.labelMedium, color = MeshColors.secondary, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        } else if (!subtitle.isNullOrBlank()) {
+                            Text(subtitle, style = MaterialTheme.typography.labelMedium, color = MeshColors.secondary, maxLines = 1, overflow = TextOverflow.Ellipsis)
                         }
                     }
                 }
@@ -215,11 +283,13 @@ private fun BuildmeshShell(vm: BuildmeshViewModel, invitation: String, requested
                         screen = "jump"
                     }) { Icon(Icons.Default.Search, "Jump to mesh, issue, pull request or agent") }
                     if (screen == "home") IconButton(onClick = { screen = "connection" }) { Icon(Icons.Default.Settings, "Settings") }
-                    IconButton(onClick = vm::retry) { Icon(Icons.Default.Refresh, "Refresh") }
+                    if (screen == "terminal") TerminalMenu(terminalTools)
+                    else IconButton(onClick = vm::retry) { Icon(Icons.Default.Refresh, "Refresh") }
                 })
         },
         bottomBar = {
-            if (showNavigation && !wide) NavigationBar(Modifier.testTag("bottom-navigation"), containerColor = MeshColors.surface, tonalElevation = 0.dp) {
+            if (showNavigation && !wide) NavigationBar(Modifier.testTag("bottom-navigation"), containerColor = MeshColors.surface, tonalElevation = 0.dp,
+                windowInsets = insets.only(WindowInsetsSides.Horizontal + WindowInsetsSides.Bottom)) {
                 Destination.entries.forEach { target ->
                     val capture = target == Destination.Capture
                     NavigationBarItem(selected = target == destination, colors = NavigationBarItemDefaults.colors(
@@ -228,25 +298,36 @@ private fun BuildmeshShell(vm: BuildmeshViewModel, invitation: String, requested
                         indicatorColor = if (capture) Color.Transparent else MeshColors.cardHover,
                         unselectedIconColor = if (capture) MeshColors.onAccent else MeshColors.secondary,
                         unselectedTextColor = if (capture) MeshColors.text else MeshColors.secondary,
-                    ), onClick = { showDestination(target) }, icon = { DestinationIcon(target, relayState.needsYou) }, label = { Text(target.label) })
+                    ), onClick = { chooseDestination(target) }, icon = { DestinationIcon(target, relayState.needsYou) }, label = { Text(target.label) })
                 }
             }
         },
         snackbarHost = { SnackbarHost(snackbar) },
     ) { padding ->
-        Row(Modifier.fillMaxSize().padding(padding)) {
+        Row(Modifier.fillMaxSize().padding(padding).consumeWindowInsets(padding)) {
             if (showNavigation && wide) NavigationRail(Modifier.testTag("navigation-rail"), containerColor = MeshColors.surface,
                 windowInsets = WindowInsets(0)) {
-                Destination.entries.forEach { target ->
-                    val capture = target == Destination.Capture
-                    NavigationRailItem(selected = target == destination, colors = NavigationRailItemDefaults.colors(
-                        selectedIconColor = if (capture) MeshColors.onAccent else MeshColors.text,
-                        selectedTextColor = MeshColors.text,
-                        indicatorColor = if (capture) Color.Transparent else MeshColors.cardHover,
-                        unselectedIconColor = if (capture) MeshColors.onAccent else MeshColors.secondary,
-                        unselectedTextColor = if (capture) MeshColors.text else MeshColors.secondary,
-                    ), onClick = { showDestination(target) }, icon = { DestinationIcon(target, relayState.needsYou) }, label = { Text(target.label) })
+                Column(Modifier.verticalScroll(rememberScrollState())) {
+                    Destination.entries.forEach { target ->
+                        val capture = target == Destination.Capture
+                        NavigationRailItem(selected = target == currentDestination, colors = NavigationRailItemDefaults.colors(
+                            selectedIconColor = if (capture) MeshColors.onAccent else MeshColors.text,
+                            selectedTextColor = MeshColors.text,
+                            indicatorColor = if (capture) Color.Transparent else MeshColors.cardHover,
+                            unselectedIconColor = if (capture) MeshColors.onAccent else MeshColors.secondary,
+                            unselectedTextColor = if (capture) MeshColors.text else MeshColors.secondary,
+                        ), onClick = { chooseDestination(target) }, icon = { DestinationIcon(target, relayState.needsYou) }, label = { Text(target.label) })
+                    }
                 }
+            }
+            if (listBeside) {
+                AgentsHome(state, scopeMesh, orderedMeshes(state), { openNode(it) }, ::openMeshStep, ::openCapture, closeNode = vm::closeNode, onRequestClose = { closingBeside = it }, home = home,
+                    onChoose = ::chooseAnswer, answer = ::answerRequest, selectedNode = nodeId, onReachAgent = ::reachAgent,
+                    modifier = Modifier.width(layout.leadingPane(ListPaneWidth, NavigationRailWidth)).fillMaxHeight().testTag("agent-list-pane"))
+                Box(Modifier.width(layout.paneGap(1.dp)).fillMaxHeight().background(MeshColors.borderStrong))
+            }
+            CloseAgentDialog(state, closingBeside, { closingBeside = null }) { id ->
+                vm.closeNode(id) { if (id == nodeId) screen = if (cameFromRelay) "relay" else "home" }
             }
             Column(Modifier.weight(1f).fillMaxHeight()) {
                 if (state.error.isNotEmpty()) ErrorBanner(state.error, vm::dismissError)
@@ -254,9 +335,14 @@ private fun BuildmeshShell(vm: BuildmeshViewModel, invitation: String, requested
                     if (showProgress) LinearProgressIndicator(Modifier.fillMaxWidth().wrapContentHeight(Alignment.Top, unbounded = true))
                 }
                 if (state.restoring) Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) { CircularProgressIndicator() }
-                else if (!state.paired) PairScreen(invitation, state.busy, vm::pair)
+                else if (!state.paired) Box(Modifier.fillMaxSize(), contentAlignment = Alignment.TopCenter) {
+                    Box(Modifier.widthIn(max = 520.dp)) { PairScreen(invitation, state.busy, vm::pair) }
+                }
                 else DesktopStateBoundary(state.draftNamespace) {
-                    when (screen) {
+                    val homeState = rememberSaveableStateHolder()
+                    Box(Modifier.fillMaxSize(), contentAlignment = Alignment.TopCenter) { Box(
+                        if (screen in FullWidthScreens) Modifier.fillMaxSize() else Modifier.widthIn(max = ReadableWidth).fillMaxSize(),
+                    ) { when (screen) {
                         // Pull-to-refresh is the phone's own gesture for a list the
                         // user is staring at; the app-bar action stays as the
                         // recovery affordance the error notice points at.
@@ -268,33 +354,22 @@ private fun BuildmeshShell(vm: BuildmeshViewModel, invitation: String, requested
                             onRefresh = { if (vm.refresh()) pulling = true },
                             modifier = Modifier.fillMaxSize(),
                         ) {
-                            Dashboard(state, meshId, { meshId = it }, { openNode(it) },
-                                { id, target ->
-                                    meshId = id
-                                    focusIssue = 0
-                                    focusPull = 0
-                                    promptsOrigin = "home"
-                                    screen = target
-                                }, { id, option -> openCapture(id, option) },
-                                closeNode = { id -> vm.closeNode(id) },
-                                split = wide,
-                                // `onDone(true)` is the desktop accepting the keys;
-                                // `onDone(false)` is the send failing, which releases
-                                // the chip's in-flight marker.
-                                answer = { id, sequence, onDone ->
-                                    vm.action(onFailed = { onDone(false) }) { api -> api.sendKeys(id, sequence); onDone(true) }
-                                },
-                                onChoose = { id, choice ->
-                                    vm.saveDraft("reply-$id", choice)
-                                    openNode(id)
-                                })
+                            homeState.SaveableStateProvider("home") {
+                                Dashboard(state, scopeMesh, { scopeMesh = it; if (it != 0L) meshId = it }, { openNode(it) }, ::openMeshStep, ::openCapture,
+                                    closeNode = { id -> vm.closeNode(id) },
+                                    split = wide,
+                                    onReachAgent = ::reachAgent,
+                                    home = home,
+                                    answer = ::answerRequest,
+                                    onChoose = ::chooseAnswer)
+                            }
                         }
                         "node" -> if (selected != null) NodeScreen(selected, vm, { screen = "terminal" }, { screen = "changes" }, { screen = "pr" }, { id -> nodeId = id; screen = "terminal" }, onClosed = { screen = if (cameFromRelay) "relay" else "home" })
                             else CenterNote(message = "This node is no longer available.")
-                        "terminal" -> vm.api?.let { TerminalPane(it, nodeId, vm) }
+                        "terminal" -> vm.api?.let { TerminalPane(it, nodeId, vm, terminalTools) }
                         "changes" -> vm.api?.let { ChangesScreen(it, nodeId, vm, { file = it; screen = "diff" }) }
                         "diff" -> vm.api?.let { DiffScreen(it, nodeId, file, vm) }
-                        "relay" -> Box(Modifier.fillMaxSize().consumeWindowInsets(padding)) {
+                        "relay" -> Box(Modifier.fillMaxSize()) {
                             val world = remember(state.meshes, state.nodes) { routingWorld(state.meshes, state.nodes) }
                             val places = remember(state.meshes, state.nodes, state.circuitRuns) { RelayPlaces(state.meshes, state.nodes, state.circuitRuns) }
                             fun openChannel(id: Long) { meshId = id; screen = "chat" }
@@ -308,6 +383,7 @@ private fun BuildmeshShell(vm: BuildmeshViewModel, invitation: String, requested
                                     is RelayCommand.Channel -> openChannel(command.meshId)
                                     is RelayCommand.Open -> if (command.nodeId != null) openNode(command.nodeId) else {
                                         meshId = command.meshId
+                                        scopeMesh = command.meshId
                                         openAgentsFromRelay()
                                     }
                                     is RelayCommand.Spawn -> {
@@ -326,14 +402,16 @@ private fun BuildmeshShell(vm: BuildmeshViewModel, invitation: String, requested
                                 openChannel = ::openChannel,
                                 openBuildmeshLink = { link, id ->
                                     if (link == GRID_LINK) {
-                                        if (id != null) meshId = id
+                                        if (id != null) { meshId = id; scopeMesh = id }
                                         openAgentsFromRelay()
                                     } else openLiveNode(nodeIdFromLink(link))
                                 },
                             ), ::runCommand)
                         }
-                        "capture" -> TaskScreen(state, vm, meshId, { meshId = it }, launch, { launch = it }, { id -> openNode(id) },
-                            openPrompts = { promptsOrigin = "capture"; screen = "prompts" })
+                        "capture" -> key(shares) {
+                            TaskScreen(state, vm, meshId, { meshId = it }, launch, { launch = it }, { id -> openNode(id) },
+                                openPrompts = { promptsOrigin = "capture"; screen = "prompts" })
+                        }
                         "prompts" -> vm.api?.let {
                             PromptsScreen(it, state, vm, meshId, { id -> meshId = id }, customise = { body ->
                                 vm.saveDraft("capture", body)
@@ -344,7 +422,7 @@ private fun BuildmeshShell(vm: BuildmeshViewModel, invitation: String, requested
                         "issues", "archive" -> vm.api?.let { ResourceScreen(it, meshId, screen, state, vm, { id -> openNode(id) }, if (screen == "issues") focusIssue else 0L) }
                         "pulls" -> vm.api?.let { PullRequestsScreen(it, meshId, vm, { id -> openNode(id) }, focusPull.takeIf { n -> n > 0L }) }
                         "chat" -> vm.api?.let { api ->
-                            Box(Modifier.fillMaxSize().consumeWindowInsets(padding)) {
+                            Box(Modifier.fillMaxSize()) {
                                 MeshChatScreen(api, meshId, state.nodes.filter { node -> node.number("mesh_id") == meshId }, vm,
                                     { id -> openNode(id) }, { id -> openNode(id, "changes") })
                             }
@@ -353,7 +431,7 @@ private fun BuildmeshShell(vm: BuildmeshViewModel, invitation: String, requested
                         "pr" -> if (selected != null) vm.api?.let { CreatePrScreen(it, selected.number("mesh_id"), nodeId, vm) }
                             else CenterNote(message = "This node is no longer available.")
                         "connection" -> ConnectionScreen(state.origin, vm, {
-                            meshId = 0; nodeId = 0; showDestination(Destination.Agents)
+                            meshId = 0; scopeMesh = 0; nodeId = 0; showDestination(Destination.Agents)
                         })
                         "jump" -> vm.api?.let { api ->
                             JumpScreen(
@@ -365,6 +443,7 @@ private fun BuildmeshShell(vm: BuildmeshViewModel, invitation: String, requested
                                     meshId = id
                                     focusIssue = 0
                                     focusPull = 0
+                                    scopeMesh = id
                                     showDestination(Destination.Agents)
                                 },
                                 openIssue = { id, number ->
@@ -381,7 +460,7 @@ private fun BuildmeshShell(vm: BuildmeshViewModel, invitation: String, requested
                                 },
                             )
                         }
-                    }
+                    } } }
                 }
             }
         }
@@ -463,62 +542,79 @@ fun PairScreen(invitation: String, busy: Boolean, pair: (String, String) -> Unit
     }
 }
 
-// A tablet, an unfolded fold, or any window at least this wide keeps the mesh
-// list beside the agents. The shell measures the window, because the rail takes
-// width the content area no longer has.
-private val MeshSplitMinWidth = 600.dp
+// Match Sidebar.tsx: open nodes determine the band; both bands keep saved mesh order.
+private fun orderedMeshes(state: RemoteState): List<JsonObject> {
+    val populated = state.nodes.filter { it.text("status") != "archived" }.map { it.number("mesh_id") }.toSet()
+    val (active, inactive) = state.meshes.partition { it.number("id") in populated }
+    return active + inactive
+}
 
 @Composable
 fun Dashboard(state: RemoteState, meshId: Long, selectMesh: (Long) -> Unit, openNode: (Long) -> Unit, openMesh: (Long, String) -> Unit,
     openCapture: (Long, String) -> Unit,
     closeNode: ((Long) -> Unit)? = null,
     split: Boolean = false,
+    onReachAgent: ((nodeId: Long, step: String) -> Unit)? = null,
+    home: HomeListState = rememberHomeListState(),
     onChoose: (nodeId: Long, choice: String) -> Unit = { _, _ -> },
     answer: (nodeId: Long, sequence: String, onDone: (accepted: Boolean) -> Unit) -> Boolean = { _, _, _ -> false }) {
     var closingId by rememberSaveable { mutableStateOf<Long?>(null) }
-    val closing = state.nodes.firstOrNull { it.number("id") == closingId && it.text("status") != "archived" }
-    if (closing != null && closeNode != null) AlertDialog(
-        onDismissRequest = { closingId = null },
-        title = { Text("Close ${closing.text("name")}?") },
-        text = { Text("Stop this agent and remove it from Work? Its worktree and files will be kept.") },
-        confirmButton = { MeshTextButton(enabled = !state.busy, onClick = {
-            closingId = null
-            closeNode(closing.number("id"))
-        }) { Text("Close agent", color = MeshColors.redStrong) } },
-        dismissButton = { MeshTextButton(quiet = true, onClick = { closingId = null }) { Text("Cancel") } },
-    )
+    if (closeNode != null) CloseAgentDialog(state, closingId, { closingId = null }, closeNode)
     val openNodes = state.nodes.filter { it.text("status") != "archived" }
     val nodesByMesh = openNodes.groupBy { it.number("mesh_id") }
-    // Match Sidebar.tsx: open nodes determine the band; both bands keep saved mesh order.
-    val (activeMeshes, inactiveMeshes) = state.meshes.partition { nodesByMesh.containsKey(it.number("id")) }
-    val meshes = activeMeshes + inactiveMeshes
-    if (split) {
-        Row(Modifier.fillMaxSize()) {
-            MeshDirectory(meshes, nodesByMesh, state, meshId, selectMesh, openCapture, Modifier.width(280.dp).fillMaxHeight())
-            Box(Modifier.width(1.dp).fillMaxHeight().background(MeshColors.borderStrong))
-            MeshWork(state, meshId, openNode, openMesh, answer, onChoose, closeNode, { closingId = it },
-                Modifier.weight(1f).fillMaxHeight(), showName = true, openCapture = openCapture)
+    val meshes = orderedMeshes(state)
+    val layout = LocalWindowLayout.current
+    Row(Modifier.fillMaxSize()) {
+        if (split) {
+            MeshDirectory(meshes, nodesByMesh, state, meshId, selectMesh,
+                Modifier.width(layout.leadingPane(if (layout.listBeside) 280.dp else 220.dp, NavigationRailWidth)).fillMaxHeight())
+            Box(Modifier.width(layout.paneGap(1.dp)).fillMaxHeight().background(MeshColors.borderStrong))
         }
-    } else {
-        AgentsHome(state, meshes, openNode, openMesh, openCapture, closeNode, { closingId = it }, onChoose, answer, Modifier.fillMaxSize())
+        AgentsHome(state, if (split) meshId else 0L, meshes, openNode, openMesh, openCapture, closeNode, { closingId = it }, home, onChoose, answer,
+            Modifier.weight(1f).fillMaxHeight(), onReachAgent = onReachAgent)
     }
 }
 
 @Composable
+private fun CloseAgentDialog(state: RemoteState, id: Long?, dismiss: () -> Unit, close: (Long) -> Unit) {
+    val closing = state.nodes.firstOrNull { it.number("id") == id && it.text("status") != "archived" } ?: return
+    AlertDialog(
+        onDismissRequest = dismiss,
+        title = { Text("Close ${closing.text("name")}?") },
+        text = { Text("Stop this agent and remove it from Work? Its worktree and files will be kept.") },
+        confirmButton = { MeshTextButton(enabled = !state.busy, onClick = {
+            dismiss()
+            close(closing.number("id"))
+        }) { Text("Close agent", color = MeshColors.redStrong) } },
+        dismissButton = { MeshTextButton(quiet = true, onClick = dismiss) { Text("Cancel") } },
+    )
+}
+
+@Composable
 private fun AgentsHome(
-    state: RemoteState,
-    meshes: List<JsonObject>,
+    workspace: RemoteState,
+    scopeMesh: Long,
+    allMeshes: List<JsonObject>,
     openNode: (Long) -> Unit,
     openMesh: (Long, String) -> Unit,
     openCapture: (Long, String) -> Unit,
     closeNode: ((Long) -> Unit)?,
     onRequestClose: (Long) -> Unit,
+    home: HomeListState,
     onChoose: (nodeId: Long, choice: String) -> Unit,
     answer: (nodeId: Long, sequence: String, onDone: (accepted: Boolean) -> Unit) -> Boolean,
     modifier: Modifier = Modifier,
+    selectedNode: Long = 0L,
+    onReachAgent: ((nodeId: Long, step: String) -> Unit)? = null,
 ) {
-    var filter by rememberSaveable { mutableStateOf(HomeFilter.All) }
-    var query by rememberSaveable { mutableStateOf("") }
+    val scoped = allMeshes.any { it.number("id") == scopeMesh }
+    val meshes = if (scoped) allMeshes.filter { it.number("id") == scopeMesh } else allMeshes
+    val state = if (scoped) workspace.copy(nodes = workspace.nodes.filter { it.number("mesh_id") == scopeMesh }) else workspace
+    val list = home.list
+    var pressed by remember { mutableStateOf<JsonObject?>(null) }
+    val hold: ((JsonObject) -> Unit)? = if (onReachAgent == null) null else ({ pressed = it })
+    var filter by home::filter
+    var query by home::query
     var actionsMesh by remember { mutableStateOf<JsonObject?>(null) }
     val glyphMotion = rememberWorkGlyphMotion()
     val openNodes = state.nodes.filter { it.text("status") != "archived" }
@@ -568,7 +664,9 @@ private fun AgentsHome(
     val meshSections = if (narrowed) meshes.filter { activitiesByMesh.containsKey(it.number("id")) } else meshes
     val terminalLaunch = launchOptions(state.providers, needsPrompt = false, includeUnavailable = true)
         .firstOrNull { it.text("harness_id") == "terminal" }?.text("id").orEmpty()
-    LazyColumn(modifier, contentPadding = PaddingValues(start = 12.dp, top = 8.dp, end = 12.dp, bottom = 24.dp),
+    BoxWithConstraints(modifier) {
+    val labelled = maxWidth >= SpawnLabelMinWidth && LocalDensity.current.fontScale <= InlineLabelMaxFontScale
+    LazyColumn(Modifier.fillMaxSize(), state = list, contentPadding = PaddingValues(start = 12.dp, top = 8.dp, end = 12.dp, bottom = 24.dp),
         verticalArrangement = Arrangement.spacedBy(8.dp)) {
         if (meshes.isEmpty()) {
             item {
@@ -581,16 +679,8 @@ private fun AgentsHome(
                 }
             }
             item(key = "agents-search") {
-                OutlinedTextField(
-                    colors = buildmeshTextFieldColors(),
-                    value = query,
-                    onValueChange = { query = it },
-                    placeholder = { Text("Search agents, meshes, branches…") },
-                    leadingIcon = { Icon(Icons.Default.Search, null) },
-                    singleLine = true,
-                    shape = MaterialTheme.shapes.medium,
-                    modifier = Modifier.fillMaxWidth().padding(horizontal = 4.dp).testTag("agents-search"),
-                )
+                SearchField(query, { query = it }, placeholder = "Search agents, meshes, branches…",
+                    modifier = Modifier.fillMaxWidth().padding(horizontal = 4.dp).testTag("agents-search"))
             }
             if (emptyNote) item(key = "empty-note") {
                 if (filter == HomeFilter.NeedYou && !searching) {
@@ -605,7 +695,7 @@ private fun AgentsHome(
                     item(key = "problems-heading") { SectionHeading("Check these first", color = MeshColors.redStrong) }
                     items(sectionProblems, key = { "problem-${it.number("id")}" }) { node ->
                         Column(Modifier.fillMaxWidth()) {
-                            WorkActivityRows(WorkActivity(node, listOf(node)), state, glyphMotion, openNode, closeNode = null, meshName = meshNameOf(node))
+                            WorkActivityRows(WorkActivity(node, listOf(node)), state, glyphMotion, openNode, closeNode = null, meshName = meshNameOf(node), selectedNode = selectedNode, onHold = hold)
                             Text(
                                 "Agent reported an error. Open details to investigate.",
                                 style = MaterialTheme.typography.bodySmall,
@@ -619,7 +709,7 @@ private fun AgentsHome(
                 if (sectionCircuit.isNotEmpty()) {
                     item(key = "circuit-heading") { SectionHeading("Circuit Runs need you", color = MeshColors.amberStrong) }
                     items(sectionCircuit, key = { "circuit-${it.number("id")}" }) { node ->
-                        WorkActivityRows(WorkActivity(node, listOf(node)), state, glyphMotion, openNode, closeNode = null, meshName = meshNameOf(node))
+                        WorkActivityRows(WorkActivity(node, listOf(node)), state, glyphMotion, openNode, closeNode = null, meshName = meshNameOf(node), selectedNode = selectedNode, onHold = hold)
                     }
                 }
                 val deckScope = openNodes.filter { it.number("id") !in pairedIds }
@@ -647,7 +737,7 @@ private fun AgentsHome(
                                     { openCapture(id, "") },
                                     { openCapture(id, it.text("id")) },
                                     compact = true,
-                                    compactLabel = "New agent".takeIf { LocalDensity.current.fontScale <= InlineLabelMaxFontScale },
+                                    compactLabel = "New agent".takeIf { labelled },
                                 )
                                 IconButton(onClick = { actionsMesh = mesh }, modifier = Modifier.size(48.dp)) {
                                     Icon(Icons.Default.MoreVert, contentDescription = "More actions for ${mesh.text("name")}")
@@ -658,7 +748,11 @@ private fun AgentsHome(
                     if (meshActivities.isEmpty()) {
                         if (!narrowed) item(key = "mesh-note-$id") {
                             Text(
-                                if (state.refreshing) "Loading agents…" else "No other agents in this mesh",
+                                when {
+                                    state.refreshing && !state.loaded -> "Loading agents…"
+                                    openNodes.any { it.number("mesh_id") == id } -> "No other agents in this mesh"
+                                    else -> "No agents yet"
+                                },
                                 style = MaterialTheme.typography.bodySmall,
                                 color = MeshColors.muted,
                                 modifier = Modifier.padding(start = 12.dp, end = 12.dp, bottom = 8.dp),
@@ -666,12 +760,20 @@ private fun AgentsHome(
                         }
                     } else {
                         items(meshActivities, key = { "activity-$id-${it.root.number("id")}" }) { activity ->
-                            WorkActivityRows(activity, state, glyphMotion, openNode, closeNode?.let { { closed -> onRequestClose(closed) } })
+                            WorkActivityRows(activity, state, glyphMotion, openNode, closeNode?.let { { closed -> onRequestClose(closed) } },
+                                selectedNode = selectedNode, onHold = hold)
                         }
                     }
                 }
             }
         }
+    }
+    }
+    pressed?.let { node ->
+        val id = node.number("id")
+        NodeActionsSheet(node, onDismiss = { pressed = null },
+            onReach = { step -> pressed = null; onReachAgent?.invoke(id, step) },
+            onClose = closeNode?.takeIf { !state.busy }?.let { { pressed = null; onRequestClose(id) } })
     }
     actionsMesh?.let { mesh ->
         val id = mesh.number("id")
@@ -693,6 +795,8 @@ private fun AgentsHome(
     }
 }
 
+private val SpawnLabelMinWidth = 480.dp
+
 @Composable
 private fun MeshDirectory(
     meshes: List<JsonObject>,
@@ -700,34 +804,27 @@ private fun MeshDirectory(
     state: RemoteState,
     selectedMeshId: Long,
     selectMesh: (Long) -> Unit,
-    openCapture: (Long, String) -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    LazyColumn(modifier, contentPadding = PaddingValues(start = 16.dp, top = 16.dp, end = 16.dp, bottom = 24.dp),
-        verticalArrangement = Arrangement.spacedBy(12.dp)) {
-        item {
-            Text("Meshes", style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold)
+    val all = meshes.none { it.number("id") == selectedMeshId }
+    LazyColumn(modifier.testTag("mesh-directory"), contentPadding = PaddingValues(horizontal = 12.dp, vertical = 8.dp),
+        verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        if (meshes.isNotEmpty()) item(key = "all-meshes") {
+            DirectoryCard(all, "View work in every mesh", { selectMesh(0L) }) {
+                Text("All meshes", style = MaterialTheme.typography.titleMedium, color = MeshColors.text)
+            }
         }
         items(meshes, key = { "mesh-${it.number("id")}" }) { mesh ->
             val members = nodesByMesh[mesh.number("id")].orEmpty()
             val id = mesh.number("id")
-            Card(colors = CardDefaults.cardColors(containerColor = if (id == selectedMeshId) MeshColors.selection else MeshColors.card)) {
-                Row(Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 8.dp),
-                    verticalAlignment = Alignment.Top, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Column(Modifier.weight(1f).clickable(role = Role.Button, onClickLabel = "View work in ${mesh.text("name")}") {
-                        selectMesh(id)
-                    }.heightIn(min = 48.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                        Text(mesh.text("name"), style = MaterialTheme.typography.titleMedium,
-                            color = if (members.isEmpty()) MeshColors.muted else MeshColors.text,
-                            maxLines = 1, overflow = TextOverflow.Ellipsis)
-                        MeshActivitySummary(members)
-                    }
-                    // Both halves open Capture pre-filled, where the first
-                    // prompt is written; an empty prompt opens a plain session.
-                    SpawnSplitButton(meshDefaultName(mesh, state.providers), launchOptions(state.providers, needsPrompt = false, includeUnavailable = true),
-                        "a new agent in ${mesh.text("name")}", true,
-                        { openCapture(id, "") }, { openCapture(id, it.text("id")) }, compact = true, compactLabel = "New agent")
+            DirectoryCard(id == selectedMeshId, "View work in ${mesh.text("name")}", { selectMesh(id) }) {
+                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Box(Modifier.width(4.dp).height(16.dp).clip(RoundedCornerShape(2.dp)).background(meshSwatchColor(id, mesh.text("color").ifEmpty { null })))
+                    Text(mesh.text("name"), style = MaterialTheme.typography.titleMedium,
+                        color = if (members.isEmpty()) MeshColors.muted else MeshColors.text,
+                        maxLines = 2, overflow = TextOverflow.Ellipsis)
                 }
+                MeshActivitySummary(members)
             }
         }
         if (meshes.isEmpty()) item {
@@ -737,82 +834,14 @@ private fun MeshDirectory(
 }
 
 @Composable
-private fun MeshWork(
-    state: RemoteState,
-    meshId: Long,
-    openNode: (Long) -> Unit,
-    openMesh: (Long, String) -> Unit,
-    answer: (nodeId: Long, sequence: String, onDone: (accepted: Boolean) -> Unit) -> Boolean,
-    onChoose: (nodeId: Long, choice: String) -> Unit,
-    closeNode: ((Long) -> Unit)?,
-    onRequestClose: (Long) -> Unit,
-    modifier: Modifier = Modifier,
-    showName: Boolean,
-    openCapture: (Long, String) -> Unit,
-) {
-    val mesh = state.meshes.firstOrNull { it.number("id") == meshId }
-    val scope = if (mesh == null) emptyList() else state.nodes.filter {
-        it.text("status") != "archived" && it.number("mesh_id") == meshId
-    }
-    val grouped = if (mesh == null) emptyList() else matchingWorkActivities(state, meshId, "", false)
-    // A pair stays one bracket. A waiting agent who is on their own is pinned
-    // in the deck and left out of the rows, so that agent is not listed twice.
-    val pairedIds = grouped.filter { it.members.size > 1 }.flatMap { it.members }.map { it.number("id") }.toSet()
-    val deckScope = scope.filter { it.number("id") !in pairedIds }
-    val waitingIds = waitingForInput(deckScope).map { it.number("id") }.toSet()
-    val activities = grouped.mapNotNull { activity ->
-        if (activity.members.size > 1) activity
-        else if (activity.members.any { it.number("id") in waitingIds }) null
-        else activity
-    }
-    var actionsOpen by remember(meshId) { mutableStateOf(false) }
-    val terminalLaunch = launchOptions(state.providers, needsPrompt = false, includeUnavailable = true)
-        .firstOrNull { it.text("harness_id") == "terminal" }?.text("id").orEmpty()
-    val glyphMotion = rememberWorkGlyphMotion()
-    LazyColumn(modifier, contentPadding = PaddingValues(start = 16.dp, top = 16.dp, end = 16.dp, bottom = 24.dp),
-        verticalArrangement = Arrangement.spacedBy(12.dp)) {
-        if (mesh == null) {
-            item { CenterNote(message = "Select a mesh to see its agents.") }
-        } else {
-            if (showName) item {
-                Text(mesh.text("name"), style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold,
-                    maxLines = 1, overflow = TextOverflow.Ellipsis)
-            }
-            item {
-                Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                    Spacer(Modifier.weight(1f))
-                    IconButton(onClick = { actionsOpen = true }) {
-                        Icon(Icons.Default.MoreVert, contentDescription = "More actions for ${mesh.text("name")}")
-                    }
-                }
-            }
-            if (waitingIds.isNotEmpty()) item(key = "waiting-for-input") {
-                AttentionDeck(deckScope, state.meshes, state.providers, state.busy, openNode, onChoose, answer)
-            }
-            items(activities, key = { "activity-${it.root.number("id")}" }) {
-                WorkActivityRows(it, state, glyphMotion, openNode, closeNode?.let { { id -> onRequestClose(id) } })
-            }
-            if (activities.isEmpty() && waitingIds.isEmpty()) item {
-                if (state.refreshing) CenterNote(message = "Loading agents…")
-                else CenterNote(message = "No other agents in this mesh")
-            }
-        }
-    }
-    if (actionsOpen && mesh != null) {
-        MeshActionsSheet(
-            mesh = mesh,
-            onDismiss = { actionsOpen = false },
-            onNewBlankNode = terminalLaunch.takeIf { it.isNotEmpty() }?.let {
-                {
-                    actionsOpen = false
-                    openCapture(meshId, terminalLaunch)
-                }
-            },
-            onOpenPrompts = { actionsOpen = false; openMesh(meshId, "prompts") },
-            onOpenChannel = { actionsOpen = false; openMesh(meshId, "chat") },
-            onOpenPulls = { actionsOpen = false; openMesh(meshId, "pulls") },
-            onOpenIssues = { actionsOpen = false; openMesh(meshId, "issues") },
-            onOpenArchive = { actionsOpen = false; openMesh(meshId, "archive") },
+private fun DirectoryCard(selected: Boolean, action: String, onClick: () -> Unit, content: @Composable ColumnScope.() -> Unit) {
+    Card(colors = CardDefaults.cardColors(containerColor = if (selected) MeshColors.selection else MeshColors.card)) {
+        Column(
+            Modifier.fillMaxWidth().clickable(role = Role.Button, onClickLabel = action, onClick = onClick)
+                .semantics { this.selected = selected }
+                .heightIn(min = 48.dp).padding(horizontal = 12.dp, vertical = 8.dp),
+            verticalArrangement = Arrangement.spacedBy(4.dp, Alignment.CenterVertically),
+            content = content,
         )
     }
 }
@@ -846,7 +875,10 @@ fun <T> Selector(label: String, choices: List<Pair<T, String>>, value: T, onChan
             Icon(Icons.Default.ExpandMore, null)
         }
         DropdownMenu(expanded = expanded, onDismissRequest = { expanded = false }) {
-            choices.forEach { (id, name) -> DropdownMenuItem(enabled = enabled, text = { Text(name) }, onClick = { expanded = false; onChange(id) }) }
+            choices.forEach { (id, name) -> DropdownMenuItem(enabled = enabled, text = { Text(name) },
+                trailingIcon = if (id == value) ({ Icon(Icons.Default.Check, null) }) else null,
+                modifier = Modifier.semantics { selected = id == value },
+                onClick = { expanded = false; onChange(id) }) }
         }
     }
 }

@@ -9,6 +9,7 @@ import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Mic
@@ -20,7 +21,11 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
+import dev.buildmesh.remote.wire.NodeCircuitRun
 import kotlinx.serialization.json.*
+
+private val NodeColumnsMinWidth = 640.dp
+private val NodeMaxWidth = 1100.dp
 
 @Composable
 fun NodeScreen(node: JsonObject, vm: BuildmeshViewModel, terminal: () -> Unit, changes: () -> Unit, createPr: () -> Unit, circuitTerminal: (Long) -> Unit = { terminal() }, onClosed: () -> Unit = {}) {
@@ -51,41 +56,53 @@ fun NodeScreen(node: JsonObject, vm: BuildmeshViewModel, terminal: () -> Unit, c
     val requestText = lifecycle?.text("message")?.takeIf { it.isNotBlank() }
     val turnText = lifecycle?.objectAt("semantic_turn")?.text("description")?.takeIf { it.isNotBlank() && it != lifecycle.text("message") }
     val fits = runCatching { inputBody(draft.trim() + "\r") }.isSuccess
-    Column(Modifier.fillMaxSize().imePadding()) {
-        Column(Modifier.weight(1f).fillMaxWidth().verticalScroll(rememberScrollState()).padding(20.dp), verticalArrangement = Arrangement.spacedBy(16.dp)) {
-            Text("${nodeProviderLabel(node, state.providers)} · ${node.text("branch")}", color = MeshColors.secondary)
-            if (node.text("signal_health") in setOf("unavailable", "degraded")) Text("Session observation: ${node.text("signal_health")}. Check the terminal for current activity.", color = MeshColors.amberStrong)
-            if (node.text("signal_health") == "unverified") Text("Session observation has not been verified yet.", color = MeshColors.secondary)
-            if (waiting) {
-                SectionHeading("Agent request", color = MeshColors.amberStrong, inset = false)
-                requestText?.let { Text(it) }
-                turnText?.let { Text(it) }
-                if (requestText == null && turnText == null) Text("No request text received yet. Open the terminal to inspect what the agent needs.", color = MeshColors.secondary)
-                if (choices.isNotEmpty()) {
-                    Text("Suggested answers", style = MaterialTheme.typography.labelLarge, color = MeshColors.secondary)
-                    Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                        choices.forEach { choice ->
-                            OutlinedButton(
-                                colors = ButtonDefaults.outlinedButtonColors(contentColor = MeshColors.text), shape = MaterialTheme.shapes.small,
-                                border = BorderStroke(1.dp, MeshColors.borderStrong),
-                                contentPadding = PaddingValues(horizontal = 12.dp, vertical = 8.dp),
-                                enabled = canReply,
-                                onClick = {
-                                    draft = choice
-                                    vm.saveDraft("reply-$id", choice)
-                                },
-                                modifier = Modifier.fillMaxWidth().heightIn(min = 44.dp),
-                            ) { Text(choice, Modifier.fillMaxWidth()) }
-                        }
+    val run = state.circuitRuns.firstOrNull { it.node_id == id }
+    val runPanel = remember(id, vm) { movableContentOf<NodeCircuitRun, (Long) -> Unit> { shown, open -> CircuitRunPanel(shown, vm, open) } }
+    val work: @Composable ColumnScope.() -> Unit = {
+        SelectionContainer { Text("${nodeProviderLabel(node, state.providers)} · ${node.text("branch")}", color = MeshColors.secondary) }
+        if (node.text("signal_health") in setOf("unavailable", "degraded")) Text("Session observation: ${node.text("signal_health")}. Check the terminal for current activity.", color = MeshColors.amberStrong)
+        if (node.text("signal_health") == "unverified") Text("Session observation has not been verified yet.", color = MeshColors.secondary)
+        if (waiting) {
+            SectionHeading("Agent request", color = MeshColors.amberStrong, inset = false)
+            requestText?.let { Text(it) }
+            turnText?.let { Text(it) }
+            if (requestText == null && turnText == null) Text("No request text received yet. Open the terminal to inspect what the agent needs.", color = MeshColors.secondary)
+            if (choices.isNotEmpty()) {
+                Text("Suggested answers", style = MaterialTheme.typography.labelLarge, color = MeshColors.secondary)
+                Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                    choices.forEach { choice ->
+                        OutlinedButton(
+                            colors = ButtonDefaults.outlinedButtonColors(contentColor = MeshColors.text), shape = MaterialTheme.shapes.small,
+                            border = BorderStroke(1.dp, MeshColors.borderStrong),
+                            contentPadding = PaddingValues(horizontal = 12.dp, vertical = 8.dp),
+                            enabled = canReply,
+                            onClick = {
+                                draft = choice
+                                vm.saveDraft("reply-$id", choice)
+                            },
+                            modifier = Modifier.fillMaxWidth().heightIn(min = 44.dp),
+                        ) { Text(choice, Modifier.fillMaxWidth()) }
                     }
-                    Text("Tap an answer to fill the reply box, then press Send.", style = MaterialTheme.typography.bodySmall, color = MeshColors.secondary)
                 }
+                Text("Tap an answer to fill the reply box, then press Send.", style = MaterialTheme.typography.bodySmall, color = MeshColors.secondary)
             }
-            vm.api?.let { NodeGlancePanel(it, id) }
-            if (!waiting) {
-                requestText?.let { Text(it) }
-                turnText?.let { Text(it) }
+        }
+        run?.takeIf { it.needs_you.isNotEmpty() }?.let { runPanel(it, circuitTerminal) }
+        vm.api?.let { NodeGlancePanel(it, id) }
+        if (!waiting) {
+            requestText?.let { Text(it) }
+            turnText?.let { Text(it) }
+        }
+        Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            Button(colors = buildmeshButtonColors(), shape = MaterialTheme.shapes.small, onClick = terminal, modifier = Modifier.fillMaxWidth()) { Text("Open terminal") }
+            Row(Modifier.fillMaxWidth().height(IntrinsicSize.Min), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                OutlinedButton(colors = buildmeshSecondaryButtonColors(), shape = MaterialTheme.shapes.small, onClick = changes, contentPadding = PaddingValues(horizontal = 12.dp, vertical = 8.dp), modifier = Modifier.weight(1f).fillMaxHeight()) { Text("Review changes", textAlign = TextAlign.Center) }
+                OutlinedButton(colors = buildmeshSecondaryButtonColors(), shape = MaterialTheme.shapes.small, onClick = createPr, contentPadding = PaddingValues(horizontal = 12.dp, vertical = 8.dp), modifier = Modifier.weight(1f).fillMaxHeight()) { Text("Create pull request", textAlign = TextAlign.Center) }
             }
+            if (node.text("provider") != "terminal") StartReviewButton(id, vm, Modifier.fillMaxWidth())
+        }
+    }
+    val management: @Composable ColumnScope.() -> Unit = {
         Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             SectionHeading("Agent controls", inset = false)
             FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -127,16 +144,17 @@ fun NodeScreen(node: JsonObject, vm: BuildmeshViewModel, terminal: () -> Unit, c
                 }
             }
         }
-        Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            Button(colors = buildmeshButtonColors(), shape = MaterialTheme.shapes.small, onClick = terminal, modifier = Modifier.fillMaxWidth()) { Text("Open terminal") }
-            Row(Modifier.fillMaxWidth().height(IntrinsicSize.Min), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                OutlinedButton(colors = buildmeshSecondaryButtonColors(), shape = MaterialTheme.shapes.small, onClick = changes, contentPadding = PaddingValues(horizontal = 12.dp, vertical = 8.dp), modifier = Modifier.weight(1f).fillMaxHeight()) { Text("Review changes", textAlign = TextAlign.Center) }
-                OutlinedButton(colors = buildmeshSecondaryButtonColors(), shape = MaterialTheme.shapes.small, onClick = createPr, contentPadding = PaddingValues(horizontal = 12.dp, vertical = 8.dp), modifier = Modifier.weight(1f).fillMaxHeight()) { Text("Create pull request", textAlign = TextAlign.Center) }
-            }
-            if (node.text("provider") != "terminal") StartReviewButton(id, vm, Modifier.fillMaxWidth())
-        }
-        state.circuitRuns.firstOrNull { it.node_id == id }?.let { CircuitRunPanel(it, vm, circuitTerminal) }
+        run?.takeIf { it.needs_you.isEmpty() }?.let { runPanel(it, circuitTerminal) }
         vm.api?.let { PullRequestsPanel(it, node.number("mesh_id"), vm, id) }
+    }
+    Column(Modifier.fillMaxSize().imePadding(), horizontalAlignment = Alignment.CenterHorizontally) {
+        BoxWithConstraints(Modifier.weight(1f).widthIn(max = NodeMaxWidth).fillMaxWidth()) {
+            val spacing = Arrangement.spacedBy(16.dp)
+            ColumnPair(beside = maxWidth >= NodeColumnsMinWidth, columnGap = 24.dp, rowGap = 16.dp,
+                Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(20.dp)) {
+                Column(Modifier.fillMaxWidth(), verticalArrangement = spacing, content = work)
+                Column(Modifier.fillMaxWidth(), verticalArrangement = spacing, content = management)
+            }
         }
         Surface(color = MeshColors.surface, tonalElevation = 0.dp, modifier = Modifier.fillMaxWidth()) {
             Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(6.dp)) {

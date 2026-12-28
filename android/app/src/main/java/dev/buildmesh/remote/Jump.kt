@@ -6,7 +6,10 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
@@ -92,6 +95,9 @@ fun buildJumpEntries(
     return entries
 }
 
+fun jumpSuggestions(entries: List<JumpEntry>, limit: Int = 40): List<JumpEntry> =
+    (entries.filter { it.category == "node" } + entries.filter { it.category == "mesh" }).take(limit)
+
 fun searchJumpEntries(entries: List<JumpEntry>, query: String, limit: Int = 40): List<JumpEntry> {
     val tokens = query.trim().lowercase().split(Regex("\\s+")).filter { it.isNotEmpty() }
     if (tokens.isEmpty()) return emptyList()
@@ -146,20 +152,18 @@ fun JumpScreen(
     openIssue: (Long, Long) -> Unit,
     openPull: (Long, Long) -> Unit,
 ) {
-    var query by remember { mutableStateOf("") }
-    var entries by remember { mutableStateOf<List<JumpEntry>>(emptyList()) }
+    var query by rememberSaveable { mutableStateOf("") }
+    var issues by remember(api) { mutableStateOf<Map<Long, List<JsonObject>>>(emptyMap()) }
+    var pulls by remember(api) { mutableStateOf<Map<Long, List<PhonePullRequest>>>(emptyMap()) }
     var loading by remember { mutableStateOf(true) }
     var error by remember { mutableStateOf("") }
     var partialErrors by remember { mutableStateOf<List<String>>(emptyList()) }
     var reload by remember { mutableIntStateOf(0) }
 
-    LaunchedEffect(api, state.loaded, reload) {
+    LaunchedEffect(api, state.loaded, state.resourceRevision, reload) {
         loading = true
         error = ""
         partialErrors = emptyList()
-        val issues = mutableMapOf<Long, List<JsonObject>>()
-        val pulls = mutableMapOf<Long, List<PhonePullRequest>>()
-        val failures = mutableListOf<String>()
         try {
             val fetched = coroutineScope {
                 state.meshes.map { mesh -> async { fetchMeshJump(api, mesh) } }.awaitAll()
@@ -169,13 +173,9 @@ fun JumpScreen(
                 vm.report(rejected)
                 return@LaunchedEffect
             }
-            fetched.forEach { result ->
-                result.issues?.let { issues[result.id] = it }
-                result.pulls?.let { pulls[result.id] = it }
-                failures += result.failures
-            }
-            entries = buildJumpEntries(state.meshes, state.nodes, issues, pulls)
-            partialErrors = failures
+            issues = fetched.mapNotNull { result -> result.issues?.let { result.id to it } }.toMap()
+            pulls = fetched.mapNotNull { result -> result.pulls?.let { result.id to it } }.toMap()
+            partialErrors = fetched.flatMap { it.failures }
         } catch (e: CancellationException) {
             throw e
         } catch (e: Exception) {
@@ -185,29 +185,23 @@ fun JumpScreen(
         }
     }
 
-    val results = remember(entries, query) { searchJumpEntries(entries, query) }
+    val entries = remember(state.meshes, state.nodes, issues, pulls) { buildJumpEntries(state.meshes, state.nodes, issues, pulls) }
+    val results = remember(entries, query) { if (query.isBlank()) jumpSuggestions(entries) else searchJumpEntries(entries, query) }
+    val focus = remember { FocusRequester() }
+    LaunchedEffect(Unit) { focus.requestFocus() }
     Column(
-        Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(16.dp),
+        Modifier.fillMaxSize().imePadding().verticalScroll(rememberScrollState()).padding(16.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
-        OutlinedTextField(
-            colors = buildmeshTextFieldColors(),
-            value = query,
-            onValueChange = { query = it },
-            label = { Text("Jump to") },
-            placeholder = { Text("Search meshes, issues, PRs, agents") },
-            singleLine = true,
-            modifier = Modifier.fillMaxWidth().testTag("jump-search"),
-        )
-        if (loading && entries.isEmpty()) Text("Loading…", color = MeshColors.secondary)
+        SearchField(query, { query = it }, label = "Jump to", placeholder = "Search meshes, issues, PRs, agents",
+            modifier = Modifier.fillMaxWidth().focusRequester(focus).testTag("jump-search"))
+        if (loading) Text("Loading issues and pull requests…", color = MeshColors.secondary)
         if (error.isNotEmpty()) {
             Text(error, color = MeshColors.amberStrong)
             MeshTextButton(onClick = { reload++ }) { Text("Retry") }
         }
         partialErrors.forEach { Text(it, color = MeshColors.amberStrong) }
-        if (query.isBlank()) {
-            Text("Type to jump to a mesh, an issue, a pull request or an agent.", color = MeshColors.secondary)
-        } else if (!loading && results.isEmpty()) {
+        if (query.isNotBlank() && !loading && results.isEmpty()) {
             Text("No matches for “${query.trim()}”.", color = MeshColors.secondary)
         }
         results.forEach { entry ->
@@ -229,12 +223,5 @@ fun JumpScreen(
                 }
             }
         }
-        OutlinedButton(
-            colors = buildmeshSecondaryButtonColors(),
-            shape = MaterialTheme.shapes.small,
-            enabled = !loading,
-            onClick = { reload++ },
-            modifier = Modifier.fillMaxWidth(),
-        ) { Text(if (loading) "Refreshing…" else "Refresh") }
     }
 }

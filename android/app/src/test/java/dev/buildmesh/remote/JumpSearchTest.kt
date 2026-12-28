@@ -93,4 +93,10 @@ class DisplayPreferencesTest {
         assertTrue(isLightTheme(ThemeChoice.Light, systemInDarkTheme = true))
         assertFalse(isLightTheme(ThemeChoice.Dark, systemInDarkTheme = false))
     }
+
+    @Test fun beforeTypingTheAgentsComeFirstThenTheMeshes() {
+        fun entry(id: String, category: String) = JumpEntry(id, category, id, "")
+        val entries = listOf(entry("mesh", "mesh"), entry("node", "node"), entry("issue", "issue"), entry("pull", "pull"))
+        assertEquals(listOf("node", "mesh"), jumpSuggestions(entries).map { it.id })
+    }
 }

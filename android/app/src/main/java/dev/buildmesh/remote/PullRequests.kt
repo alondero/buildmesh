@@ -5,6 +5,7 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
@@ -82,13 +83,6 @@ suspend fun BuildmeshApi.squashNodePull(meshId: Long, pr: PhonePullRequest) {
     post("/api/meshes/$meshId/pulls/${pr.number}/merge", buildJsonObject { put("url", pr.url) })
 }
 
-/**
- * The mesh's open pull requests.
- *
- * The list refreshes by pulling down, and the app-bar action stays the
- * shared recovery affordance; a failed read keeps its own Retry, above the
- * fold, so the screen never needs a scroll to recover.
- */
 @Composable
 fun PullRequestsScreen(api: BuildmeshApi, meshId: Long, vm: BuildmeshViewModel, openNode: (Long) -> Unit, focusNumber: Long? = null) {
     val refresh = remember { ListingRefresh() }
@@ -114,20 +108,21 @@ fun PullRequestsPanel(api: BuildmeshApi, meshId: Long, vm: BuildmeshViewModel, n
 @Composable
 private fun OwnedPullRequestsPanel(api: BuildmeshApi, meshId: Long, vm: BuildmeshViewModel, nodeId: Long?, refresh: ListingRefresh, openNode: ((Long) -> Unit)?, focusNumber: Long?) {
     val state by vm.state.collectAsState()
+    var closed by rememberSaveable { mutableStateOf(false) }
     val lifecycle = LocalLifecycleOwner.current.lifecycle
-    var feed by remember { mutableStateOf<PhonePullFeed?>(null) }
+    var feed by remember(closed) { mutableStateOf<PhonePullFeed?>(null) }
     var branch by remember { mutableStateOf("") }
     var error by remember { mutableStateOf("") }
     var confirming by remember { mutableStateOf<PhonePullRequest?>(null) }
     var sharedBranchSpawn by remember { mutableStateOf<SharedBranchPullSpawn?>(null) }
     var merging by remember { mutableStateOf(false) }
-    LaunchedEffect(api, refresh.reload, state.resourceRevision, lifecycle, merging) {
+    LaunchedEffect(api, closed, refresh.reload, state.resourceRevision, lifecycle, merging) {
         if (merging) return@LaunchedEffect
         lifecycle.repeatOnLifecycle(Lifecycle.State.RESUMED) {
             while (true) {
                 try {
                     val currentBranch = if (nodeId == null) "" else api.get("/api/agents/$nodeId/git/branch").obj().text("branch")
-                    val next = pullFeed(api.get("/api/meshes/$meshId/pulls?state=open"))
+                    val next = pullFeed(api.get("/api/meshes/$meshId/pulls?state=${if (closed) "closed" else "open"}"))
                     confirming?.let { previous ->
                         if (currentBranch != branch || next.items.none { it.number == previous.number && it.canMerge && it == previous }) confirming = null
                     }
@@ -158,7 +153,12 @@ private fun OwnedPullRequestsPanel(api: BuildmeshApi, meshId: Long, vm: Buildmes
         }
     }
     Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-        Text(if (nodeId == null) "Open pull requests" else "This node’s pull request", style = MaterialTheme.typography.titleMedium)
+        if (nodeId != null || focusNumber != null) Text(if (nodeId == null) "Open pull requests" else "This node’s pull request", style = MaterialTheme.typography.titleMedium)
+        else Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+            listOf(false to "Open", true to "Closed").forEach { (value, label) ->
+                TabChip(label, closed == value) { if (closed != value) { closed = value; feed = null; error = "" } }
+            }
+        }
         // The failed read's Retry stays at the top of the list, so recovering
         // never depends on scrolling to find a control.
         if (error.isNotEmpty()) Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
@@ -170,17 +170,21 @@ private fun OwnedPullRequestsPanel(api: BuildmeshApi, meshId: Long, vm: Buildmes
         feed?.let { current ->
             if (!current.complete) Text("Showing first ${current.returned}${current.total?.let { " of $it" }.orEmpty()} pull requests. Results are incomplete (${current.reason})." +
                 if (nodeId != null) " This node’s PR may be missing from this list." else "", color = MeshColors.amberStrong)
-            if (allPrs.isEmpty()) Text(if (nodeId == null) "No open pull requests in the returned results." else if (branch.isEmpty()) "The node has no current branch." else "No open pull request found for $branch in the returned results.")
+            if (allPrs.isEmpty()) Text(if (nodeId == null) "No ${if (closed) "closed" else "open"} pull requests in the returned results." else if (branch.isEmpty()) "The node has no current branch." else "No open pull request found for $branch in the returned results.")
             else if (prs.isEmpty() && focusNumber != null) Text("PR #$focusNumber is not in the open results.")
         }
         prs.forEach { pr ->
             Card(colors = CardDefaults.cardColors(containerColor = MeshColors.card)) {
                 Column(Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     Text("PR #${pr.number}: ${pr.title}", style = MaterialTheme.typography.titleMedium)
-                    Text("${pr.head} · ${pr.state} · ${pr.mergeLabel}")
-                    Text("Checks: ${when (pr.checks) { "success" -> "passing"; "failure" -> "failing"; null -> "not reported"; else -> pr.checks }}")
-                    Text("Review: ${pr.review?.replace('_', ' ') ?: "no decision reported"}")
-                    if (openNode != null) SpawnSplitButton(defaultName, options, "PR #${pr.number}", !state.busy && !merging, { start(pr, null) }, { start(pr, it) })
+                    val open = pr.state == "open"
+                    Text(listOf(pr.head, pr.state, if (open) pr.mergeLabel else "").filter { it.isNotEmpty() }.joinToString(" · "), color = MeshColors.secondary)
+                    if (open) {
+                        Text("Checks: ${when (pr.checks) { "success" -> "passing"; "failure" -> "failing"; null -> "not reported"; else -> pr.checks }}",
+                            color = when (pr.checks) { "success" -> MeshColors.greenStrong; "failure", "error" -> MeshColors.redStrong; else -> MeshColors.secondary })
+                        Text("Review: ${pr.review?.replace('_', ' ') ?: "no decision reported"}", color = MeshColors.secondary)
+                    }
+                    if (openNode != null && open) SpawnSplitButton(defaultName, options, "PR #${pr.number}", !state.busy && !merging, { start(pr, null) }, { start(pr, it) })
                     if (pr.url.startsWith("https://")) ExternalLink(pr.url, "Open on GitHub")
                     if (nodeId != null) Button(colors = buildmeshButtonColors(), shape = MaterialTheme.shapes.small, enabled = !state.busy && !merging && pr.canMerge,
                         onClick = { confirming = pr }) { Text(if (merging) "Merging…" else "Squash and merge") }

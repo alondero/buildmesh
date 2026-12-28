@@ -1,24 +1,35 @@
 package dev.buildmesh.remote
 
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.text.selection.DisableSelection
 import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
+import androidx.compose.material.icons.filled.ExpandMore
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalUriHandler
+import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.text.font.FontFamily
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.repeatOnLifecycle
-import kotlinx.coroutines.awaitCancellation
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.awaitCancellation
 import kotlinx.serialization.json.*
 import okhttp3.Headers
 import okhttp3.HttpUrl.Companion.toHttpUrl
@@ -116,7 +127,7 @@ private fun ArchiveResourceScreen(api: BuildmeshApi, meshId: Long, state: Remote
                     Column(Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                         Text(item.text("first_message").ifEmpty { "Archived session" }, style = MaterialTheme.typography.titleMedium)
                         Text(archiveDetail(item, System.currentTimeMillis()), color = MeshColors.secondary)
-                        Button(colors = buildmeshButtonColors(), shape = MaterialTheme.shapes.small, enabled = !state.busy && options.isNotEmpty(), onClick = { selected = item }) { Text("Import and resume") }
+                        Button(colors = buildmeshTonalButtonColors(), shape = MaterialTheme.shapes.small, enabled = !state.busy && options.isNotEmpty(), onClick = { selected = item }) { Text("Import and resume") }
                     }
                 }
             }
@@ -242,7 +253,7 @@ fun ChangesScreen(api: BuildmeshApi, id: Long, vm: BuildmeshViewModel, openFile:
                                 verticalAlignment = Alignment.CenterVertically,
                                 horizontalArrangement = Arrangement.spacedBy(8.dp),
                             ) {
-                                Text(if (expanded) "▾" else "▸", color = MeshColors.muted)
+                                Icon(if (expanded) Icons.Default.ExpandMore else Icons.AutoMirrored.Filled.KeyboardArrowRight, null, tint = MeshColors.muted)
                                 Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
                                     Text(
                                         "${section.label} · $count ${if (count == 1) "file" else "files"}",
@@ -259,7 +270,10 @@ fun ChangesScreen(api: BuildmeshApi, id: Long, vm: BuildmeshViewModel, openFile:
                         items(section.files, key = { changedFileKey(it) }) { entry ->
                             Card(onClick = { openFile(entry.path) }, colors = CardDefaults.cardColors(containerColor = MeshColors.card)) {
                                 Column(Modifier.fillMaxWidth().padding(16.dp)) {
-                                    Text(entry.path, fontFamily = FontFamily.Monospace)
+                                    Text(entry.path.substringAfterLast('/'), fontFamily = FontFamily.Monospace)
+                                    val directory = entry.path.substringBeforeLast('/', "")
+                                    if (directory.isNotEmpty()) Text(directory, style = MaterialTheme.typography.bodySmall,
+                                        fontFamily = FontFamily.Monospace, color = MeshColors.secondary)
                                     Text(changeDetail(entry), color = MeshColors.secondary)
                                 }
                             }
@@ -278,22 +292,46 @@ fun DiffScreen(api: BuildmeshApi, id: Long, file: String, vm: BuildmeshViewModel
     val load by rememberRemote(api, url.encodedPath + "?" + url.encodedQuery, vm, reload, decode = ::parseDiffView)
     val hunks = load.data?.hunks
     val word = load.data?.word
-    LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(12.dp), verticalArrangement = Arrangement.spacedBy(3.dp)) {
-        item { SelectionContainer { Text(file, fontFamily = FontFamily.Monospace) } }
-        if (word != null) item { Text(word, color = MeshColors.secondary) }
-        item { LoadNotice(load) { reload++ } }
-        hunks?.forEach { (hunk, lines) ->
-            item { Text("@@ −${hunk.number("old_start")} +${hunk.number("new_start")} @@", color = MeshColors.accentStrong, fontFamily = FontFamily.Monospace) }
-            items(lines) { line ->
-                val kind = line.text("line_type")
-                val prefix = when (kind) { "add" -> "+"; "remove" -> "−"; else -> " " }
-                SelectionContainer { Text(prefix + line.text("content"), fontFamily = FontFamily.Monospace,
-                    color = when (kind) { "add" -> MeshColors.greenStrong; "remove" -> MeshColors.redStrong; else -> MeshColors.text }) }
+    val digits = hunks.orEmpty().flatMap { it.second }.maxOfOrNull { lineNumber(it) }?.toString()?.length ?: 1
+    val gutter = with(LocalDensity.current) { (digits * 8 + 8).sp.toDp() }
+    val blocks = remember(hunks) { hunks?.map { (hunk, lines) -> hunk to lines.chunked(DiffBlockLines) } }
+    Box(Modifier.fillMaxSize()) {
+        LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(vertical = 12.dp)) {
+            item { SelectionContainer { Text(file, fontFamily = FontFamily.Monospace, modifier = Modifier.padding(horizontal = 12.dp, vertical = 4.dp)) } }
+            if (word != null) item { Text(word, color = MeshColors.secondary, modifier = Modifier.padding(horizontal = 12.dp)) }
+            item { LoadNotice(load) { reload++ } }
+            blocks?.forEach { (hunk, parts) ->
+                item {
+                    Text("@@ −${hunk.number("old_start")} +${hunk.number("new_start")} @@", color = MeshColors.accentStrong, fontFamily = FontFamily.Monospace,
+                        style = MaterialTheme.typography.bodySmall, modifier = Modifier.fillMaxWidth().background(MeshColors.surface).padding(horizontal = 12.dp, vertical = 6.dp))
+                }
+                items(parts) { lines -> SelectionContainer { Column { lines.forEach { line -> DiffLine(line, gutter) } } } }
+            }
+            if (hunks != null && hunks.isEmpty()) item {
+                CenterNote(message = if (word == "binary") "Binary file changed — no text diff to show." else "No diff is available for this file.")
             }
         }
-        if (hunks != null && hunks.isEmpty()) item {
-            CenterNote(message = if (word == "binary") "Binary file changed — no text diff to show." else "No diff is available for this file.")
+    }
+}
+
+private const val DiffBlockLines = 100
+
+internal fun lineNumber(line: JsonObject): Long = line.number(if (line.text("line_type") == "remove") "old_num" else "new_num")
+
+@Composable
+private fun DiffLine(line: JsonObject, gutter: Dp) {
+    val kind = line.text("line_type")
+    val prefix = when (kind) { "add" -> "+"; "remove" -> "−"; else -> " " }
+    val tint = when (kind) { "add" -> MeshColors.green.copy(alpha = 0.15f); "remove" -> MeshColors.red.copy(alpha = 0.15f); else -> Color.Transparent }
+    val style = MaterialTheme.typography.bodySmall.copy(fontFamily = FontFamily.Monospace)
+    Row(Modifier.fillMaxWidth().background(tint).padding(end = 12.dp, top = 1.dp, bottom = 1.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        DisableSelection {
+            Text(lineNumber(line).takeIf { it > 0 }?.toString().orEmpty(), style = style, color = MeshColors.muted, textAlign = TextAlign.End,
+                maxLines = 1, softWrap = false, modifier = Modifier.width(gutter).clearAndSetSemantics {})
         }
+        Text(prefix + line.text("content"), style = style, modifier = Modifier.weight(1f),
+            color = when (kind) { "add" -> MeshColors.greenStrong; "remove" -> MeshColors.redStrong; else -> MeshColors.text })
+        Text("\n", fontSize = 1.sp, lineHeight = 1.sp, modifier = Modifier.align(Alignment.Bottom).requiredHeight(1.dp).clearAndSetSemantics {})
     }
 }
 

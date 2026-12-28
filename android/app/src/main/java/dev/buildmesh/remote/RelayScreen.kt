@@ -19,6 +19,8 @@ import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.isImeVisible
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.sizeIn
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.wrapContentHeight
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
@@ -39,6 +41,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.VerticalDivider
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -108,18 +111,33 @@ fun RelayScreen(
 
     BoxWithConstraints(Modifier.fillMaxSize().testTag("relay")) {
         val short = maxHeight < SHORT_SCREEN
+        val layout = LocalWindowLayout.current
+        val beside = maxWidth >= if (short) 560.dp else 760.dp
+        val overviewWidth = layout.leadingPane(maxWidth * 0.4f, NavigationRailWidth)
         val overviewHeight = maxHeight * if (short) 0.25f else 0.4f
+        val overview: @Composable (Modifier) -> Unit = { modifier ->
+            RelayOverview(state, desktopNow, modifier, places, links, relay) { draft, focus ->
+                relay.writeDraft(draft)
+                if (focus) composerFocus.requestFocus()
+            }
+        }
         Column(Modifier.fillMaxSize().imePadding()) {
             if (!WindowInsets.isImeVisible) {
                 RelayFilters(state, meshFilter, places, relay)
-                RelayOverview(state, desktopNow, overviewHeight, places, links, relay) { draft, focus ->
-                    relay.writeDraft(draft)
-                    if (focus) composerFocus.requestFocus()
+                if (!beside) {
+                    overview(Modifier.fillMaxWidth().heightIn(max = overviewHeight))
+                    if (relayHasOverview(state)) HorizontalDivider(color = MeshColors.borderSubtle)
                 }
             }
-            RelayTimeline(state, meshFilter, places, links, relay, Modifier.weight(1f))
+            Row(Modifier.weight(1f)) {
+                if (beside && relayHasOverview(state) && !(short && WindowInsets.isImeVisible)) {
+                    overview(Modifier.width(overviewWidth).fillMaxHeight())
+                    VerticalDivider(color = MeshColors.borderSubtle)
+                }
+                RelayTimeline(state, meshFilter, places, links, relay, Modifier.weight(1f))
+            }
             HorizontalDivider(color = MeshColors.borderSubtle)
-            RelayComposer(state, world, relay, composerFocus, if (short) 1 else 2, runCommand)
+            RelayComposer(state, world, relay, composerFocus, short, runCommand)
         }
     }
 }
@@ -200,20 +218,23 @@ private fun RetryLine(message: String, tag: String, onRetry: () -> Unit) {
     }
 }
 
+private fun relayHasOverview(state: RelayState): Boolean = state.rollupError.isNotEmpty() ||
+    state.rollup?.let { it.needsYou.isNotEmpty() || it.stalled.isNotEmpty() || it.working.isNotEmpty() } == true
+
 @Composable
 private fun RelayOverview(
     state: RelayState,
     now: Long,
-    height: Dp,
+    modifier: Modifier,
     places: RelayPlaces,
     links: RelayLinks,
     relay: RelayController,
     draft: (text: String, focus: Boolean) -> Unit,
 ) {
     val rollup = state.rollup
-    if (state.rollupError.isEmpty() && (rollup == null || (rollup.needsYou.isEmpty() && rollup.stalled.isEmpty() && rollup.working.isEmpty()))) return
+    if (!relayHasOverview(state)) return
     Column(
-        Modifier.fillMaxWidth().heightIn(max = height).verticalScroll(rememberScrollState())
+        modifier.verticalScroll(rememberScrollState())
             .padding(horizontal = 12.dp, vertical = 6.dp).testTag("relay-overview"),
         verticalArrangement = Arrangement.spacedBy(6.dp),
     ) {
@@ -225,7 +246,6 @@ private fun RelayOverview(
         rollup?.stalled?.forEach { UrgentCard(it, false, now, places, links, draft) }
         if (rollup != null && rollup.working.isNotEmpty()) RelayWorking(state, rollup.working, now, places, links, relay::toggleWorking)
     }
-    HorizontalDivider(color = MeshColors.borderSubtle)
 }
 
 @Composable
@@ -490,7 +510,7 @@ private fun RelayComposer(
     world: RoutingWorld,
     relay: RelayController,
     focus: FocusRequester,
-    minLines: Int,
+    short: Boolean,
     runCommand: (RelayCommand) -> String,
 ) {
     var field by remember { mutableStateOf(TextFieldValue(state.draft, TextRange(state.draft.length))) }
@@ -529,7 +549,15 @@ private fun RelayComposer(
                 modifier = Modifier.heightIn(max = 120.dp).verticalScroll(rememberScrollState()).testTag("relay-composer-notice"),
             )
         }
-        OutlinedTextField(
+        val send: @Composable () -> Unit = {
+            Button(
+                onClick = { relay.send(world, runCommand = runCommand) },
+                enabled = !state.sending && route != ComposerRoute.Empty,
+                colors = buildmeshButtonColors(),
+                shape = MaterialTheme.shapes.small,
+            ) { Text(if (state.sending) "Sending…" else "Send") }
+        }
+        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) { OutlinedTextField(
             value = field,
             onValueChange = { next ->
                 val edited = next.text != field.text
@@ -538,14 +566,16 @@ private fun RelayComposer(
             },
             enabled = !state.sending,
             placeholder = { Text("Ask Companion, @mesh, @mesh/node, or / for commands", style = MaterialTheme.typography.bodyMedium, color = MeshColors.muted) },
-            minLines = minLines,
-            maxLines = 6,
+            minLines = if (short) 1 else 2,
+            maxLines = if (short) 2 else 6,
             colors = buildmeshTextFieldColors(),
             shape = MaterialTheme.shapes.medium,
-            modifier = Modifier.fillMaxWidth().focusRequester(focus).onFocusChanged { focused = it.isFocused }
+            modifier = Modifier.weight(1f).focusRequester(focus).onFocusChanged { focused = it.isFocused }
                 .semantics { contentDescription = "Message Relay" }.testTag("relay-composer"),
         )
-        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            if (short) send()
+        }
+        if (!short || route != ComposerRoute.Empty) Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             Text(
                 composerHint(route),
                 style = MaterialTheme.typography.labelSmall,
@@ -554,12 +584,7 @@ private fun RelayComposer(
                 overflow = TextOverflow.Ellipsis,
                 modifier = Modifier.weight(1f).testTag("relay-composer-hint"),
             )
-            Button(
-                onClick = { relay.send(world, runCommand = runCommand) },
-                enabled = !state.sending && route != ComposerRoute.Empty,
-                colors = buildmeshButtonColors(),
-                shape = MaterialTheme.shapes.small,
-            ) { Text(if (state.sending) "Sending…" else "Send") }
+            if (!short) send()
         }
     }
 }

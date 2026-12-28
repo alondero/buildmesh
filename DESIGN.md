@@ -1346,7 +1346,8 @@ action button on either client.
   mesh is in the shared More sheet: `New blank node` (when a terminal launch
   is available), pull requests, archive, GitHub Issues, plus Android's
   `Channel`. An action appears in one place; the wide Android split pane uses
-  the same sheet.
+  the same sheet. On Android the spawn button shows only its **+** in a list
+  narrower than 480dp, so the mesh name keeps the row.
 - **Node row.** Leads with the status mark the desktop draws for that status
   (`StatusGlyph`, the same shapes as `NodeStatusGlyph`); the second line says
   the status in words, then the branch. The mesh name appears only on rows
@@ -1355,9 +1356,11 @@ action button on either client.
   drawables generated from that registry.
 - **Node detail.** The app bar names the agent once, with its status beneath.
   A waiting request (`Agent request`, suggested answers) comes first; otherwise
-  the "Right now" glance leads. Agent controls follow, then the actions: the
-  primary `Open terminal` takes a full row, secondary buttons share the next,
-  and Circuit run and pull request panels follow. The reply composer is pinned
+  the "Right now" glance leads. In the browser agent controls follow, then the
+  actions; Android puts the actions first, because opening the terminal is what
+  the screen is most often for. The primary `Open terminal` takes a full row,
+  secondary buttons share the next, and Circuit run and pull request panels
+  follow. On Android a Circuit run that needs you moves up beside the request. The reply composer is pinned
   under the scrolling page with one accent-filled Send button; when the agent
   is busy or the screen is not accepting a reply, the composer stays visible
   and disabled with the copy "Available when Ready". When the node says
@@ -1378,7 +1381,7 @@ action button on either client.
   Compose buttons) are a tonal fill (`--surface-2`) with a hairline border and
   a neutral label; the compact **New agent** spawn control on a mesh heading is
   tonal for the same reason, because the Capture destination carries the bar's
-  one accent fill.
+  one accent fill. On Android so is every button a list repeats on each row.
 - **Icons.** `src/mobile/icons.tsx`: one 24-unit stroke set in `currentColor`.
   New icons come from it: Unicode symbols change weight and baseline with the
   platform font. A few older screens (the changes, archive and terminal
@@ -1430,10 +1433,23 @@ Titled `CenterNote` copy is shared across the list states:
 Client-specific states stay named here rather than growing a second IA:
 
 - **Android wide window.** At 600dp and wider the bottom bar becomes a rail
-  and Agents shows `MeshDirectory` beside `MeshWork` for the selected mesh,
-  keeping the list and the selected mesh's agents on screen; the phone home
-  remains `AgentsHome`. Both panes use the shared headings, rows, and More
-  sheet.
+  and Agents shows `MeshDirectory` beside `AgentsHome`. The directory opens on
+  `All meshes`, so what needs you is on the first screen, and a mesh narrows
+  the list beside it. From 840dp, or across a half-opened fold, an opened agent
+  keeps the agent list beside it. A pane ends at the fold's hinge. Text and form
+  columns stop at 760dp.
+- **Android short window.** A phone held sideways has less than 480dp of
+  height. The app bar is 48dp and gives way to the keyboard, controls that
+  would stack share one scrolling row, a composer keeps Send beside its field,
+  and content stays clear of the camera cutout. Relay moves what needs you
+  beside its timeline instead of above it.
+- **Android terminal keys.** An upright phone shows them in two rows, so the
+  arrows and Enter need no scroll; a short window or an open keyboard gets one
+  scrolling row. The terminal has no toolbar of its own: Copy text, text size
+  and Reconnect are in the app bar's menu.
+- **Android long press.** Holding an agent row opens its next steps (terminal,
+  changes, pull request, copy branch name, close). Each has a
+  counterpart on the agent's own screen, where the branch name is selectable text.
 - **Android stale workspace.** When the desktop cannot be reached, the app bar's
   second line says `Desktop unreachable · updated 3m ago` in amber,
   or `Unreachable · 3m ago` where that does not fit. It stays after the error notice is dismissed and clears on the next read. With nothing

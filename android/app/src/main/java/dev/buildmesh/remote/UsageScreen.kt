@@ -44,6 +44,8 @@ private fun usageTime(value: String): String = runCatching {
         .withLocale(Locale.getDefault()).withZone(ZoneId.systemDefault()).format(Instant.parse(value))
 }.getOrDefault(value)
 
+private val UsageColumnsMinWidth = 640.dp
+
 /**
  * The desktop's provider usage meters.
  *
@@ -104,7 +106,16 @@ fun UsageScreen(api: BuildmeshApi, vm: BuildmeshViewModel) {
                     if (loading) CenterNote(message = "Loading usage…")
                     else CenterNote("Could not load usage", "Pull down or tap the refresh icon to try again.")
                 } else if (rows!!.isEmpty()) CenterNote("No usage meters available", "Enable providers and sign in on the desktop.")
-                rows.orEmpty().forEach { UsageCard(it) }
+                BoxWithConstraints {
+                    val columns = if (maxWidth >= UsageColumnsMinWidth && rows.orEmpty().size > 1) 2 else 1
+                    Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                        repeat(columns) { column ->
+                            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                                rows.orEmpty().filterIndexed { index, _ -> index % columns == column }.forEach { UsageCard(it) }
+                            }
+                        }
+                    }
+                }
             }
         }
     }

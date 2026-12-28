@@ -2,21 +2,20 @@ package dev.buildmesh.remote
 
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
-import androidx.compose.ui.semantics.Role
-import androidx.compose.ui.draw.clip
-import androidx.compose.foundation.layout.sizeIn
-import androidx.compose.foundation.layout.heightIn
-import androidx.compose.foundation.layout.imePadding
-import androidx.compose.foundation.layout.BoxScope
-import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.layout.BoxScope
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.imePadding
+import androidx.compose.foundation.layout.sizeIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.ExpandLess
@@ -25,11 +24,13 @@ import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.TextRange
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.TextFieldValue
@@ -38,15 +39,15 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
+import java.text.SimpleDateFormat
+import java.util.Date
+import java.util.Locale
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
-import java.text.SimpleDateFormat
-import java.util.Date
-import java.util.Locale
 
 private const val DIGEST_AWAY_MS = 10 * 60_000L
 private const val HOUR_MS = 60 * 60_000L
@@ -118,7 +119,9 @@ private fun emptyText(view: ChatView, viewNode: JsonObject?, fallback: MentionTa
     ChatView.All -> "Start the conversation with Companion. New nodes will report here as they work."
 }
 
-@OptIn(ExperimentalMaterial3Api::class)
+private val CHANNEL_ROOMY_HEIGHT = 560.dp
+
+@OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
 @Composable
 fun MeshChatScreen(
     backend: ChatBackend,
@@ -354,7 +357,9 @@ fun MeshChatScreen(
     }
 
     Column(Modifier.fillMaxSize().background(MeshColors.background).imePadding().testTag("mesh-chat")) {
-        ChatHeader(
+        val short = LocalWindowLayout.current.height < CHANNEL_ROOMY_HEIGHT
+        val typing = short && WindowInsets.isImeVisible
+        val headerItems: @Composable RowScope.() -> Unit = { ChatHeaderItems(
             nodeCount = members.size,
             working = working,
             waitingCount = waiting.size,
@@ -372,17 +377,27 @@ fun MeshChatScreen(
             },
             onNeedsYou = { view = ChatView.Attention },
             onTeam = { rosterOpen = true },
-        )
-        ChatTabs(
+        ) }
+        val tabs: @Composable RowScope.() -> Unit = { ChatTabItems(
             view = view,
             waitingCount = waiting.size,
             memberName = if (view == ChatView.Companion) "Companion" else viewNode?.text("name"),
             onSelect = { view = it },
             onCloseMember = { view = ChatView.All },
-        )
+        ) }
+        if (!short) {
+            FlowRow(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp), Arrangement.spacedBy(10.dp),
+                itemVerticalAlignment = Alignment.CenterVertically) { headerItems() }
+            FlowRow(Modifier.fillMaxWidth().padding(horizontal = 12.dp), Arrangement.spacedBy(4.dp),
+                itemVerticalAlignment = Alignment.CenterVertically) { tabs() }
+        } else if (!typing) {
+            Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(horizontal = 12.dp),
+                Arrangement.spacedBy(8.dp), Alignment.CenterVertically) { tabs(); headerItems() }
+        }
         val currentRange = digestRange
-        if (digestVisible && digest != null && currentRange != null) {
+        if (digestVisible && digest != null && currentRange != null && !typing) {
             DigestPanel(
+                modifier = if (short) Modifier.heightIn(max = 140.dp) else Modifier,
                 digest = digest,
                 range = currentRange,
                 ranges = ranges,
@@ -448,7 +463,8 @@ fun MeshChatScreen(
             matches = matches,
             error = error,
             notice = if (companionBusy && ownTask == null && needsCompanion) "Companion is busy with another request." else "",
-            quickAsks = draft.isEmpty() && !companionBusy && (view == ChatView.All || view == ChatView.Companion),
+            quickAsks = draft.isEmpty() && !companionBusy && (view == ChatView.All || view == ChatView.Companion) && !short,
+            short = short,
             onQuickAsk = { send(it) },
             onPick = { pick(it) },
             onSend = { send() },
@@ -486,7 +502,7 @@ internal fun TapTarget(
 }
 
 @Composable
-private fun ChatHeader(
+private fun ChatHeaderItems(
     nodeCount: Int,
     working: Int,
     waitingCount: Int,
@@ -497,83 +513,71 @@ private fun ChatHeader(
     onNeedsYou: () -> Unit,
     onTeam: () -> Unit,
 ) {
-    FlowRow(
-        modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp),
-        horizontalArrangement = Arrangement.spacedBy(10.dp),
-        itemVerticalAlignment = Alignment.CenterVertically,
-    ) {
-        Text("$nodeCount ${if (nodeCount == 1) "node" else "nodes"}", style = MaterialTheme.typography.labelSmall, color = MeshColors.secondary)
-        if (working > 0) {
-            Row(horizontalArrangement = Arrangement.spacedBy(4.dp), verticalAlignment = Alignment.CenterVertically) {
-                Box(Modifier.size(8.dp).background(MeshColors.status("running"), CircleShape))
-                Text("$working working", style = MaterialTheme.typography.labelSmall, color = MeshColors.secondary)
-            }
+    Text("$nodeCount ${if (nodeCount == 1) "node" else "nodes"}", style = MaterialTheme.typography.labelSmall, color = MeshColors.secondary)
+    if (working > 0) {
+        Row(horizontalArrangement = Arrangement.spacedBy(4.dp), verticalAlignment = Alignment.CenterVertically) {
+            Box(Modifier.size(8.dp).background(MeshColors.status("running"), CircleShape))
+            Text("$working working", style = MaterialTheme.typography.labelSmall, color = MeshColors.secondary)
         }
-        if (waitingCount > 0) {
-            TapTarget(onNeedsYou) {
-                Surface(
-                    color = MeshColors.amber.copy(alpha = 0.10f),
-                    shape = MaterialTheme.shapes.small,
-                    border = BorderStroke(1.dp, MeshColors.attentionRing),
-                ) {
-                    Text(
-                        "$waitingCount ${if (waitingCount == 1) "needs you" else "need you"}",
-                        style = MaterialTheme.typography.labelSmall,
-                        color = MeshColors.amberStrong,
-                        modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp),
-                    )
-                }
-            }
-        }
-        if (openPrCount > 0) {
-            Text(
-                "$openPrCount open ${if (openPrCount == 1) "pull request" else "pull requests"}",
-                style = MaterialTheme.typography.labelSmall,
-                color = MeshColors.secondary,
-            )
-        }
-        if (mergedToday > 0) Text("$mergedToday merged today", style = MaterialTheme.typography.labelSmall, color = MeshColors.greenStrong)
-        MeshTextButton(onClick = onTeam, contentPadding = PaddingValues(horizontal = 8.dp, vertical = 2.dp)) { Text("Team") }
-        OutlinedButton(
-            onClick = onToggleDigest,
-            colors = buildmeshSecondaryButtonColors(),
-            border = BorderStroke(1.dp, if (digestVisible) MeshColors.borderStrong else MeshColors.borderDefault),
-            shape = MaterialTheme.shapes.small,
-            contentPadding = PaddingValues(horizontal = 10.dp, vertical = 2.dp),
-        ) { Text("Recap") }
     }
-}
-
-@Composable
-private fun ChatTabs(view: ChatView, waitingCount: Int, memberName: String?, onSelect: (ChatView) -> Unit, onCloseMember: () -> Unit) {
-    FlowRow(
-        modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp),
-        horizontalArrangement = Arrangement.spacedBy(4.dp),
-        itemVerticalAlignment = Alignment.CenterVertically,
-    ) {
-        TabChip("Activity", view == ChatView.All) { onSelect(ChatView.All) }
-        TabChip("Needs you", view == ChatView.Attention, waitingCount) { onSelect(ChatView.Attention) }
-        TabChip("Pull requests", view == ChatView.Prs) { onSelect(ChatView.Prs) }
-        if (memberName != null) {
-            Row(verticalAlignment = Alignment.CenterVertically) {
+    if (waitingCount > 0) {
+        TapTarget(onNeedsYou) {
+            Surface(
+                color = MeshColors.amber.copy(alpha = 0.10f),
+                shape = MaterialTheme.shapes.small,
+                border = BorderStroke(1.dp, MeshColors.attentionRing),
+            ) {
                 Text(
-                    memberName,
-                    style = MaterialTheme.typography.labelMedium,
-                    color = MeshColors.text,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                    modifier = Modifier.padding(start = 8.dp).weight(1f, fill = false),
+                    "$waitingCount ${if (waitingCount == 1) "needs you" else "need you"}",
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MeshColors.amberStrong,
+                    modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp),
                 )
-                IconButton(onClick = onCloseMember) {
-                    Icon(Icons.Default.Close, "Back to all activity", tint = MeshColors.secondary)
-                }
+            }
+        }
+    }
+    if (openPrCount > 0) {
+        Text(
+            "$openPrCount open ${if (openPrCount == 1) "pull request" else "pull requests"}",
+            style = MaterialTheme.typography.labelSmall,
+            color = MeshColors.secondary,
+        )
+    }
+    if (mergedToday > 0) Text("$mergedToday merged today", style = MaterialTheme.typography.labelSmall, color = MeshColors.greenStrong)
+    MeshTextButton(onClick = onTeam, contentPadding = PaddingValues(horizontal = 8.dp, vertical = 2.dp)) { Text("Team") }
+    OutlinedButton(
+        onClick = onToggleDigest,
+        colors = buildmeshSecondaryButtonColors(),
+        border = BorderStroke(1.dp, if (digestVisible) MeshColors.borderStrong else MeshColors.borderDefault),
+        shape = MaterialTheme.shapes.small,
+        contentPadding = PaddingValues(horizontal = 10.dp, vertical = 2.dp),
+    ) { Text("Recap") }
+}
+
+@Composable
+private fun ChatTabItems(view: ChatView, waitingCount: Int, memberName: String?, onSelect: (ChatView) -> Unit, onCloseMember: () -> Unit) {
+    TabChip("Activity", view == ChatView.All) { onSelect(ChatView.All) }
+    TabChip("Needs you", view == ChatView.Attention, waitingCount) { onSelect(ChatView.Attention) }
+    TabChip("Pull requests", view == ChatView.Prs) { onSelect(ChatView.Prs) }
+    if (memberName != null) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Text(
+                memberName,
+                style = MaterialTheme.typography.labelMedium,
+                color = MeshColors.text,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.padding(start = 8.dp).widthIn(max = 200.dp),
+            )
+            IconButton(onClick = onCloseMember) {
+                Icon(Icons.Default.Close, "Back to all activity", tint = MeshColors.secondary)
             }
         }
     }
 }
 
 @Composable
-private fun TabChip(label: String, selected: Boolean, count: Int = 0, onClick: () -> Unit) {
+internal fun TabChip(label: String, selected: Boolean, count: Int = 0, onClick: () -> Unit) {
     Box(
         Modifier.selectable(selected = selected, role = Role.Tab, onClick = onClick).sizeIn(minWidth = 48.dp, minHeight = 48.dp),
         contentAlignment = Alignment.Center,
@@ -593,6 +597,7 @@ private fun TabChip(label: String, selected: Boolean, count: Int = 0, onClick: (
 
 @Composable
 private fun DigestPanel(
+    modifier: Modifier,
     digest: ChatDigest,
     range: DigestRange,
     ranges: List<DigestRangeOption>,
@@ -605,8 +610,8 @@ private fun DigestPanel(
     val title = if (range == DigestRange.Away) "While you were away · ${describeSpan(now - digest.since)}"
     else ranges.firstOrNull { it.range == range }?.label.orEmpty()
     val circuitRuns = digest.circuits.completed + digest.circuits.failed + digest.circuits.cancelled
-    Surface(color = MeshColors.surface, modifier = Modifier.fillMaxWidth().testTag("mesh-chat-digest")) {
-        Column(Modifier.padding(horizontal = 16.dp, vertical = 10.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+    Surface(color = MeshColors.surface, modifier = modifier.fillMaxWidth().testTag("mesh-chat-digest")) {
+        Column(Modifier.verticalScroll(rememberScrollState()).padding(horizontal = 16.dp, vertical = 10.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                 Text(title, style = MaterialTheme.typography.titleSmall, color = MeshColors.text)
                 Spacer(Modifier.weight(1f))
@@ -1027,6 +1032,7 @@ private fun ChatComposer(
     error: String,
     notice: String,
     quickAsks: Boolean,
+    short: Boolean,
     onQuickAsk: (String) -> Unit,
     onPick: (MentionTarget) -> Unit,
     onSend: () -> Unit,
@@ -1073,18 +1079,30 @@ private fun ChatComposer(
                 }
             }
         }
-        OutlinedTextField(
-            value = draft,
-            onValueChange = onDraft,
-            enabled = !sending,
-            placeholder = { Text(placeholder, style = MaterialTheme.typography.bodyMedium, color = MeshColors.muted) },
-            minLines = 2,
-            maxLines = 6,
-            colors = buildmeshTextFieldColors(),
-            shape = MaterialTheme.shapes.medium,
-            modifier = Modifier.fillMaxWidth().testTag("mesh-chat-composer").onFocusChanged { onFocus(it.isFocused) },
-        )
-        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        val sendButton: @Composable () -> Unit = {
+            Button(
+                onClick = onSend,
+                enabled = canSend,
+                colors = buildmeshButtonColors(),
+                shape = MaterialTheme.shapes.small,
+                contentPadding = PaddingValues(horizontal = 16.dp, vertical = 6.dp),
+            ) { Text(if (sending) "Sending…" else "Send") }
+        }
+        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            OutlinedTextField(
+                value = draft,
+                onValueChange = onDraft,
+                enabled = !sending,
+                placeholder = { Text(placeholder, style = MaterialTheme.typography.bodyMedium, color = MeshColors.muted) },
+                minLines = if (short) 1 else 2,
+                maxLines = if (short) 2 else 6,
+                colors = buildmeshTextFieldColors(),
+                shape = MaterialTheme.shapes.medium,
+                modifier = Modifier.weight(1f).testTag("mesh-chat-composer").onFocusChanged { onFocus(it.isFocused) },
+            )
+            if (short) sendButton()
+        }
+        if (!short || draft.text.isNotBlank()) Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             Row(modifier = Modifier.weight(1f), horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
                 Text("To", style = MaterialTheme.typography.labelSmall, color = MeshColors.secondary)
                 if (tagged.isEmpty()) {
@@ -1110,13 +1128,7 @@ private fun ChatComposer(
                     }
                 }
             }
-            Button(
-                onClick = onSend,
-                enabled = canSend,
-                colors = buildmeshButtonColors(),
-                shape = MaterialTheme.shapes.small,
-                contentPadding = PaddingValues(horizontal = 16.dp, vertical = 6.dp),
-            ) { Text(if (sending) "Sending…" else "Send") }
+            if (!short) sendButton()
         }
     }
 }

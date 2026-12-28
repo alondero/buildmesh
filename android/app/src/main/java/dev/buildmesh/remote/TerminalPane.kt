@@ -3,18 +3,18 @@ package dev.buildmesh.remote
 import android.annotation.SuppressLint
 import android.content.ActivityNotFoundException
 import android.content.Intent
+import android.view.KeyEvent
 import android.webkit.JavascriptInterface
 import android.webkit.WebResourceRequest
 import android.webkit.WebResourceResponse
 import android.webkit.WebView
 import android.webkit.WebViewClient
-import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.outlined.Notes
 import androidx.compose.material.icons.outlined.Keyboard
 import androidx.compose.material.icons.outlined.KeyboardHide
 import androidx.compose.material3.*
@@ -24,14 +24,15 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.graphics.toArgb
+import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.input.KeyboardCapitalization
 import androidx.compose.ui.text.style.TextAlign
-import androidx.compose.ui.graphics.toArgb
-import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.platform.LocalDensity
-import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
@@ -46,6 +47,7 @@ import java.util.Base64
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
+import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.put
 
@@ -72,7 +74,7 @@ internal suspend fun awaitTerminalOpeningStall(ready: () -> Boolean, status: () 
 @SuppressLint("SetJavaScriptEnabled")
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-fun TerminalPane(api: BuildmeshApi, nodeId: Long, vm: BuildmeshViewModel) {
+fun TerminalPane(api: BuildmeshApi, nodeId: Long, vm: BuildmeshViewModel, tools: TerminalTools = remember { TerminalTools() }) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope { Dispatchers.Main.immediate }
     val lifecycle = LocalLifecycleOwner.current.lifecycle
@@ -100,6 +102,7 @@ fun TerminalPane(api: BuildmeshApi, nodeId: Long, vm: BuildmeshViewModel) {
     val view = remember(nodeId) { WebView(context) }
     val lightTheme = LocalLightTheme.current
     val currentLightTheme = rememberUpdatedState(lightTheme)
+    val textSize = LocalDisplaySettings.current.terminalTextSize
     // Bumped when a modifier is armed or consumed, including by a key the
     // keyboard commits, so the row redraws the chord it will send next.
     val modifierGeneration = remember(nodeId) { mutableIntStateOf(0) }
@@ -205,6 +208,9 @@ fun TerminalPane(api: BuildmeshApi, nodeId: Long, vm: BuildmeshViewModel) {
     LaunchedEffect(ready, lightTheme) {
         if (ready) view.evaluateJavascript("window.buildmeshTheme($lightTheme)", null)
     }
+    LaunchedEffect(ready, textSize) {
+        if (ready) view.evaluateJavascript("window.buildmeshFontSize($textSize)", null)
+    }
 
     val connected = status == "Connected"
     val takesInput = terminalTakesInput(connected, node())
@@ -219,6 +225,24 @@ fun TerminalPane(api: BuildmeshApi, nodeId: Long, vm: BuildmeshViewModel) {
         if (!ready && awaitTerminalOpeningStall({ ready }, { status })) openingTimedOut = true
     }
 
+    fun reconnect() {
+        socket.stop()
+        if (ready) socket.start() else {
+            openingTimedOut = false
+            openingAttempt.intValue++
+            view.reload()
+        }
+    }
+    DisposableEffect(tools, view, socket, ready) {
+        tools.reconnect = ::reconnect
+        tools.readText = if (!ready) null else ({ onText ->
+            view.evaluateJavascript("window.buildmeshText($TERMINAL_COPY_LINES)") { result ->
+                onText(runCatching { Json.decodeFromString<String>(result) }.getOrDefault(""))
+            }
+        })
+        onDispose { tools.reconnect = null; tools.readText = null }
+    }
+
     val processNotice: @Composable (String) -> Unit = { error ->
         node()?.takeIf(::terminalHasNoProcess)?.let { NoProcessNotice(it, state, error) { vm.restartNode(nodeId) } }
     }
@@ -226,41 +250,6 @@ fun TerminalPane(api: BuildmeshApi, nodeId: Long, vm: BuildmeshViewModel) {
     var paneHeight by remember { mutableIntStateOf(0) }
     val bandMaxHeight = if (paneHeight == 0) 240.dp else with(LocalDensity.current) { (paneHeight / 2).toDp() }
     Column(Modifier.fillMaxSize().imePadding().onSizeChanged { paneHeight = it.height }) {
-        Row(
-            Modifier.fillMaxWidth().heightIn(min = 48.dp).padding(horizontal = 12.dp),
-            horizontalArrangement = if (connected) Arrangement.End else Arrangement.SpaceBetween,
-        ) {
-            if (!connected && status.isNotEmpty()) {
-                val faulted = status.startsWith("Disconnected") || status == "Reconnecting…"
-                Text(status, style = MaterialTheme.typography.labelMedium,
-                    color = if (faulted) MeshColors.amberStrong else MeshColors.secondary,
-                    modifier = Modifier.semantics { stateDescription = status })
-            }
-            Row {
-                // Appears only while the user is reading back through the
-                // scrollback: the phone has no wheel, so the live tail is
-                // otherwise out of reach. It lives in the app bar rather than
-                // over the terminal because an `AndroidView` is a real View —
-                // it draws above, and takes the touch before, any Compose
-                // content that overlaps it.
-                if (!liveTail) {
-                    MeshTextButton(onClick = { view.evaluateJavascript("window.buildmeshScrollToBottom()", null) }) { Text("Latest") }
-                }
-                if (failed || openingTimedOut) {
-                    MeshTextButton(onClick = {
-                        if (openingTimedOut) {
-                            openingTimedOut = false
-                            openingAttempt.intValue++
-                            socket.stop()
-                            view.reload()
-                        } else {
-                            socket.stop()
-                            socket.start()
-                        }
-                    }) { Text("Reconnect") }
-                }
-            }
-        }
         SemanticTurnBand(request, reply, maxHeight = bandMaxHeight)
         processNotice("")
         if (connected) {
@@ -268,7 +257,14 @@ fun TerminalPane(api: BuildmeshApi, nodeId: Long, vm: BuildmeshViewModel) {
                 .semantics { stateDescription = status }
                 .onSizeChanged { viewport = it })
         } else {
-            Box(Modifier.fillMaxWidth().weight(1f), contentAlignment = Alignment.Center) {
+            Column(Modifier.fillMaxWidth().weight(1f).verticalScroll(rememberScrollState()).padding(horizontal = 32.dp, vertical = 8.dp),
+                horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(8.dp, Alignment.CenterVertically)) {
+                if (status.isNotEmpty()) {
+                    val faulted = status.startsWith("Disconnected") || status == "Reconnecting…"
+                    Text(status, style = MaterialTheme.typography.titleSmall, textAlign = TextAlign.Center,
+                        color = if (faulted) MeshColors.amberStrong else MeshColors.secondary,
+                        modifier = Modifier.semantics { stateDescription = status })
+                }
                 Text(
                     when {
                         status.startsWith("Disconnected") -> "The terminal is not connected. Reconnect to try again."
@@ -277,45 +273,25 @@ fun TerminalPane(api: BuildmeshApi, nodeId: Long, vm: BuildmeshViewModel) {
                         else -> "Opening the terminal…"
                     },
                     style = MaterialTheme.typography.bodyMedium,
-                    color = if (failed) MeshColors.secondary else MeshColors.muted,
+                    color = MeshColors.secondary,
                     textAlign = TextAlign.Center,
-                    modifier = Modifier.padding(horizontal = 32.dp),
                 )
+                if (failed || openingTimedOut) OutlinedButton(colors = buildmeshSecondaryButtonColors(), shape = MaterialTheme.shapes.small,
+                    onClick = ::reconnect) { Text("Reconnect") }
             }
         }
-        // One row: the keyboard toggle and Compose, then the keys that stop an
-        // agent, then Shift and Ctrl, then Tab, the arrows and Enter. A
-        // modifier applies to the next key. There is no second prompt box —
-        // typing goes into the agent's own input, which is where its menus
-        // and completion are.
-        val keyboardOpen = WindowInsets.isImeVisible
-        // The generation is the snapshot this row subscribes to. The latch
         // flags are plain fields, so reading them alone would leave Shift
         // drawn as on after the keyboard consumed it.
         val shiftOn = modifierGeneration.intValue.let { modifiers.shiftOn }
         val ctrlOn = modifiers.ctrlOn
-        Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(horizontal = 6.dp),
-            horizontalArrangement = Arrangement.spacedBy(4.dp), verticalAlignment = Alignment.CenterVertically) {
-            IconButton(enabled = takesInput, onClick = { if (keyboardOpen) surface.hideKeyboard() else surface.showKeyboard() }) {
-                if (keyboardOpen) Icon(Icons.Outlined.KeyboardHide, contentDescription = "Hide keyboard")
-                else Icon(Icons.Outlined.Keyboard, contentDescription = "Type into the agent")
-            }
-            MeshTextButton(enabled = takesInput, onClick = { modifiers.consume(); surface.hideKeyboard(); composing = true }) {
-                Icon(Icons.AutoMirrored.Outlined.Notes, contentDescription = null, modifier = Modifier.size(18.dp))
-                Spacer(Modifier.width(6.dp))
-                Text("Compose")
-            }
-            VerticalDivider(Modifier.height(24.dp))
-            // Esc and Ctrl+C come before the modifiers so the keys that stop
-            // an agent stay on screen. The modifiers sit in front of Tab and
-            // the arrows, which are the keys they change.
-            val (stopKeys, editingKeys) = terminalQuickKeys.partition { it.label == "Esc" || it.interrupt }
-            stopKeys.forEach { key -> QuickKeyButton(key, takesInput, shiftOn, ctrlOn) { sendInput(modifiers.sequence(key, modes)) } }
-            quickModifiers.forEach { held ->
-                QuickModifierButton(held.label, on = held.on(modifiers), enabled = takesInput, onClick = { held.toggle(modifiers) })
-            }
-            editingKeys.forEach { key -> QuickKeyButton(key, takesInput, shiftOn, ctrlOn) { sendInput(modifiers.sequence(key, modes)) } }
-        }
+        TerminalKeyRows(
+            takesInput = takesInput, shiftOn = shiftOn, ctrlOn = ctrlOn,
+            onLatest = if (liveTail) null else ({ view.evaluateJavascript("window.buildmeshScrollToBottom()", null) }),
+            showKeyboard = surface::showKeyboard, hideKeyboard = surface::hideKeyboard,
+            compose = { modifiers.consume(); surface.hideKeyboard(); composing = true },
+            toggle = { it.toggle(modifiers) },
+            press = { sendInput(modifiers.sequence(it, modes)) },
+        )
     }
 
     if (composing) TerminalComposeSheet(
@@ -334,25 +310,79 @@ fun TerminalPane(api: BuildmeshApi, nodeId: Long, vm: BuildmeshViewModel) {
     )
 }
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
-private fun QuickKeyButton(
-    key: TerminalQuickKey, enabled: Boolean, shift: Boolean, ctrl: Boolean, onClick: () -> Unit,
+private fun TerminalKeyRows(
+    takesInput: Boolean, shiftOn: Boolean, ctrlOn: Boolean, onLatest: (() -> Unit)?,
+    showKeyboard: () -> Unit, hideKeyboard: () -> Unit, compose: () -> Unit,
+    toggle: (QuickModifier) -> Unit, press: (TerminalQuickKey) -> Unit,
 ) {
-    MeshTextButton(enabled = enabled, onClick = onClick) { Text(key.caption(shift, ctrl)) }
+    val keyboardOpen = WindowInsets.isImeVisible
+    val enter = terminalQuickKeys.first { it.keyCode == KeyEvent.KEYCODE_ENTER }
+    val (firstKeys, modifiedKeys) = (terminalQuickKeys - enter).partition { it.keyCode == KeyEvent.KEYCODE_ESCAPE || it.interrupt }
+    val typing: @Composable () -> Unit = {
+        IconButton(enabled = takesInput, onClick = { if (keyboardOpen) hideKeyboard() else showKeyboard() }) {
+            if (keyboardOpen) Icon(Icons.Outlined.KeyboardHide, contentDescription = "Hide keyboard")
+            else Icon(Icons.Outlined.Keyboard, contentDescription = "Type into the agent")
+        }
+        MeshTextButton(enabled = takesInput, onClick = compose, contentPadding = KeyPadding) { Text("Compose", maxLines = 1) }
+    }
+    val key: @Composable (TerminalQuickKey, Dp) -> Unit = { key, width ->
+        MeshTextButton(enabled = takesInput, onClick = { press(key) }, contentPadding = KeyPadding,
+            modifier = Modifier.widthIn(min = width).heightIn(min = 48.dp)) { Text(key.caption(shiftOn, ctrlOn), maxLines = 1) }
+    }
+    val modifierKeys: @Composable (Dp) -> Unit = { width ->
+        quickModifiers.forEach { held ->
+            val on = if (held.label == "Shift") shiftOn else ctrlOn
+            QuickModifierButton(held.label, on, takesInput, Modifier.widthIn(min = width).heightIn(min = 48.dp)) { toggle(held) }
+        }
+    }
+    val short = LocalWindowLayout.current.short
+    BoxWithConstraints(Modifier.fillMaxWidth().padding(horizontal = 6.dp)) {
+        val stacked = !short && !keyboardOpen && maxWidth < OneRowMinWidth
+        val share = if (stacked) maxWidth / (quickModifiers.size + modifiedKeys.size) else MinKey
+        Column(Modifier.fillMaxWidth()) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                KeyRow(Modifier.weight(1f, fill = stacked)) {
+                    typing()
+                    firstKeys.forEach { key(it, MinKey) }
+                    if (!stacked) {
+                        modifierKeys(MinKey)
+                        modifiedKeys.forEach { key(it, MinKey) }
+                    }
+                }
+                key(enter, MinKey)
+                if (onLatest != null) MeshTextButton(onClick = onLatest, contentPadding = KeyPadding) { Text("Latest", maxLines = 1) }
+            }
+            if (stacked) KeyRow(Modifier.fillMaxWidth()) {
+                modifierKeys(share)
+                modifiedKeys.forEach { key(it, share) }
+            }
+        }
+    }
 }
+
+private val KeyPadding = PaddingValues(horizontal = 8.dp)
+private val MinKey = 48.dp
+private val OneRowMinWidth = 640.dp
+
+@Composable
+private fun KeyRow(modifier: Modifier, content: @Composable RowScope.() -> Unit) =
+    Row(modifier.horizontalScroll(rememberScrollState()), verticalAlignment = Alignment.CenterVertically, content = content)
 
 /** Shift or Ctrl. Filled while it will apply to the next key. */
 @Composable
-private fun QuickModifierButton(label: String, on: Boolean, enabled: Boolean, onClick: () -> Unit) {
+private fun QuickModifierButton(label: String, on: Boolean, enabled: Boolean, modifier: Modifier, onClick: () -> Unit) {
     TextButton(
         enabled = enabled,
         onClick = onClick,
+        contentPadding = KeyPadding,
         colors = if (on) ButtonDefaults.textButtonColors(
             containerColor = MaterialTheme.colorScheme.secondaryContainer,
             contentColor = MaterialTheme.colorScheme.onSecondaryContainer,
         ) else ButtonDefaults.textButtonColors(contentColor = MeshColors.accentStrong),
-        modifier = Modifier.semantics { stateDescription = if (on) "on, applies to the next key" else "off" },
-    ) { Text(label) }
+        modifier = modifier.semantics { stateDescription = if (on) "on, applies to the next key" else "off" },
+    ) { Text(label, maxLines = 1) }
 }
 
 /**

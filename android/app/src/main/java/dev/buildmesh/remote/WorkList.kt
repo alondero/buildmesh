@@ -1,39 +1,43 @@
 package dev.buildmesh.remote
 
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.background
+import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.gestures.AnchoredDraggableState
 import androidx.compose.foundation.gestures.DraggableAnchors
 import androidx.compose.foundation.gestures.Orientation
 import androidx.compose.foundation.gestures.anchoredDraggable
 import androidx.compose.foundation.gestures.animateTo
+import androidx.compose.foundation.layout.*
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Close
-import androidx.compose.foundation.layout.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.draw.clipToBounds
+import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.compositeOver
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.semantics.CustomAccessibilityAction
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.customActions
+import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
-import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.LayoutDirection
+import androidx.compose.ui.unit.dp
 import dev.buildmesh.remote.wire.CircuitAgentOwnership
 import dev.buildmesh.remote.wire.NodeCircuitRun
+import kotlin.math.roundToInt
 import kotlinx.coroutines.launch
 import kotlinx.serialization.json.JsonObject
-import kotlin.math.roundToInt
 
 data class WorkActivity(val root: JsonObject, val members: List<JsonObject>)
 
@@ -73,16 +77,6 @@ fun workActivities(nodes: List<JsonObject>, ownerships: List<CircuitAgentOwnersh
     }.sortedWith(compareBy<WorkActivity> { it.root.number("position") }.thenBy { it.root.number("id") })
 }
 
-fun matchingWorkActivities(state: RemoteState, meshId: Long, query: String, attentionOnly: Boolean): List<WorkActivity> =
-    workActivitiesByNeed(
-        workActivities(state.nodes, state.circuitOwnerships).filter { activity ->
-            (meshId == 0L || activity.root.number("mesh_id") == meshId) && activity.members.any { node ->
-                (!attentionOnly || circuitNeedsAttention(node, state.circuitRuns)) &&
-                    (query.isBlank() || node.text("name").contains(query, true) || node.text("branch").contains(query, true))
-            }
-        },
-        state.circuitRuns)
-
 // The Work tab lists a mesh's activities with whoever needs a person first
 // (issue #2613), so an agent blocked on a decision no longer sits below the
 // running ones. The bracket moves as a unit: its representative stays first
@@ -95,7 +89,7 @@ fun workActivitiesByNeed(activities: List<WorkActivity>, runs: List<NodeCircuitR
 
 @Composable
 fun WorkActivityRows(activity: WorkActivity, state: RemoteState, motion: WorkGlyphMotion, openNode: (Long) -> Unit,
-    closeNode: ((Long) -> Unit)? = null, meshName: String? = null) {
+    closeNode: ((Long) -> Unit)? = null, meshName: String? = null, selectedNode: Long = 0L, onHold: ((JsonObject) -> Unit)? = null) {
     val paired = activity.members.size > 1
     val tone = when {
         activity.members.any { it.text("status") in setOf("error", "lost") } -> MeshColors.red
@@ -121,7 +115,8 @@ fun WorkActivityRows(activity: WorkActivity, state: RemoteState, motion: WorkGly
                 val id = node.number("id")
                 val owner = state.circuitOwnerships.firstOrNull { it.node_id == id }
                 NodeRow(node, state.busy, openNode, closeNode,
-                    modifier = if (paired) Modifier.padding(start = 10.dp) else Modifier) {
+                    modifier = if (paired) Modifier.padding(start = 10.dp) else Modifier,
+                    selected = id == selectedNode, onHold = onHold?.let { hold -> { hold(node) } }) {
                     WorkStatusGlyph(node, owner, motion)
                     Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
                         Text(node.text("name"), style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Medium,
@@ -143,7 +138,7 @@ fun WorkActivityRows(activity: WorkActivity, state: RemoteState, motion: WorkGly
 
 @Composable
 fun NodeRow(node: JsonObject, busy: Boolean, openNode: (Long) -> Unit,
-    closeNode: ((Long) -> Unit)?, modifier: Modifier = Modifier, content: @Composable RowScope.() -> Unit) {
+    closeNode: ((Long) -> Unit)?, modifier: Modifier = Modifier, selected: Boolean = false, onHold: (() -> Unit)? = null, content: @Composable RowScope.() -> Unit) {
     val id = node.number("id")
     val name = node.text("name")
     val width = with(LocalDensity.current) { 88.dp.toPx() }
@@ -152,6 +147,7 @@ fun NodeRow(node: JsonObject, busy: Boolean, openNode: (Long) -> Unit,
         AnchoredDraggableState(false, DraggableAnchors { false at 0f; true at revealOffset })
     }
     val scope = rememberCoroutineScope()
+    val haptics = LocalHapticFeedback.current
     Box(modifier.fillMaxWidth().clipToBounds()) {
         // Only expose the action to touch and accessibility after revealing it.
         if (swipe.offset != 0f && closeNode != null) {
@@ -167,15 +163,18 @@ fun NodeRow(node: JsonObject, busy: Boolean, openNode: (Long) -> Unit,
             }
         }
         Row(Modifier.absoluteOffset { IntOffset(swipe.requireOffset().roundToInt(), 0) }
-            .fillMaxWidth().background(MeshColors.background)
+            .fillMaxWidth().background(if (selected) MeshColors.selection.compositeOver(MeshColors.background) else MeshColors.background)
             .anchoredDraggable(swipe, orientation = Orientation.Horizontal, enabled = !busy && closeNode != null,
                 reverseDirection = false)
             .semantics {
+                if (selected) this.selected = true
                 if (!busy && closeNode != null) customActions = listOf(
                     CustomAccessibilityAction("Close $name") { closeNode(id); true }
                 )
             }
-            .clickable(role = Role.Button, onClickLabel = "Open $name") {
+            .combinedClickable(role = Role.Button, onClickLabel = "Open $name",
+                onLongClickLabel = onHold?.let { "Show actions for $name" },
+                onLongClick = onHold?.let { hold -> { haptics.performHapticFeedback(HapticFeedbackType.LongPress); hold() } }) {
                 if (swipe.offset != 0f) scope.launch { swipe.animateTo(false) } else openNode(id)
             }
             .heightIn(min = 56.dp).padding(start = 12.dp, end = 8.dp, top = 8.dp, bottom = 8.dp),

@@ -21,11 +21,6 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import kotlinx.serialization.json.JsonObject
 
-/**
- * The phone's counterpart of the desktop spawn cluster: the main half launches
- * with the mesh default, the chevron opens the backend menu in its own order.
- * `subject` names what is being started ("issue #42") for screen readers.
- */
 @Composable
 fun SpawnSplitButton(
     defaultName: String?,
@@ -43,7 +38,7 @@ fun SpawnSplitButton(
     val iconOnly = compact && compactLabel == null
     Row(horizontalArrangement = Arrangement.spacedBy(1.dp)) {
         Button(
-            colors = if (compact) buildmeshTonalButtonColors() else buildmeshButtonColors(),
+            colors = buildmeshTonalButtonColors(),
             shape = corners.copy(topEnd = CornerSize(0.dp), bottomEnd = CornerSize(0.dp)),
             enabled = enabled, onClick = onDefault,
             contentPadding = if (compactLabel != null) PaddingValues(start = 10.dp, end = 12.dp) else PaddingValues(start = 12.dp, end = 14.dp),
@@ -58,7 +53,7 @@ fun SpawnSplitButton(
         }
         Box {
             Button(
-                colors = if (compact) buildmeshTonalButtonColors() else buildmeshButtonColors(),
+                colors = buildmeshTonalButtonColors(),
                 shape = corners.copy(topStart = CornerSize(0.dp), bottomStart = CornerSize(0.dp)),
                 enabled = enabled && options.isNotEmpty(), onClick = { expanded = true },
                 contentPadding = PaddingValues(horizontal = 10.dp),

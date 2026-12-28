@@ -56,8 +56,7 @@ fun PromptsScreen(
     PullToRefreshList(refresh, Modifier.fillMaxSize()) {
         LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
             item(key = "search") {
-                OutlinedTextField(colors = buildmeshTextFieldColors(), value = query, onValueChange = { query = it },
-                    label = { Text("Search prompts") }, singleLine = true, modifier = Modifier.fillMaxWidth())
+                SearchField(query, { query = it }, label = "Search prompts", modifier = Modifier.fillMaxWidth())
             }
             item(key = "target") {
                 Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
