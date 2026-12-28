@@ -1,5 +1,6 @@
 package dev.buildmesh.remote
 
+import androidx.compose.foundation.background
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
@@ -41,7 +42,6 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
-import androidx.compose.material3.VerticalDivider
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -132,7 +132,7 @@ fun RelayScreen(
             Row(Modifier.weight(1f)) {
                 if (beside && relayHasOverview(state) && !(short && WindowInsets.isImeVisible)) {
                     overview(Modifier.width(overviewWidth).fillMaxHeight())
-                    VerticalDivider(color = MeshColors.borderSubtle)
+                    Box(Modifier.width(layout.paneGap(1.dp)).fillMaxHeight().background(MeshColors.borderSubtle))
                 }
                 RelayTimeline(state, meshFilter, places, links, relay, Modifier.weight(1f))
             }

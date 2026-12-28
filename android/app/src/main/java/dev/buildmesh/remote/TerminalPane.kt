@@ -237,7 +237,7 @@ fun TerminalPane(api: BuildmeshApi, nodeId: Long, vm: BuildmeshViewModel, tools:
         tools.reconnect = ::reconnect
         tools.readText = if (!ready) null else ({ onText ->
             view.evaluateJavascript("window.buildmeshText($TERMINAL_COPY_LINES)") { result ->
-                onText(runCatching { Json.decodeFromString<String>(result) }.getOrDefault(""))
+                onText(terminalText(result))
             }
         })
         onDispose { tools.reconnect = null; tools.readText = null }

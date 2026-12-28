@@ -34,6 +34,17 @@ class WindowLayoutTest {
         assertEquals(226.dp, inset.leadingPane(340.dp, before = NavigationRailWidth))
     }
 
+    @Test fun aRightToLeftWindowMeasuresTheHingeFromItsLeadingEdge() {
+        assertEquals(Hinge(329.dp, 343.dp), Hinge(330.dp, 344.dp).mirrored(673.dp))
+    }
+
+    @Test fun aFailedTerminalReadIsNotAnEmptyTerminal() {
+        assertNull(terminalText("null"))
+        assertNull(terminalText(null))
+        assertEquals("", terminalText("\"\""))
+        assertEquals("one\ntwo", terminalText("\"one\\ntwo\""))
+    }
+
     @Test fun aHingeThatLeavesNoRoomForAPaneIsIgnored() {
         val offCentre = windowLayout(673.dp, 841.dp, Hinge(200.dp, 214.dp))
         assertNull(offCentre.hinge)

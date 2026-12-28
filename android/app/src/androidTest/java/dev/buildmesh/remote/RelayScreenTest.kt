@@ -11,6 +11,7 @@ import androidx.compose.ui.semantics.SemanticsNode
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.assertTextContains
+import androidx.compose.ui.test.getBoundsInRoot
 import androidx.compose.ui.test.hasAnyAncestor
 import androidx.compose.ui.test.hasClickAction
 import androidx.compose.ui.test.hasSetTextAction
@@ -25,6 +26,7 @@ import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.unit.Density
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import kotlinx.coroutines.CoroutineScope
@@ -85,13 +87,13 @@ class RelayScreenTest {
 
     @After fun stop() = scope.cancel()
 
-    private fun show(fontScale: Float = 1f) {
+    private fun show(fontScale: Float = 1f, width: Dp = 360.dp, layout: WindowLayout = WindowLayout()) {
         compose.runOnUiThread { relay.load() }
         compose.setContent {
             BuildmeshTheme {
                 val widthPx = compose.activity.resources.displayMetrics.widthPixels
-                CompositionLocalProvider(LocalDensity provides Density(widthPx / 360f, fontScale)) {
-                    Surface(color = MeshColors.background, modifier = Modifier.size(360.dp, 720.dp).testTag("phone")) {
+                CompositionLocalProvider(LocalDensity provides Density(widthPx / width.value, fontScale), LocalWindowLayout provides layout) {
+                    Surface(color = MeshColors.background, modifier = Modifier.size(width, 720.dp).testTag("phone")) {
                         RelayScreen(
                             relay, routingWorld(meshes, nodes), RelayPlaces(meshes, nodes, emptyList()),
                             RelayLinks({ opened += "node $it" }, { opened += "changes $it" }, { opened += "channel $it" }, { link, id -> opened += "$link $id" }),
@@ -102,6 +104,15 @@ class RelayScreenTest {
         }
         compose.waitUntil(5000) { relay.state.value.loaded && relay.state.value.rollup != null }
         compose.waitForIdle()
+    }
+
+    @Test fun theTimelineStartsAfterTheHinge() {
+        val layout = windowLayout(880.dp, 720.dp, Hinge(400.dp, 430.dp))
+        show(width = 800.dp, layout = layout)
+        val overview = compose.onNodeWithTag("relay-overview").getBoundsInRoot()
+        val timeline = compose.onNodeWithTag("relay-timeline").getBoundsInRoot()
+        assertTrue("$overview", overview.right <= 321.dp)
+        assertTrue("$timeline", timeline.left >= 349.dp)
     }
 
     @Test fun anOfferedAnswerIsDraftedAndSentOnlyWhenTold() {

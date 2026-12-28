@@ -598,7 +598,7 @@ session needs from the phone, plus two one-shot modifiers. **Esc** and
 **Ctrl+C** are drawn first, then the modifiers, then **Tab** and the arrows.
 **Enter** ends the row and does not scroll away. An upright phone splits them over two rows (`TerminalKeyRows`), with Enter
 at the end of the first, so none needs a scroll at the default text size; a
-short window, an open keyboard or a pane wider than 640dp has one row. Those keys are one tap. **Ctrl+C** stays one tap so an interrupt
+short window, an open keyboard or a pane at least 640dp wide has one row. Those keys are one tap. **Ctrl+C** stays one tap so an interrupt
 does not take a second press. **Shift** and **Ctrl** apply to the next key
 and then drop; tapping the same one again cancels it. **Shift** then **Tab** sends Shift+Tab, which cycles
 Claude Code and Codex mode and cycles OpenCode's agent the other way.
@@ -633,7 +633,7 @@ to select or copy whole, because a drag on the terminal scrolls it;
 `buildmeshText()` joins wrapped rows, so a copied command is one line. **Text
 size** steps xterm's font between 8 and 22 (`buildmeshFontSize()`) and is kept
 with the display preferences. The grid changes with it, so the agent's terminal
-is resized. **Reconnect** replaces the socket, or reloads the page when it never
+is resized. A failed read says so instead of showing an empty terminal. **Reconnect** replaces the socket, or reloads the page when it never
 opened.
 
 The ViewModel owns foreground polling and its share of the event feed. The poll reads one

@@ -37,6 +37,7 @@ import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.zIndex
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -83,9 +84,11 @@ private fun DestinationIcon(target: Destination, needsYou: Int) = when {
 @Composable
 fun BuildmeshApp(vm: BuildmeshViewModel, invitation: String = "", requestedNodeId: Long = 0L, onNodeRequestConsumed: () -> Unit = {},
     sharedText: String = "", onSharedTextConsumed: () -> Unit = {}) {
-    val start = appWindowInsets.asPaddingValues().calculateLeftPadding(LocalLayoutDirection.current)
+    val direction = LocalLayoutDirection.current
+    val start = appWindowInsets.asPaddingValues().calculateStartPadding(direction)
+    val hinge = rememberHinge()
     BoxWithConstraints(Modifier.fillMaxSize()) {
-        CompositionLocalProvider(LocalWindowLayout provides windowLayout(maxWidth, maxHeight, rememberHinge(), start)) {
+        CompositionLocalProvider(LocalWindowLayout provides windowLayout(maxWidth, maxHeight, if (direction == LayoutDirection.Rtl) hinge?.mirrored(maxWidth) else hinge, start)) {
             BuildmeshShell(vm, invitation, requestedNodeId, onNodeRequestConsumed, sharedText, onSharedTextConsumed)
         }
     }

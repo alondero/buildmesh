@@ -22,7 +22,9 @@ import androidx.compose.ui.unit.dp
 import androidx.window.layout.FoldingFeature
 import androidx.window.layout.WindowInfoTracker
 
-data class Hinge(val start: Dp, val end: Dp)
+data class Hinge(val start: Dp, val end: Dp) {
+    fun mirrored(width: Dp) = Hinge(width - end, width - start)
+}
 
 data class WindowLayout(
     val wide: Boolean = false,

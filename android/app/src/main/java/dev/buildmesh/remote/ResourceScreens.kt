@@ -324,12 +324,12 @@ private fun DiffLine(line: JsonObject, gutter: Dp) {
     val prefix = when (kind) { "add" -> "+"; "remove" -> "−"; else -> " " }
     val tint = when (kind) { "add" -> MeshColors.green.copy(alpha = 0.15f); "remove" -> MeshColors.red.copy(alpha = 0.15f); else -> Color.Transparent }
     val style = MaterialTheme.typography.bodySmall.copy(fontFamily = FontFamily.Monospace)
-    Row(Modifier.fillMaxWidth().background(tint).padding(end = 12.dp, top = 1.dp, bottom = 1.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+    Row(Modifier.fillMaxWidth().background(tint).padding(end = 12.dp, top = 1.dp, bottom = 1.dp)) {
         DisableSelection {
             Text(lineNumber(line).takeIf { it > 0 }?.toString().orEmpty(), style = style, color = MeshColors.muted, textAlign = TextAlign.End,
                 maxLines = 1, softWrap = false, modifier = Modifier.width(gutter).clearAndSetSemantics {})
         }
-        Text(prefix + line.text("content"), style = style, modifier = Modifier.weight(1f),
+        Text(prefix + line.text("content"), style = style, modifier = Modifier.weight(1f).padding(start = 8.dp),
             color = when (kind) { "add" -> MeshColors.greenStrong; "remove" -> MeshColors.redStrong; else -> MeshColors.text })
         Text("\n", fontSize = 1.sp, lineHeight = 1.sp, modifier = Modifier.align(Alignment.Bottom).requiredHeight(1.dp).clearAndSetSemantics {})
     }
