@@ -1070,8 +1070,12 @@ horizontal auto overflow. Keep Notes' mesh-aware save/restore ownership.
 
 The merge control and `SpawnButtonCluster` both take their classes from
 `src/components/shared/splitButtonStyles.ts`. Pull request rows use the compact
-24px size: at 240px the 28px size covers the pull request number.
-`menu-placement-verify-smoke.spec.ts` checks the heights and that overlap.
+24px size. `ProbeRow` keeps a pull request's actions in one group that moves
+below the title when the chevron, number and title together would get less than
+5.5rem, as they do at 240px;
+the group itself wraps when the merge confirmation is wider than the row.
+`menu-placement-verify-smoke.spec.ts` checks the heights and that the actions
+clear the pull request number, for each merge strategy.
 
 ### A field that fills the dock edge colours its own border to show focus
 
