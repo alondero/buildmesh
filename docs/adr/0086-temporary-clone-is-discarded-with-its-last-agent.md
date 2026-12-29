@@ -19,10 +19,11 @@ row also has `meshes.discard_on_close = 1`.
 
 - **Closing the last agent is the "done" signal.** A finished turn is not: the
   user may still want to reply.
-- **It is deleted without a prompt only when Git shows no work at risk.** That means no
-  uncommitted or untracked file in any checkout, no stash, and no commit on a
-  local branch or a checkout's HEAD that is missing from every remote-tracking
-  ref, in the clone or in any submodule that was checked out. The agent must also not be mid-turn or waiting for an answer.
+- **It is deleted without a prompt only when Git shows no work at risk.** That
+  means no uncommitted or untracked file in any checkout, no stash, and no commit
+  on a local branch or a checkout's HEAD that is missing from every
+  remote-tracking ref. The same applies to each submodule of the current
+  checkouts. The agent must also not be mid-turn or waiting for an answer.
 - **Otherwise the user chooses:** cancel, close the agent and keep the clone, or
   delete the clone. Work that cannot be read counts as work at risk.
 - **The agent and its Build/Run are stopped and the clone checked again before a
@@ -50,6 +51,8 @@ clients close nodes too, and neither can show the prompt.
   without a prompt.
 - A commit that only a tag reaches is deleted without a prompt: a clone cannot
   tell a local tag from one the remote has.
+- Unpushed commits in a submodule that no checkout still lists, for example after
+  `git rm`, are deleted without a prompt.
 - A page card is an Agent Node too, so an open one keeps the clone after the last
   agent closes, and closing it deletes the clone. Closing two last agents at the
   same moment can leave the clone in the sidebar.
