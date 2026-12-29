@@ -31,7 +31,7 @@ export async function closeNode(id: number): Promise<void> {
       addToast('Temporary mesh', `Deleted the temporary clone of ${mesh.name}.`, 'success');
     }
   } catch (e) {
-    addToast('Temporary mesh', `Could not check the clone, so it was not deleted. ${formatError(e)}`, 'error');
+    addToast('Temporary mesh', `Could not finish closing the temporary clone, so it was not deleted. ${formatError(e)}`, 'error');
     return;
   } finally {
     setClosing(id, false);
