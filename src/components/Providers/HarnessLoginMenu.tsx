@@ -56,9 +56,9 @@ export function HarnessLoginMenu({ option, anchor, keyboard, logins, configurati
       className="overflow-y-auto rounded-md border border-border-default bg-bg-overlay shadow-md"
       onClick={(e) => e.stopPropagation()}
       onKeyDown={(e) => {
-        e.stopPropagation();
         // Keys from the configuration submenu (a portal child) are its own.
         if (!panel.current?.contains(e.target as Node)) return;
+        e.stopPropagation();
         if (e.key === 'Tab') { e.preventDefault(); onDismiss(); return; }
         if (e.key === 'Escape' || e.key === 'ArrowLeft') {
           e.preventDefault();

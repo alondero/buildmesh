@@ -434,6 +434,7 @@ export const MUSTACHE_PATHS: readonly string[] = [
   'pr.url',
   'pr.head_ref',
   'pr.labels',
+  'cloud.provider',
   'cloud.session_url',
   'cloud.round',
   'cloud.max_rounds',
@@ -468,7 +469,7 @@ export const MUSTACHE_GROUPS: readonly MustacheGroupSpec[] = [
   { namespace: 'node', label: 'Current Node', description: 'Identifier of the node whose template is being resolved.' },
   { namespace: 'issue', label: 'Issue Context', description: 'GitHub issue that fired the trigger (issue-label runs).' },
   { namespace: 'pr', label: 'Pull Request', description: 'PR payload — populated when a github_action opens or a PR-label trigger fires.' },
-  { namespace: 'cloud', label: 'Cloud Session', description: 'The Claude cloud session that raised the PR (cloud-session runs).' },
+  { namespace: 'cloud', label: 'Cloud Session', description: 'The Claude or Devin cloud session that raised the PR (cloud-session runs).' },
   { namespace: 'autopilot', label: 'Circuit', description: 'Rendered wrap-up prompt and Circuit policy.' },
   { namespace: 'verification', label: 'Verification', description: 'Last verification gate outcome (Green/Red) and command.' },
   { namespace: 'retry', label: 'Retries', description: 'Current retry attempt and the configured cap.' },
@@ -836,6 +837,8 @@ export function sampleValueForPath(path: string): string {
       return 'feat/circuits';
     case 'pr.labels':
       return 'buildmesh:run';
+    case 'cloud.provider':
+      return 'claude';
     case 'cloud.session_url':
       return 'https://claude.ai/code/session_…';
     case 'cloud.round':

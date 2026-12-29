@@ -178,7 +178,7 @@ function NodeCardView({ nodeId, memberIds: memberIdsProp, isActive, onActivate, 
   // We always run them but only consume their `listeners`/`attributes`/
   // ref setters when the node is loaded — they're no-ops otherwise.
   const dragData = { nodeId, meshId: node?.mesh_id ?? 0 };
-  const { setNodeRef: setDragRef, listeners, attributes, isDragging } = useDraggable({
+  const { setNodeRef: setDragRef, listeners, isDragging } = useDraggable({
     id: `node-drag-${nodeId}`,
     data: dragData,
     disabled: !draggable,
@@ -272,7 +272,7 @@ function NodeCardView({ nodeId, memberIds: memberIdsProp, isActive, onActivate, 
           void buildRunTerminalManager.relaunch(id, mode, node.use_worktree);
         }}
         onOpenBrowser={openBrowserTab}
-        dragHandleProps={draggable ? { ...listeners, ...attributes } : undefined}
+        dragHandleProps={draggable ? { ...listeners } : undefined}
       />
       {needsAttention && (
         <span aria-hidden="true" data-testid="node-card-attention-edge"

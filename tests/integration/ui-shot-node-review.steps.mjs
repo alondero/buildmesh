@@ -15,8 +15,7 @@ export default async function ({ page, mock }) {
   expect(idleChrome).toBeLessThanOrEqual(32);
   await card.screenshot({ path: '.tmp/node-review-idle.png' });
 
-  // The draggable title bar has role=button, so ARIA hides its nested buttons from role queries.
-  const review = card.locator('[aria-label="Start review or circuit"]');
+  const review = card.getByRole('button', { name: 'Start review or circuit' });
   await expect(review).toHaveText('Review');
   await review.click();
   const dialog = page.getByRole('dialog');

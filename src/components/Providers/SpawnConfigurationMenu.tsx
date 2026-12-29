@@ -23,6 +23,7 @@ import {
   getLaunchConfigurationReorderCoordinator,
   reorderConfigurationIds,
 } from '../../lib/launchConfigurationOrder';
+import { EscapeCancelsDrag } from '../shared/EscapeCancelsDrag';
 import { LaunchConfigurationEditor, cloneConfiguration } from './LaunchConfigurationEditor';
 import type { ProviderPairing } from '../../types/generated/ProviderPairing';
 import type { LaunchTarget } from '../../types/generated/LaunchTarget';
@@ -477,6 +478,7 @@ export function SpawnConfigurationMenu({ option, anchor, keyboard, configuration
             onDragCancel={handleDragCancel}
             onDragEnd={handleDragEnd}
           >
+            <EscapeCancelsDrag />
             <SortableContext items={configurations.map((c) => c.id)} strategy={verticalListSortingStrategy}>
               {configurations.map((value) => {
                 const unavailable = unavailableById.get(value.id) ?? decorate?.({ ...option, id: value.id, configuration: value }).unavailable_reason;
