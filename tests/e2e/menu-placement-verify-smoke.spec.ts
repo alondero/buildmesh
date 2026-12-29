@@ -170,6 +170,16 @@ for (const probeWidth of [240, 420]) {
     await page.getByTestId('command-omnibar-tool-groups').getByRole('button', { name: /pull requests/i }).click();
     const trigger = page.getByRole('button', { name: /^Choose merge strategy/ }).last();
     await trigger.scrollIntoViewIfNeeded();
+    const spawnHeight = (await page.locator('#probe-tab-panel').getByTestId('spawn-dropdown-toggle').last().boundingBox())!.height;
+    for (const half of [page.getByRole('button', { name: /^Merge pull request/ }).last(), trigger]) {
+      const box = (await half.boundingBox())!;
+      expect(box.height).toBe(spawnHeight);
+      expect(Math.min(box.width, box.height)).toBeGreaterThanOrEqual(24);
+    }
+    const row = page.locator('[data-pr-row]').last();
+    const number = (await row.getByText('#211', { exact: true }).boundingBox())!;
+    const mergeBox = (await row.getByRole('button', { name: /^Merge pull request/ }).boundingBox())!;
+    expect(number.x + number.width).toBeLessThanOrEqual(mergeBox.x);
     const before = await scrollArea(trigger);
     await trigger.click();
     const menu = page.locator('[data-dropdown-for^="pr-method"][role="menu"]');
@@ -178,5 +188,11 @@ for (const probeWidth of [240, 420]) {
     await page.keyboard.press('Escape');
     await expect(menu).toHaveCount(0);
     await expect(trigger).toBeFocused();
+    await expect(trigger).toHaveCSS('outline-style', 'solid');
+    await expect(trigger).toHaveCSS('outline-offset', '-2px');
+    await page.keyboard.press('Shift+Tab');
+    const merge = row.getByRole('button', { name: /^Merge pull request/ });
+    await expect(merge).toBeFocused();
+    await expect(merge).toHaveCSS('outline-offset', '-2px');
   });
 }

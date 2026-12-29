@@ -1066,6 +1066,13 @@ leave Retry visible. At the dock's 240px minimum, unbounded prose wraps and
 unspaced paths/errors use `break-all`. Stating only vertical overflow computes
 horizontal auto overflow. Keep Notes' mesh-aware save/restore ownership.
 
+### Pull request row actions share one split button
+
+The merge control and `SpawnButtonCluster` both take their classes from
+`src/components/shared/splitButtonStyles.ts`. Pull request rows use the compact
+24px size: at 240px the 28px size covers the pull request number.
+`menu-placement-verify-smoke.spec.ts` checks the heights and that overlap.
+
 ### A field that fills the dock edge colours its own border to show focus
 
 The Scratch Pad's note field fills the Probe panel edge to edge, so its focus

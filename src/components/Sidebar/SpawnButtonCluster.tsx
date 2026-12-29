@@ -2,6 +2,8 @@ import type { GroupedProviderMenuProps } from '../Providers/GroupedProviderMenu'
 import { useCallback, useEffect, useId, useRef, useState, type ReactNode } from 'react';
 import { ProviderDropdown } from './ProviderDropdown';
 import { ProviderIcon } from '../Providers/ProviderIcon';
+import { SplitButtonChevron } from '../shared/SplitButtonChevron';
+import { splitButtonAction, splitButtonDivider, splitButtonFrame, splitButtonToggle } from '../shared/splitButtonStyles';
 import { subscribeProviderListChanges } from '../../lib/streams/providerListStream';
 import { clearDefaultProviderPromises } from '../../lib/providerCache';
 import type { SpawnOption } from '../../lib/groups';
@@ -130,11 +132,6 @@ interface SpawnButtonClusterProps {
   compact?: boolean;
 }
 
-const HALF_HOVER =
-  'hover:bg-bg-card-hover group-hover/row:hover:bg-bg-overlay group-hover/mesh:hover:bg-bg-overlay disabled:hover:bg-transparent';
-const OPEN_FILL =
-  'bg-bg-card-hover group-hover/row:bg-bg-overlay group-focus-within/row:bg-bg-overlay group-hover/mesh:bg-bg-overlay';
-
 export function SpawnButtonCluster({
   providers,
   dropdownKey,
@@ -233,7 +230,7 @@ export function SpawnButtonCluster({
     // second chevron click must toggle via `onToggleDropdown`, not get
     // pre-closed by mousedown and re-opened by the click that follows it.
     <div className="relative min-w-0 max-w-full" data-dropdown-for={dropdownKey}>
-      <div className={`flex items-center rounded-md border overflow-hidden transition-colors ${isOpen ? 'border-accent-cyan' : 'border-border-strong'}`}>
+      <div className={splitButtonFrame(isOpen)}>
         <button
           data-testid="spawn-default"
           onClick={(e) => { e.stopPropagation(); onSpawnDefault(e.altKey); }}
@@ -247,7 +244,7 @@ export function SpawnButtonCluster({
           // explicitly — but only when the icon is actually showing, so
           // the bare-`+` fallback keeps its visible "+" name (WCAG 2.5.3).
           aria-label={primaryAriaLabel ?? (showsDefaultMark && defaultOption && !isSpawning ? primaryTitle : undefined)}
-          className={`group flex items-center justify-center text-label font-medium text-text-primary ${HALF_HOVER} active:translate-y-px disabled:opacity-50 disabled:cursor-not-allowed transition-colors ${compact ? 'px-1 min-w-[24px] h-[24px]' : 'px-2 min-w-[34px] h-[28px]'}`}
+          className={splitButtonAction(compact)}
           title={isSpawning ? busyLabel : primaryTitle}
         >
           {isSpawning ? <span className="truncate">{busyLabel}</span> : showsDefaultMark && defaultOption ? (
@@ -263,7 +260,7 @@ export function SpawnButtonCluster({
             </>
           ) : <span className="truncate">{showsDefaultMark ? '+' : primaryLabel}</span>}
         </button>
-        <span className={`w-px shrink-0 bg-border-strong ${compact ? 'h-4' : 'h-5'}`} />
+        <span className={splitButtonDivider(compact)} />
         <button
           ref={triggerRef}
           data-testid="spawn-dropdown-toggle"
@@ -283,12 +280,10 @@ export function SpawnButtonCluster({
           aria-label={primaryAriaLabel
             ? `Choose provider to ${primaryAriaLabel.toLowerCase()} with`
             : 'Choose provider'}
-          className={`flex shrink-0 items-center justify-center ${compact ? 'w-[24px] h-[24px]' : 'w-[30px] h-[28px]'} ${HALF_HOVER} hover:text-text-primary active:translate-y-px disabled:opacity-50 disabled:cursor-not-allowed transition-colors ${isOpen ? `text-text-primary ${OPEN_FILL}` : 'text-text-secondary disabled:hover:text-text-secondary'}`}
+          className={splitButtonToggle(isOpen, compact)}
           title="Choose provider"
         >
-          <svg width="12" height="12" viewBox="0 0 12 12" fill="none" aria-hidden="true" className={`transition-transform ${isOpen ? 'rotate-180' : ''}`}>
-            <path d="M2.5 4.5 6 8l3.5-3.5" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round" />
-          </svg>
+          <SplitButtonChevron isOpen={isOpen} />
         </button>
       </div>
       {isOpen && !isSpawning && (

@@ -496,9 +496,9 @@ describe('GitPullRequestsTab', () => {
     mockBackend();
     render(<GitPullRequestsTab />);
     const merge = await screen.findByRole('button', { name: 'Merge pull request #201' }, { timeout: MERGE_BTN_FIND_TIMEOUT_MS });
-    expect(classesOf(merge)).toContain('text-accent-cyan-strong');
+    expect(classesOf(merge)).toContain('text-text-primary');
     expect(classesOf(screen.getByRole('button', { name: 'Choose merge strategy for pull request #201' })))
-      .toEqual(expect.arrayContaining(['text-accent-cyan-strong/80', 'hover:text-accent-cyan-strong']));
+      .toEqual(expect.arrayContaining(['text-text-secondary', 'hover:text-text-primary']));
     expect(classesOf(screen.getByRole('button', { name: 'View changes in PR #201' }))).toContain('hover:text-accent-cyan-strong');
   });
 

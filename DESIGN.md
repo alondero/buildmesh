@@ -686,6 +686,12 @@ it is updated too.
   Compact desktop targets are at least 24 CSS pixels in each dimension; use
   explicit pixel bounds because the desktop root type scale is 13px.
   Resume/Restart stay visible when available; icons may remain compact.
+- **Desktop split buttons:** an action half and a menu half share one
+  `border-border-strong` frame, a hairline divider and one height, 28px or 24px
+  when compact. The focus ring is inset, because the frame clips an outer one.
+  Take the classes from
+  `src/components/shared/splitButtonStyles.ts`, as Spawn and the pull request
+  merge control do.
 - **Opens in the browser:** `OpenExternalIcon` (a box with an arrow leaving
   it) is the only mark. Beside a text label it is 12px and `aria-hidden`;
   the words are the accessible name. An icon-only control keeps the 24px
