@@ -14,7 +14,7 @@ describe('PathHeader', () => {
   it('renders the path as a mono truncated span with a hover title', () => {
     const { getByText } = render(<PathHeader path="/repo/worktrees/agent-1" />);
 
-    const pathSpan = getByText('/repo/worktrees/agent-1');
+    const pathSpan = getByText('/repo/worktrees/agent-1').parentElement!;
     expect(pathSpan.getAttribute('title')).toBe('/repo/worktrees/agent-1');
     expect(pathSpan.className).toMatch(/font-mono/);
     expect(pathSpan.className).toMatch(/truncate/);

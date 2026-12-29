@@ -667,7 +667,7 @@ leaves the mesh row in place for a retry. The frontend flow, including rollback
 when the first node cannot be created, is `src/lib/temporaryMesh.ts`.
 
 A temporary clone (`meshes.discard_on_close`, schema v59,
-[ADR 0086](../adr/0086-temporary-clone-is-discarded-with-its-last-agent.md)) is
+[ADR 0087](../adr/0087-temporary-clone-is-discarded-with-its-last-agent.md)) is
 created by `create_clone`. Its base ref is the clone's real default branch, which
 `commands::mesh::clone_repository` resolves for permanent clones too, so a
 repository whose default is not `main` does not start as a drifted root. Desktop close controls call `closeNode` in

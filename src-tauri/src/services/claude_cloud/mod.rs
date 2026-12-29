@@ -4,6 +4,7 @@ pub mod pull_requests;
 use once_cell::sync::Lazy;
 use regex::Regex;
 
+pub const PROVIDER_ID: &str = "claude";
 const ID: &str = r"(?:session|cse)_[A-Za-z0-9]{24,64}";
 
 static EXACT_ID: Lazy<Regex> = Lazy::new(|| Regex::new(&format!("^{ID}$")).unwrap());

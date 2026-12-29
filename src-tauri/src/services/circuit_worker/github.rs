@@ -191,6 +191,30 @@ pub(super) fn confirm_pr_merged(
     }
 }
 
+pub(super) fn answers_on_github(view: &RunView) -> bool {
+    view.context.get("cloud.provider") == Some(crate::services::devin_cloud::PROVIDER_ID)
+}
+
+fn comment_to_devin(
+    mesh: &crate::models::Mesh,
+    pr_number: Option<&str>,
+    text: &str,
+) -> crate::services::claude_cloud::message::Delivery {
+    let target = crate::services::github::repository::resolve_github_owner_repo(mesh).and_then(
+        |(owner, repo)| {
+            crate::services::github::GitHubClient::new()
+                .map(|client| (owner, repo, client))
+                .map_err(|error| error.to_string())
+        },
+    );
+    match target {
+        Err(error) => crate::services::claude_cloud::message::Delivery::Refused(error),
+        Ok((owner, repo, client)) => {
+            crate::services::devin_cloud::send(&client, &owner, &repo, pr_number, text)
+        }
+    }
+}
+
 pub(super) fn message_cloud_session(
     view: &RunView,
     node_id: &str,
@@ -216,7 +240,7 @@ pub(super) fn message_cloud_session(
             node_id: node_id.to_string(),
             attempt: view.step(node_id).map_or(1, |step| step.attempt),
             reason: format!(
-                "It is not known whether the cloud session got the message: {reason}. Open the session to check before you retry."
+                "It is not known whether the cloud session got the message: {reason}. Check the session or the pull request before you retry."
             ),
         },
     }
@@ -472,7 +496,11 @@ pub(super) fn call_github_effect(
     let mesh = db::get_mesh_by_id(active.run.mesh_id).map_err(|e| e.to_string())?;
     if action == GithubActionKind::MessageCloudSession {
         return Ok(message_cloud_session(view, node_id, comment, |id, text| {
-            crate::services::claude_cloud::message::send(&mesh.path, id, text)
+            if answers_on_github(view) {
+                comment_to_devin(&mesh, view.context.get("pr.number"), text)
+            } else {
+                crate::services::claude_cloud::message::send(&mesh.path, id, text)
+            }
         }));
     }
     let (owner, repo) = crate::services::github::repository::resolve_github_owner_repo(&mesh)?;

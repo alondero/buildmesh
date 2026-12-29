@@ -208,7 +208,7 @@ export function GridNodeHeader({ nodeId, titleNodeId = nodeId, activity, attenti
   const outcomeCount = attentionOutcome?.nodeIds.length ?? 0;
 
   return (
-    <div {...dragHandleProps} ref={headerRef} data-testid="grid-node-header" data-node-id={node.id}
+    <div {...dragHandleProps} ref={headerRef} role="group" aria-label={titleNode.name} data-testid="grid-node-header" data-node-id={node.id}
       onDoubleClick={handleToggleSolo}
       title={`Double-click or press ${toggleShortcutHint} to ${isSingleMode ? 'restore grid' : 'maximize'}`}
       className={`flex shrink-0 min-w-0 overflow-hidden items-center gap-1.5 border-b border-border-default px-2 py-0.5 ${dragHandleProps ? 'touch-none cursor-grab active:cursor-grabbing' : ''}`}

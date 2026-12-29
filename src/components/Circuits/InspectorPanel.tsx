@@ -546,8 +546,9 @@ export function InspectorPanel(props: InspectorPanelProps) {
           )}
           {kind.action === 'message_cloud_session' && (
             <p className="text-micro text-text-muted" data-testid="inspector-message-cloud-help">
-              Sends this message with your own Claude CLI to the cloud session that raised the
-              pull request. Route the Failed outcome to what should happen when Claude refuses it.
+              Sends this message to the cloud session that raised the pull request: through your
+              own Claude CLI for Claude, or as a pull request comment for Devin. Route the Failed
+              outcome to what should happen when it is refused.
               If the result is unknown, the run waits for you and never sends it twice.
             </p>
           )}
@@ -679,8 +680,8 @@ export function InspectorPanel(props: InspectorPanelProps) {
             }}
           />
           <p className="text-micro text-text-muted mt-1">
-            Runs once for each push to a pull request that a Claude cloud session opened in this
-            repository, once the branch has been quiet for a few minutes.
+            Runs once for each push to a pull request that a Claude or Devin cloud session opened in
+            this repository, once the branch has been quiet for a few minutes.
           </p>
         </Field>
       )}

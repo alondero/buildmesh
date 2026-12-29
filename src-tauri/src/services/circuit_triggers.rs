@@ -37,6 +37,7 @@ use crate::circuit::security::{gate_trigger, CircuitTrigger, GateDecision};
 use crate::db;
 use crate::models::AutopilotCircuit;
 use crate::services::claude_cloud::pull_requests as cloud_prs;
+use crate::services::devin_cloud;
 use crate::services::github::GitHubClient;
 
 /// GitHub poll cadence (issue #1208: "~120s, on-demand capable").
@@ -468,16 +469,24 @@ fn cloud_run_context(
     if reviewed.is_some_and(|sha| sha.eq_ignore_ascii_case(&pr.head_sha)) {
         return Ok(None);
     }
-    let Some(session_id) =
-        cloud_prs::session_for_pr(client, owner, repo, pr, sessions).map_err(|e| e.to_string())?
-    else {
-        return Ok(None);
+    let devin = devin_cloud::recognize(pr, owner, repo, sessions);
+    let claude_session = match devin {
+        Some(_) => None,
+        None => cloud_prs::session_for_pr(client, owner, repo, pr, sessions)
+            .map_err(|e| e.to_string())?,
     };
+    if devin.is_none() && claude_session.is_none() {
+        return Ok(None);
+    }
     if !settled(circuit.id, pr.number, &pr.head_sha) {
         return Ok(None);
     }
-    let decision = gate_trigger(client, &CircuitTrigger::from_pull_request(owner, repo, pr))
-        .map_err(|e| e.to_string())?;
+    let decision = if devin.as_ref().is_some_and(|found| found.opened_by_app) {
+        GateDecision::AutoRun
+    } else {
+        gate_trigger(client, &CircuitTrigger::from_pull_request(owner, repo, pr))
+            .map_err(|e| e.to_string())?
+    };
     let mut ctx = base_context(circuit);
     ctx.with_pr(PrContext {
         number: pr.number,
@@ -490,11 +499,23 @@ fn cloud_run_context(
     });
     ctx.with_collaborator_gate(matches!(decision, GateDecision::AutoRun));
     ctx.set("pr.head_sha", pr.head_sha.as_str());
-    ctx.set(
-        "cloud.session_url",
-        super::claude_cloud::session_url(&session_id),
-    );
-    ctx.set("cloud.session_id", session_id);
+    let (provider, session_id, session_url): (_, _, fn(&str) -> String) = match devin {
+        Some(found) => (
+            devin_cloud::PROVIDER_ID,
+            found.session_id,
+            devin_cloud::session_url,
+        ),
+        None => (
+            super::claude_cloud::PROVIDER_ID,
+            claude_session,
+            super::claude_cloud::session_url,
+        ),
+    };
+    ctx.set("cloud.provider", provider);
+    if let Some(session_id) = session_id {
+        ctx.set("cloud.session_url", session_url(&session_id));
+        ctx.set("cloud.session_id", session_id);
+    }
     ctx.set("cloud.round", next.round.to_string());
     ctx.set("cloud.max_rounds", max_rounds.to_string());
     if let Some(report) = previous

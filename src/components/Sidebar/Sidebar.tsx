@@ -28,6 +28,7 @@ import { dropdownId } from '../../lib/dropdownId';
 import { useSidebarResize, SIDEBAR_BOUNDS } from './useSidebarResize';
 import { useClickOutside } from '../../hooks/useClickOutside';
 import { preferredDockWidth } from '../../lib/dockSizing';
+import { EscapeCancelsDrag } from '../shared/EscapeCancelsDrag';
 import { Separator } from '../shared/Separator';
 import type { AgentNode } from '../../types/generated/AgentNode';
 import type { Mesh } from '../../types/generated/Mesh';
@@ -311,6 +312,7 @@ export function Sidebar() {
         <div className="flex-1 min-h-0 overflow-y-auto overflow-x-hidden">
           <div className="p-2">
             <DndContext sensors={sensors} onDragEnd={handleDragEnd}>
+              <EscapeCancelsDrag />
               <SortableContext items={sortableMeshIds} strategy={verticalListSortingStrategy}>
                 {activeMeshes.length > 0
                   ? (

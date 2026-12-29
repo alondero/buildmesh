@@ -33,7 +33,7 @@ folder Buildmesh creates. Everything that works on a mesh works on it.
   to cut a worktree from.
 - **Nothing expires.** Buildmesh does not discard on exit, on a timer or when
   the last agent closes. A temporary clone is the exception
-  ([ADR 0086](0086-temporary-clone-is-discarded-with-its-last-agent.md)).
+  ([ADR 0087](0087-temporary-clone-is-discarded-with-its-last-agent.md)).
 
 ## Alternatives
 

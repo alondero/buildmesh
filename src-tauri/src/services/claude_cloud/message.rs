@@ -106,7 +106,7 @@ fn build_command(mesh_path: &str, session_id: &str, message: &str) -> Result<Com
     Ok(command)
 }
 
-fn reason(text: &str) -> String {
+pub fn reason(text: &str) -> String {
     crate::secret_scrubber::SecretScrubber::scrub(text.trim())
         .chars()
         .take(MAX_REASON_CHARS)

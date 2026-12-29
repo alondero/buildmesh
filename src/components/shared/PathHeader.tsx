@@ -26,10 +26,11 @@ export function PathHeader({ path }: PathHeaderProps) {
   return (
     <div className="flex items-center justify-between px-2 py-1.5 border-b border-border-subtle">
       <span
-        className="text-micro font-mono text-text-secondary truncate flex-1 min-w-0"
+        dir="rtl"
+        className="text-micro font-mono text-text-secondary truncate flex-1 min-w-0 text-left"
         title={path}
       >
-        {path}
+        <bdi dir="ltr">{path}</bdi>
       </span>
       <CopyValueButton
         value={path}
