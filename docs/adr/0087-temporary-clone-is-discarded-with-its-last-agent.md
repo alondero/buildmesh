@@ -1,4 +1,4 @@
-# 86. A temporary clone is discarded when its last agent closes
+# 87. A temporary clone is discarded when its last agent closes
 
 Status: accepted (2026-12-29)
 
