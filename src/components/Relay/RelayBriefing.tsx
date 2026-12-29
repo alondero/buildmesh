@@ -6,7 +6,7 @@ import { useRelayStore } from '../../stores/relayStore';
 import type { RelayMessage } from '../../types/generated/RelayMessage';
 import type { RollupFinish } from '../../types/generated/RollupFinish';
 import type { RollupWork } from '../../types/generated/RollupWork';
-import { draftAnswer, openNode } from './relayActions';
+import { draftReply, openNode } from './relayActions';
 import { Message } from './RelayRow';
 import { RelaySource } from './RelaySource';
 import { headlineOf, updatesSince } from './relayText';
@@ -63,7 +63,7 @@ function FinishRow({ finish, briefing, now }: { finish: RollupFinish; briefing?:
       actions={<>
         {seen && <span className="flex min-h-6 items-center text-meta text-text-secondary">Opened</span>}
         {(status === 'ready' || status === 'completed') && <button type="button" className={button} aria-label={`Reply to ${name}`}
-          onClick={() => draftAnswer({ meshName, nodeName: name, nodeId }, '')}>Reply</button>}
+          onClick={() => draftReply(nodeId)}>Reply</button>}
         <button type="button" className={button} aria-label={`Open node ${name}`}
           onClick={() => { if (openNode(nodeId)) markNodeSeen(nodeId); }}>Open</button>
       </>}>

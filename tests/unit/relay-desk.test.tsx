@@ -597,6 +597,35 @@ describe('Relay stream', () => {
     expect(rows().map(entry => entry.dataset.continued === 'true')).toEqual([false, true, false]);
   });
 
+  it('addresses the node of a row from Reply, keeps the draft, takes the focus and sends nothing', async () => {
+    await desk();
+    type('rebase on main');
+    composer().blur();
+    const reply = within(row(asked.message.id)).getByRole('button', { name: 'Reply to fix-login' });
+    fireEvent.click(reply);
+    expect(composer().value).toBe('@api/fix-login rebase on main');
+    expect(document.activeElement).toBe(composer());
+    composer().blur();
+    fireEvent.click(reply);
+    expect(composer().value).toBe('@api/fix-login rebase on main');
+    expect(document.activeElement).toBe(composer());
+    expect(backend.relaySend).not.toHaveBeenCalled();
+  });
+
+  it('offers Reply for the recipient of your message and the node of a run, and never for a node that cannot answer', async () => {
+    const directive: RelayMessage = { seq: 3, category: 'directive', meshId: 1,
+      message: { id: 'directive', at: NOW - 30_000, author: 'You', kind: 'user', text: 'Rebase', recipient: 'fix-login', recipientNodeId: 10 } };
+    backend.messages = [directive, run(4, 'completed', { nodeId: 20, nodeName: 'fix-nav' }), run(5, 'failed'), progress(6, 99, 2, 'Closed since', NOW)];
+    await desk();
+    const replies = () => rows().map(element => within(element).queryByRole('button', { name: /^Reply to/ })?.getAttribute('aria-label') ?? null);
+    expect(replies()).toEqual(['Reply to fix-login', 'Reply to fix-nav', null, null]);
+    act(() => seedAgentNodes([
+      makeAgentNode({ id: 10, mesh_id: 1, position: 0, name: 'fix-login', provider: 'terminal', status: 'running' }),
+      makeAgentNode({ id: 20, mesh_id: 2, position: 0, name: 'fix-nav', provider: 'codex', status: 'lost' }),
+    ]));
+    expect(replies()).toEqual([null, null, null, null]);
+  });
+
   it('dims what follows the first sentence of an update, but never part of an open question', async () => {
     const text = 'The cookie is set in two places. Which one should own expiry?';
     backend.messages = [progress(1, 20, 2, text, NOW - 2_000), { ...asked, seq: 2, message: { ...asked.message, text, at: NOW - 1_000 } }];
@@ -888,7 +917,7 @@ describe('Relay briefing', () => {
   it('drafts a reply to the node and sends nothing', async () => {
     away();
     await desk();
-    fireEvent.click(screen.getByRole('button', { name: 'Reply to fix-login' }));
+    fireEvent.click(within(screen.getByTestId('briefing-finished/10')).getByRole('button', { name: 'Reply to fix-login' }));
     expect(composer().value).toBe('@api/fix-login ');
     expect(backend.relaySend).not.toHaveBeenCalled();
   });

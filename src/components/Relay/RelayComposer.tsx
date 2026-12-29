@@ -19,6 +19,7 @@ function destination(route: ComposerRoute): string {
 
 export function RelayComposer() {
   const draft = useRelayStore(state => state.draft);
+  const focusRequested = useRelayStore(state => state.composerFocus);
   const sending = useRelayStore(state => state.sending);
   const error = useRelayStore(state => state.composerError);
   const notice = useRelayStore(state => state.composerNotice);
@@ -47,6 +48,13 @@ export function RelayComposer() {
       setCaret(draft.length);
     }
   }, [draft]);
+  useEffect(() => {
+    if (!focusRequested) return;
+    input.current?.focus();
+    input.current?.setSelectionRange(draft.length, draft.length);
+    setCaret(draft.length);
+    updateRelayComposer({ composerFocus: false });
+  }, [focusRequested, draft]);
   useEffect(() => { if (!companionBusy) setBusyPrompt(false); }, [companionBusy]);
 
   const choose = (option: MentionOption) => {

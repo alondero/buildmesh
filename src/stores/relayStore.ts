@@ -41,6 +41,7 @@ interface RelayState {
   meshFilter: number | null;
   fullMessages: boolean;
   draft: string;
+  composerFocus: boolean;
   sending: boolean;
   composerError: string;
   composerNotice: string;
@@ -86,6 +87,7 @@ const initialState: RelayState = {
   relayUnread: 0,
   ...DEFAULT_VIEW,
   draft: '',
+  composerFocus: false,
   sending: false,
   composerError: '',
   composerNotice: '',
@@ -227,7 +229,7 @@ export function markRelayRead(at: number = Date.now()): void {
   void api.relayMarkRead(at).catch(() => undefined);
 }
 
-export function updateRelayComposer(patch: Partial<Pick<RelayState, 'draft' | 'sending' | 'composerError' | 'composerNotice'>>): void {
+export function updateRelayComposer(patch: Partial<Pick<RelayState, 'draft' | 'composerFocus' | 'sending' | 'composerError' | 'composerNotice'>>): void {
   useRelayStore.setState(patch);
 }
 

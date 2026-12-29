@@ -209,6 +209,25 @@ export function mentionOptions(query: string, world: RoutingWorld, limit = 8): M
   return ranked.slice(0, limit).map(entry => entry.option);
 }
 
+export function addressNode(draft: string, nodeId: number, world: RoutingWorld): string | undefined {
+  const node = world.nodes.find(n => n.id === nodeId);
+  const mesh = world.meshes.find(m => m.id === node?.meshId);
+  if (!node || !mesh) return undefined;
+  const tag = `@${mesh.name}/${node.name}`;
+  const [resolved] = scan(tag, world).mentions;
+  if (resolved?.node?.id !== nodeId || resolved.end !== tag.length) return undefined;
+  const { mentions } = scan(draft, world);
+  if (mentions.some(m => m.node?.id === nodeId)) return draft;
+  const leading: string[] = [];
+  let from = 0;
+  for (const mention of mentions) {
+    if (!/^[\s,]*$/.test(draft.slice(from, mention.start))) break;
+    if (mention.node) leading.push(draft.slice(mention.start, mention.end));
+    from = mention.end;
+  }
+  return `${[...leading, tag].join(' ')} ${draft.slice(from).replace(/^[\s,]+/, '')}`;
+}
+
 export function escapeDraft(text: string): string {
   return text.replace(/(^|\s)@/g, '$1\\@');
 }

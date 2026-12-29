@@ -5,8 +5,10 @@ import { getMeshColor } from '../../lib/meshColors';
 import { useAgentNodeStore } from '../../stores/agentNodeStore';
 import { useMeshStore } from '../../stores/meshStore';
 import { SafeLink } from '../shared/SafeLink';
+import { useRelayStore } from '../../stores/relayStore';
+import type { SessionStatus } from '../../types/generated/SessionStatus';
 import type { RelayMessage } from '../../types/generated/RelayMessage';
-import { openRun } from './relayActions';
+import { draftReply, openRun } from './relayActions';
 import { RelayIcon, type RelayIconKind } from './RelayIcon';
 import { RelaySource } from './RelaySource';
 import { headlineOf, splitLead } from './relayText';
@@ -14,6 +16,7 @@ import { headlineOf, splitLead } from './relayText';
 const ChatMarkdown = lazy(() => import('../Mesh/chat/ChatMarkdown'));
 const CompanionResponse = lazy(() => import('../CommandOmnibar/CompanionResponse'));
 
+const UNREACHABLE = new Set<SessionStatus>(['archived', 'error', 'lost']);
 const HEADLINE_CHARS = 160;
 
 interface RelayRowProps {
@@ -168,6 +171,16 @@ function sourceOf(entry: RelayMessage): ReactNode {
   return <RelaySource stacked meshId={meshId} nodeId={message.nodeId} name={message.nodeId === undefined ? undefined : message.author} />;
 }
 
+function ReplyButton({ entry: { message } }: { entry: RelayMessage }) {
+  const nodeId = message.kind === 'user' ? message.recipientNodeId : message.circuit ? message.circuit.nodeId : message.nodeId;
+  const node = useAgentNodeStore(state => nodeId === undefined ? undefined : state.nodesById[nodeId]);
+  const sending = useRelayStore(state => state.sending);
+  if (!node || node.provider === 'terminal' || UNREACHABLE.has(node.status)) return null;
+  return <button type="button" aria-label={`Reply to ${node.name}`} title={`Address ${node.name} in the message box`} disabled={sending}
+    onClick={() => draftReply(node.id)}
+    className="sticky top-0 min-h-6 self-start rounded-md px-1.5 text-micro text-text-secondary opacity-0 hover:bg-bg-card-hover hover:text-text-primary focus-visible:opacity-100 group-hover/row:opacity-100 group-focus-within/row:opacity-100 pointer-coarse:opacity-100">Reply</button>;
+}
+
 function Rail({ entry: { meshId, message } }: { entry: RelayMessage }) {
   const color = useMeshStore(state => meshId === undefined ? undefined : state.meshesById.get(meshId)?.color);
   const own = message.kind === 'user' ? 'bg-text-secondary' : message.kind === 'assistant' ? 'bg-accent-violet' : 'bg-border-strong';
@@ -182,7 +195,7 @@ export const RelayRow = memo(function RelayRow(props: RelayRowProps) {
   const resolvable = entry.category === 'needs_you' || entry.category === 'blocked';
   return <article data-testid={`relay-row-${entry.message.id}`} data-category={entry.category} data-continued={!named || undefined} data-run-start={startsRun || undefined}
     data-resolved={(resolvable && entry.resolvedAt !== undefined) || undefined}
-    className={`relative grid grid-cols-[auto_3px_minmax(0,1fr)] gap-x-3 px-1 text-label ${startsRun ? 'mt-2' : ''} ${icon === 'waiting' ? 'bg-accent-amber/10' : 'hover:bg-bg-card/60'}`}>
+    className={`group/row relative grid grid-cols-[auto_3px_minmax(0,1fr)_auto] gap-x-3 px-1 text-label ${startsRun ? 'mt-2' : ''} ${icon === 'waiting' ? 'bg-accent-amber/10' : 'hover:bg-bg-card/60'}`}>
     <span className="flex h-6 items-center"><Time at={entry.message.at} /></span>
     <Rail entry={entry} />
     <div className="grid min-w-0 gap-x-4 @4xl/relay:grid-cols-[minmax(0,18rem)_minmax(0,1fr)]">
@@ -192,5 +205,6 @@ export const RelayRow = memo(function RelayRow(props: RelayRowProps) {
         <div className="min-w-0 max-w-[110ch] flex-1 py-[2px] leading-5">{contentOf(props)}</div>
       </div>
     </div>
+    <ReplyButton entry={entry} />
   </article>;
 });

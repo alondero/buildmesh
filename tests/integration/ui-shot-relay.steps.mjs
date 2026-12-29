@@ -262,7 +262,18 @@ export default async function ({ page }) {
     const narrow = await sourceBoxes(stream);
     assert.ok(narrow.mesh.x >= narrow.node.x + narrow.node.width && Math.abs(narrow.mesh.y - narrow.node.y) < 4, 'the Mesh is beside the node name when Relay is narrow');
   }
+  const replyRow = stream.getByTestId('relay-row-m/6/transcript/105/15');
+  const reply = replyRow.getByRole('button', { name: 'Reply to token-rotation' });
+  await page.mouse.move(0, 0);
+  assert.equal(await reply.evaluate(element => getComputedStyle(element).opacity), '0', 'Reply is not drawn at rest');
+  await replyRow.hover();
+  assert.equal(await reply.evaluate(element => getComputedStyle(element).opacity), '1', 'hovering a row shows its Reply');
   if (['dark', 'light', 'narrow'].includes(shot)) {
+    await reply.click();
+    const box = page.getByRole('textbox', { name: 'Message Relay' });
+    assert.equal(await box.inputValue(), '@auth/token-rotation ');
+    assert.ok(await box.evaluate(element => element === document.activeElement), 'Reply moves the focus to the message box');
+    await replyRow.hover();
     console.log(`PASS: Relay (${shot}) - Needs You, Stalled, working count, one timeline of 20 events, Probe`);
     return;
   }

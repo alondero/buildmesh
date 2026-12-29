@@ -1071,6 +1071,10 @@ The Probe panel opens beside Relay as it does beside the workspace.
   name the Mesh and node in text. The Mesh colour tints the rail beside the label
   but never carries the identity alone. The rail is violet for Companion and
   neutral for the person's own messages.
+- **Reply is a row's own action.** It appears at the right of a timeline row on
+  hover or keyboard focus, in space kept for it so that the text does not move,
+  and stays in view while a long message scrolls. It adds the row's node to the
+  composer and keeps the draft. Rows without a node that can answer have none.
 - **Answers draft, they do not send.** An offered answer and **Ask Companion to
   diagnose** fill the composer. The hint under the composer always names the
   destination before the user presses Send.

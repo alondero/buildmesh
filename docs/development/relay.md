@@ -324,6 +324,10 @@ backend: `@mesh`, `@mesh/node`, `\@` for a literal `@`, and the direct commands
 Companion. An unknown mention or command is refused with a message; nothing is
 sent.
 
+**Reply** on a timeline row, in the briefing and on a Needs You line without
+offered answers calls `draftReply`. It edits the draft through `addressNode` in
+`relayRouting.ts`, which refuses a node whose tag would resolve to another node.
+
 ## Commands, routes and events
 
 Every route needs the Admin scope. Request bodies use snake_case field names

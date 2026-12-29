@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import {
-  MAX_DIRECT_TARGETS, escapeDraft, mentionOptions, routeComposer, type RoutingWorld,
+  MAX_DIRECT_TARGETS, addressNode, escapeDraft, mentionOptions, routeComposer, type RoutingWorld,
 } from '../../src/components/Relay/relayRouting';
 
 const world: RoutingWorld = {
@@ -155,5 +155,30 @@ describe('drafted answers', () => {
     expect(routeComposer(`@api/fix-login ${escapeDraft('Use @types/node')}`, world)).toMatchObject({
       kind: 'nodes', body: 'Use @types/node', labels: ['api / fix-login'],
     });
+  });
+});
+
+describe('addressing a node from a Relay row', () => {
+  it('tags an empty draft and keeps text already written', () => {
+    expect(addressNode('', 10, world)).toBe('@api/fix-login ');
+    expect(addressNode('rebase on main', 30, world)).toBe('@Web App/nav bar rebase on main');
+  });
+
+  it('adds to the nodes already tagged, once each', () => {
+    expect(addressNode('@api/fix-login rebase', 20, world)).toBe('@api/fix-login @api-gateway/rate-limit rebase');
+    expect(addressNode('@api/fix-login rebase', 10, world)).toBe('@api/fix-login rebase');
+    expect(addressNode('@api/fix-login-flaky rebase', 10, world)).toBe('@api/fix-login-flaky @api/fix-login rebase');
+  });
+
+  it('replaces a leading Mesh tag, which cannot be combined with a node', () => {
+    const draft = addressNode('@api rebase', 10, world)!;
+    expect(draft).toBe('@api/fix-login rebase');
+    expect(routeComposer(draft, world)).toMatchObject({ kind: 'nodes', body: 'rebase', targets: [{ nodeId: 10 }] });
+  });
+
+  it('refuses a node that is gone or whose name reaches another node', () => {
+    expect(addressNode('hello', 99, world)).toBeUndefined();
+    const twins = { ...world, nodes: [...world.nodes, { id: 12, meshId: 1, name: 'fix-login' }] };
+    expect(addressNode('hello', 12, twins)).toBeUndefined();
   });
 });

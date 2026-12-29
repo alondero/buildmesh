@@ -8,7 +8,7 @@ import { refreshStream, updateRelayComposer, useRelayStore } from '../../stores/
 import { useUIStore } from '../../stores/uiStore';
 import type { RollupCard } from '../../types/generated/RollupCard';
 import {
-  RELAY_COMMANDS, escapeDraft, routeComposer,
+  RELAY_COMMANDS, addressNode, escapeDraft, routeComposer,
   type ComposerRoute, type RelayCommand, type RoutingWorld,
 } from './relayRouting';
 
@@ -46,6 +46,13 @@ export function mentionFor(card: Pick<RollupCard, 'meshName' | 'nodeName' | 'nod
 
 export function draftAnswer(card: Pick<RollupCard, 'meshName' | 'nodeName' | 'nodeId'>, choice: string): void {
   updateRelayComposer({ draft: `${mentionFor(card)} ${escapeDraft(choice)}`, composerError: '', composerNotice: '' });
+}
+
+export function draftReply(nodeId: number): void {
+  const draft = addressNode(useRelayStore.getState().draft, nodeId, routingWorld());
+  updateRelayComposer(draft === undefined
+    ? { composerError: 'This node cannot be addressed by name. It has been closed, or another node in its Mesh has the same name.', composerNotice: '' }
+    : { draft, composerFocus: true, composerError: '', composerNotice: '' });
 }
 
 export function draftDiagnosis(card: RollupCard): void {

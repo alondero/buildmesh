@@ -876,6 +876,11 @@ As you type, a line under the composer says where the message will go.
 | `/workspace` | Returns to Workspace. |
 | `/help` | Lists these commands. |
 
+Point at a message in the timeline and select **Reply** to add its node's
+`@mesh/node` to the box. What you have already typed stays, and replying to a second
+node addresses both. A tag for a whole Mesh at the start is replaced. A message whose
+node has failed or been closed has no **Reply**.
+
 Type `@` to pick a Mesh or node from a list. To write an `@` that addresses
 nobody, type `\@`. You can name up to 32 nodes in one message.
 
