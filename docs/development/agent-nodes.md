@@ -666,6 +666,17 @@ removes the folder, and an error
 leaves the mesh row in place for a retry. The frontend flow, including rollback
 when the first node cannot be created, is `src/lib/temporaryMesh.ts`.
 
+A temporary clone (`meshes.discard_on_close`, schema v59,
+[ADR 0087](../adr/0087-temporary-clone-is-discarded-with-its-last-agent.md)) is
+created by `create_clone`. Its base ref is the clone's real default branch, which
+`commands::mesh::clone_repository` resolves for permanent clones too, so a
+repository whose default is not `main` does not start as a drifted root. Desktop close controls call `closeNode` in
+`src/lib/closeNode.ts` instead of the store's `deleteAgentNode`. It asks
+`get_temporary_clone_close_safety`, which answers `None` unless this is the last
+agent of a temporary clone, and otherwise inspects the whole clone through
+`git::worktree::clone_safety`. A new desktop close control must call `closeNode`,
+or the clone is left behind.
+
 ### Worktree Environment
 
 A Mesh's Worktree Environment (ADR 0073, issue #3080) is a setup command and a

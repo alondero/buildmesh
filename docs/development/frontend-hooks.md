@@ -104,8 +104,9 @@ suite installs a stub for it in `tests/setup/vitest.setup.ts`.
   layout effect, so a surface that mounts from a store update intercepts
   Escape before it paints.
   `EscapeCancelsDrag` (`src/components/shared/`) sits inside the `DndContext` of
-  a sortable list in a dialog. While an entry is picked up it holds the top of
-  the stack, so Escape cancels the move and the dialog stays open.
+  each sortable list. While an entry is picked up it holds the top of the
+  stack, so Escape cancels only the move: the dialog or menu around the list
+  stays open, and so does the Single view.
 
 ## Settings fields
 

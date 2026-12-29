@@ -345,7 +345,7 @@ export function GridSplitter({ nodes, activityMembersByRoot, draggable = true, s
                         max={Math.max(colMinPx, containerSize.width - colMinPx)}
                         onResize={next => resizeColumnByKeyboard(rowIdx, colIdx, next)}
                         onMouseDown={startDrag('col', colIdx, rowIdx)}
-                        className="cursor-col-resize hover:bg-accent-cyan/30 active:bg-accent-cyan/50 transition-colors shrink-0 self-stretch rounded-sm"
+                        className="relative z-10 before:absolute before:inset-y-0 before:-inset-x-[2.5px] cursor-col-resize hover:bg-accent-cyan/30 active:bg-accent-cyan/50 transition-colors shrink-0 self-stretch rounded-sm"
                         style={{ width: SPLITTER_HANDLE_WIDTH, display: soloActive ? 'none' : undefined }}
                       />
                     )}
@@ -366,7 +366,7 @@ export function GridSplitter({ nodes, activityMembersByRoot, draggable = true, s
                 max={Math.max(rowMinPx, containerSize.height - rowMinPx)}
                 onResize={next => resizeRowByKeyboard(rowIdx, next)}
                 onMouseDown={startDrag('row', rowIdx)}
-                className="cursor-row-resize hover:bg-accent-cyan/30 active:bg-accent-cyan/50 transition-colors shrink-0 rounded-sm mx-1"
+                className="relative z-10 before:absolute before:inset-x-0 before:-inset-y-[2.5px] cursor-row-resize hover:bg-accent-cyan/30 active:bg-accent-cyan/50 transition-colors shrink-0 rounded-sm mx-1"
                 style={{ height: SPLITTER_HANDLE_WIDTH, display: soloActive ? 'none' : undefined }}
               />
             )}

@@ -4,7 +4,9 @@ use std::time::{Duration, Instant};
 use crate::agent::spawn::SpawnInFlightClaim;
 use crate::db;
 use crate::git::branches::comparable_folder;
+use crate::git::worktree::WorktreeCloseSafety;
 use crate::models::{AgentNode, Mesh};
+use crate::services::github::CloneTarget;
 
 const ROOT_NAME: &str = "buildmesh-temporary";
 const CREATE_ATTEMPTS: u32 = 20;
@@ -19,7 +21,7 @@ pub(crate) fn root() -> Result<PathBuf, String> {
 }
 
 pub(crate) fn create(root: &Path) -> Result<Mesh, String> {
-    let (name, folder) = create_folder(root)?;
+    let (name, folder) = create_folder(root, None)?;
     let mesh = crate::git::project::init_repository(&folder).and_then(|()| {
         db::create_temporary_mesh(&name, &folder.to_string_lossy()).map_err(|e| e.to_string())
     });
@@ -29,12 +31,42 @@ pub(crate) fn create(root: &Path) -> Result<Mesh, String> {
     mesh.map_err(|e| format!("Could not create a temporary mesh: {e}"))
 }
 
-fn create_folder(root: &Path) -> Result<(String, PathBuf), String> {
+pub(crate) fn create_clone(root: &Path, target: &CloneTarget) -> Result<Mesh, String> {
+    let (_, folder) = create_folder(root, Some(&target.repo))?;
+    let mesh = crate::commands::mesh::clone_repository(target, &folder).and_then(|base_ref| {
+        db::create_temporary_clone(&target.repo, &folder.to_string_lossy(), &base_ref)
+            .map_err(|e| e.to_string())
+    });
+    if mesh.is_err() {
+        let _ = std::fs::remove_dir_all(&folder);
+    }
+    mesh
+}
+
+pub(crate) fn clone_close_safety(node_id: i64) -> Result<Option<WorktreeCloseSafety>, String> {
+    let node = match db::get_agent_node_by_id(node_id) {
+        Ok(node) => node,
+        Err(rusqlite::Error::QueryReturnedNoRows) => return Ok(None),
+        Err(e) => return Err(e.to_string()),
+    };
+    let mesh = db::get_mesh_by_id(node.mesh_id).map_err(|e| e.to_string())?;
+    if !mesh.temporary || !mesh.discard_on_close {
+        return Ok(None);
+    }
+    let nodes = db::list_active_agent_nodes_by_mesh(mesh.id).map_err(|e| e.to_string())?;
+    if nodes.iter().any(|other| other.id != node_id) {
+        return Ok(None);
+    }
+    Ok(Some(crate::git::worktree::clone_safety(&mesh.path)))
+}
+
+fn create_folder(root: &Path, prefix: Option<&str>) -> Result<(String, PathBuf), String> {
     let failed =
         |e: std::io::Error| format!("Could not create a folder in {}: {e}", root.display());
     std::fs::create_dir_all(root).map_err(failed)?;
     for _ in 0..CREATE_ATTEMPTS {
-        let name = crate::session_naming::on_spawn();
+        let slug = crate::session_naming::on_spawn();
+        let name = prefix.map_or_else(|| slug.clone(), |prefix| format!("{prefix}-{slug}"));
         let folder = root.join(&name);
         match std::fs::create_dir(&folder) {
             Ok(()) => return Ok((name, folder)),

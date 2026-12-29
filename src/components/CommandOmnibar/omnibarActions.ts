@@ -103,6 +103,9 @@ export function runOmnibarCommand(id: string, ctx: OmnibarActionContext): boolea
     case 'new-temporary-mesh':
       void startTemporaryMesh();
       return true;
+    case 'new-temporary-clone':
+      useUIStore.getState().openTemporaryClone();
+      return true;
     case 'open-settings':
       useUIStore.getState().openAppSettings();
       return true;

@@ -170,6 +170,16 @@ for (const probeWidth of [240, 420]) {
     await page.getByTestId('command-omnibar-tool-groups').getByRole('button', { name: /pull requests/i }).click();
     const trigger = page.getByRole('button', { name: /^Choose merge strategy/ }).last();
     await trigger.scrollIntoViewIfNeeded();
+    const spawnHeight = (await page.locator('#probe-tab-panel').getByTestId('spawn-dropdown-toggle').last().boundingBox())!.height;
+    for (const half of [page.getByRole('button', { name: /^Merge pull request/ }).last(), trigger]) {
+      const box = (await half.boundingBox())!;
+      expect(box.height).toBe(spawnHeight);
+      expect(Math.min(box.width, box.height)).toBeGreaterThanOrEqual(24);
+    }
+    const row = page.locator('[data-pr-row]').last();
+    const number = (await row.getByText('#211', { exact: true }).boundingBox())!;
+    const mergeBox = (await row.getByRole('button', { name: /^Merge pull request/ }).boundingBox())!;
+    expect(number.x + number.width).toBeLessThanOrEqual(mergeBox.x);
     const before = await scrollArea(trigger);
     await trigger.click();
     const menu = page.locator('[data-dropdown-for^="pr-method"][role="menu"]');
@@ -178,5 +188,51 @@ for (const probeWidth of [240, 420]) {
     await page.keyboard.press('Escape');
     await expect(menu).toHaveCount(0);
     await expect(trigger).toBeFocused();
+    await expect(trigger).toHaveCSS('outline-style', 'solid');
+    await expect(trigger).toHaveCSS('outline-offset', '-2px');
+    await page.keyboard.press('Shift+Tab');
+    const merge = row.getByRole('button', { name: /^Merge pull request/ });
+    await expect(merge).toBeFocused();
+    await expect(merge).toHaveCSS('outline-offset', '-2px');
+  });
+}
+
+for (const probeWidth of [240, 420]) {
+  test(`pull request actions stay clear of the number in a ${probeWidth}px Probe`, async ({ page }) => {
+    await page.addInitScript(width => localStorage.setItem('buildmesh.probe-panel-width', String(width)), probeWidth);
+    await boot(page, 2, { width: 1280, height: 600 }, { get_repo_pulls: {
+      items: [{
+        number: 3518, title: 'Cancel only the move on Escape and keep the view', body: 'Why it changed', url: 'https://github.com/acme/demo/pull/3518',
+        state: 'open', draft: false, head_ref: 'change', head_repo_owner: 'acme',
+        head_repo_clone_url: 'https://github.com/acme/demo.git', head_sha: 'a'.repeat(40), author: 'bob',
+        mergeable: true, mergeable_state: 'clean',
+      }],
+      next_cursor: null, remote_state: 'github',
+      completeness: { returned: 1, pages_fetched: 1, complete: true, incomplete_reason: null, reported_total: null },
+    } });
+    await page.locator('#mesh-item-name-1').click();
+    await page.getByTestId('titlebar-command-search').click();
+    await page.getByTestId('command-omnibar-tool-groups').getByRole('button', { name: /pull requests/i }).click();
+    const row = page.locator('[data-pr-row="3518"]');
+    const expectClear = async (names: RegExp[]) => {
+      const rowBox = (await row.boundingBox())!;
+      const number = (await row.getByText('#3518', { exact: true }).boundingBox())!;
+      for (const name of names) {
+        const box = (await row.getByRole('button', { name }).boundingBox())!;
+        const clear = box.x >= number.x + number.width || box.y >= number.y + number.height;
+        expect.soft(clear, `${name} clears the number`).toBe(true);
+        expect.soft(box.x >= rowBox.x && box.x + box.width <= rowBox.x + rowBox.width, `${name} stays in the row`).toBe(true);
+        expect.soft(Math.min(box.width, box.height), `${name} target`).toBeGreaterThanOrEqual(24);
+      }
+    };
+    await row.getByRole('button', { name: /^Merge pull request/ }).waitFor();
+    await expectClear([/^Merge pull request/, /^Choose merge strategy/, /^View changes/]);
+    for (const [option, label] of [['Squash and merge', 'Squash'], ['Create a merge commit', 'Merge commit'], ['Rebase and merge', 'Rebase']]) {
+      await row.getByRole('button', { name: /^Choose merge strategy/ }).click();
+      await page.getByRole('menuitem', { name: option }).click();
+      await expect(row.getByRole('button', { name: /^Confirm/ })).toHaveText(label);
+      await expectClear([/^Confirm/, /^Cancel merge/, /^View changes/]);
+      await row.getByRole('button', { name: /^Cancel merge/ }).click();
+    }
   });
 }

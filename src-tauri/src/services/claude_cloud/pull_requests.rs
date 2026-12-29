@@ -63,11 +63,20 @@ fn is_same_repository(pr: &PullRequest, owner: &str, repo: &str) -> bool {
     )
 }
 
-fn may_be_cloud_pr(pr: &PullRequest, owner: &str, repo: &str, sessions: &MeshSessions) -> bool {
+pub fn is_open_to_review(
+    pr: &PullRequest,
+    owner: &str,
+    repo: &str,
+    sessions: &MeshSessions,
+) -> bool {
     !pr.draft
         && !pr.head_sha.is_empty()
         && is_same_repository(pr, owner, repo)
         && !sessions.local_branches.contains(&pr.head_ref)
+}
+
+fn may_be_cloud_pr(pr: &PullRequest, owner: &str, repo: &str, sessions: &MeshSessions) -> bool {
+    is_open_to_review(pr, owner, repo, sessions)
         && (pr.head_ref.starts_with(CLOUD_BRANCH_PREFIX) || !sessions.cloud_ids.is_empty())
 }
 

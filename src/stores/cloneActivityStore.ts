@@ -3,6 +3,7 @@ import { formatError } from '../lib/errorUtils';
 import { normalizeRepoInput } from '../lib/githubRepo';
 import type { MeshCreateSettings } from '../lib/meshCreateSettings';
 import { applyNewMeshSettings, startNewMeshSetup } from '../lib/newMeshSetup';
+import { startTemporaryCloneAgent } from '../lib/temporaryMesh';
 import type { Mesh } from '../types/generated/Mesh';
 import { useMeshStore } from './meshStore';
 import { addToast } from './toastStore';
@@ -13,6 +14,7 @@ export interface CloneTarget {
   repo: string;
   parentDir: string;
   destination: string;
+  temporary?: boolean;
   color: string | null;
   settings: MeshCreateSettings;
 }
@@ -51,13 +53,14 @@ export const useCloneActivityStore = create<CloneActivityState>((set, get) => {
     let cloned: Mesh | null = null;
     let failure: string | null = null;
     try {
-      cloned = await useMeshStore
-        .getState()
-        .cloneMesh(operation.repo, operation.parentDir, operation.color);
+      const meshStore = useMeshStore.getState();
+      cloned = operation.temporary
+        ? await meshStore.cloneTemporaryMesh(operation.repo, operation.color)
+        : await meshStore.cloneMesh(operation.repo, operation.parentDir, operation.color);
     } catch (e) {
       failure = formatError(e);
     }
-    if (cloned) await applyNewMeshSettings(cloned, operation.settings);
+    if (cloned && !operation.temporary) await applyNewMeshSettings(cloned, operation.settings);
     const finishedAt = Date.now();
     const succeeded = cloned !== null;
     set(state => ({
@@ -84,7 +87,9 @@ export const useCloneActivityStore = create<CloneActivityState>((set, get) => {
         succeeded ? 'success' : 'error'
       );
     }
-    if (cloned) await startNewMeshSetup(cloned, operation.settings);
+    if (!cloned) return;
+    if (operation.temporary) await startTemporaryCloneAgent(cloned);
+    else await startNewMeshSetup(cloned, operation.settings);
   }
 
   return {
@@ -124,6 +129,7 @@ export const useCloneActivityStore = create<CloneActivityState>((set, get) => {
         repo: previous.repo,
         parentDir: previous.parentDir,
         destination: previous.destination,
+        temporary: previous.temporary,
         color: previous.color,
         settings: previous.settings,
       });

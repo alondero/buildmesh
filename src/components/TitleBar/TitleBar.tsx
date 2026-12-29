@@ -93,19 +93,6 @@ function NavigationControls() {
         aria-haspopup="dialog"
         aria-expanded={omnibarOpen}
         title="Search or open… (command palette)"
-        // 260px, growing toward the 640px wide-screen target only out of
-        // width the side tracks do not need: in the centred grid each side
-        // track gets half of what this field leaves, so the track is
-        // `(viewport - 16 - field) / 2`. The 1820px reservation pins that
-        // track at 902px (`2 * 902 + 16`) across the band where the field
-        // grows. 902px is the left cluster's natural width on the WINDOWS
-        // chrome at 100% text; on macOS the cluster is 64px wider (its
-        // traffic lights live in the left cluster) and the capped track
-        // squeezes 68px out of it — 40px of scope label and 28px of grid
-        // search — rather than letting the cluster run under the field
-        // (#2421, re-derived for #2683's grid search). max-w-full lets the
-        // grid search and the native caption controls claim their required
-        // space first.
         className="@container flex h-10 w-[clamp(20rem,calc(100vw_-_1820px),640px)] min-w-0 max-w-full items-center gap-2 rounded-md border border-border-default bg-bg-base px-3 text-meta text-text-muted transition-colors hover:border-accent-cyan/50 hover:text-text-primary"
       >
         <SearchIcon className="h-4 w-4 shrink-0" />

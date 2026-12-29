@@ -105,7 +105,7 @@ function ProbePanelContent() {
       <button
         type="button"
         onClick={toggleProbe}
-        className="p-1.5 rounded-md text-text-muted hover:text-text-primary hover:bg-bg-card transition-colors shrink-0"
+        className="grid h-6 w-6 shrink-0 place-items-center rounded-md text-text-muted hover:text-text-primary hover:bg-bg-card transition-colors"
         title="Close panel"
         aria-label="Close panel"
       >
@@ -172,7 +172,7 @@ function ProbePanelContent() {
         // arrow key would repeat a step instead of taking the next one.
         getValue={() => panelRef.current?.getBoundingClientRect().width || bodyWidth}
         onMouseDown={event => handleMouseDown(event, panelRef.current?.getBoundingClientRect().width || bodyWidth)}
-        className={`absolute top-0 -left-1 w-2.5 h-full cursor-col-resize z-10 after:absolute after:inset-y-0 after:left-1 after:w-0.5 after:transition-colors ${
+        className={`absolute top-0 -left-1 w-[10px] h-full cursor-col-resize z-10 after:absolute after:inset-y-0 after:left-1 after:w-0.5 after:transition-colors ${
           isResizing ? 'after:bg-accent-cyan/60' : 'after:bg-transparent hover:after:bg-accent-cyan/40'
         }`}
       />

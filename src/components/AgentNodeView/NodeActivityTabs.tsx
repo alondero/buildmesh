@@ -158,7 +158,7 @@ export function NodeActivityTabs({ rootId, members, utilities, selectedId, showi
                 activate(tabs[target], false);
                 tabRefs.current[target]?.focus({ preventScroll: true });
               }}
-              className={`flex h-6 shrink-0 max-w-48 items-center gap-1.5 border-b-2 px-2.5 text-label transition-colors ${selected ? 'border-accent-cyan bg-accent-cyan/5 text-text-primary' : 'border-transparent text-text-muted hover:bg-bg-card hover:text-text-primary'}`}>
+              className={`relative flex h-6 shrink-0 max-w-48 items-center gap-1.5 px-2.5 text-label transition-colors ${selected ? 'bg-accent-cyan/5 text-text-primary after:pointer-events-none after:absolute after:inset-x-0 after:bottom-0 after:h-[2px] after:bg-accent-cyan' : 'text-text-muted hover:bg-bg-card hover:text-text-primary'}`}>
               {tab.overview
                 ? <svg aria-hidden="true" width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" className="shrink-0"><circle cx="6" cy="6" r="2.5" /><circle cx="6" cy="18" r="2.5" /><circle cx="18" cy="12" r="2.5" /><path d="M6 8.5v7M8.3 7.2l7.4 3.6M8.3 16.8l7.4-3.6" /></svg>
                 : tab.browser
@@ -179,7 +179,7 @@ export function NodeActivityTabs({ rootId, members, utilities, selectedId, showi
                     event.preventDefault(); event.stopPropagation(); close(tab);
                   }
                 }}
-                className="ml-auto flex h-5 w-5 shrink-0 items-center justify-center rounded-sm text-text-muted hover:bg-status-error-bg hover:text-status-error">&times;</button>}
+                className="ml-auto flex h-6 w-6 shrink-0 items-center justify-center rounded-sm text-text-muted hover:bg-status-error-bg hover:text-status-error">&times;</button>}
             </div>;
         })}
       </div>

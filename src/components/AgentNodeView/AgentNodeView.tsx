@@ -194,7 +194,7 @@ function ResizablePanes({ nodes, activityMembersByRoot, draggable = true, soloNo
                 max={paneMaxPx}
                 onResize={next => resizeByKeyboard(idx, next)}
                 onMouseDown={(e) => onHandleMouseDown(e, idx)}
-                className="cursor-col-resize hover:bg-accent-cyan/30 active:bg-accent-cyan/50 transition-colors shrink-0 self-stretch rounded-sm"
+                className="relative z-10 before:absolute before:inset-y-0 before:-inset-x-[2.5px] cursor-col-resize hover:bg-accent-cyan/30 active:bg-accent-cyan/50 transition-colors shrink-0 self-stretch rounded-sm"
                 style={{ width: SPLITTER_HANDLE_WIDTH, display: soloActive ? 'none' : undefined }}
               />
             )}

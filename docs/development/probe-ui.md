@@ -553,10 +553,11 @@ The Probe's resize handle is the shared `Separator` primitive
 agent grid's splitters use (issue #2424): it owns the ARIA surface (role,
 orientation, name, current/min/max values), the tab stop, the accent focus
 ring and the key map, and the call site owns the width, its bounds and its
-persistence. The Probe's controlled pane sits AFTER its handle (the handle
-is on the panel's left edge), so it renders the primitive in `reverse` mode
-— ArrowLeft grows the panel, the direction the handle travels when it is
-dragged left.
+persistence. The handle paints only a thin line; the width of its grab area is
+in the [design contract](../../DESIGN.md#accessibility). The Probe's controlled
+pane sits AFTER its handle (the handle is on the panel's left edge), so it
+renders the primitive in `reverse` mode — ArrowLeft grows the panel, the
+direction the handle travels when it is dragged left.
 
 ## Configuration vs maintenance destinations (issue #1460, ADR-0038)
 Two Mesh-lens destinations are split by job and must never merge again:
@@ -1065,6 +1066,17 @@ The panel and keyed destination wrapper are layout-only, with `min-h-0`,
 leave Retry visible. At the dock's 240px minimum, unbounded prose wraps and
 unspaced paths/errors use `break-all`. Stating only vertical overflow computes
 horizontal auto overflow. Keep Notes' mesh-aware save/restore ownership.
+
+### Pull request row actions share one split button
+
+The merge control and `SpawnButtonCluster` both take their classes from
+`src/components/shared/splitButtonStyles.ts`. Pull request rows use the compact
+24px size. `ProbeRow` keeps a pull request's actions in one group that moves
+below the title when the chevron, number and title together would get less than
+5.5rem, as they do at 240px;
+the group itself wraps when the merge confirmation is wider than the row.
+`menu-placement-verify-smoke.spec.ts` checks the heights and that the actions
+clear the pull request number, for each merge strategy.
 
 ### A field that fills the dock edge colours its own border to show focus
 

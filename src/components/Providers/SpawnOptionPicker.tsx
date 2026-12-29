@@ -203,7 +203,7 @@ export function SpawnOptionPicker({
             className="overflow-y-auto rounded-md border border-border-default bg-bg-overlay shadow-md"
             onClick={(event) => event.stopPropagation()}
             onKeyDown={(event) => {
-              if (event.key !== 'Escape') return;
+              if (event.key !== 'Escape' || !panelRef.current?.contains(event.target as Node)) return;
               event.preventDefault();
               event.stopPropagation();
               close();

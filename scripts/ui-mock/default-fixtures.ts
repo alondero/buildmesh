@@ -62,7 +62,7 @@ export function buildDefaultFixtures() {
     reviewer_provider: null,
     base_ref: 'origin/main', scratchpad: '', sandbox: false,
     pre_spawn_pool_size: 1, color: null, root_build_command: null, root_run_command: null,
-    circuit_run_capacity: 2, worktree_directory: null, custom_commands: [], temporary: false,
+    circuit_run_capacity: 2, worktree_directory: null, custom_commands: [], temporary: false, discard_on_close: false,
   };
 
   const nodeDefaults = {

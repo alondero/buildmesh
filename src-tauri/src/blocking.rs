@@ -137,6 +137,7 @@ fn lane_for(label: &str) -> BlockingLane {
     if matches!(
         label,
         "clone_mesh_repo"
+            | "clone_temporary_mesh"
             | "companion_create_node"
             | "companion_node_changes"
             | "companion_node_overlap"
@@ -162,6 +163,7 @@ fn lane_for(label: &str) -> BlockingLane {
             | "get_git_prune_info"
             | "get_git_status"
             | "get_git_summary"
+            | "get_temporary_clone_close_safety"
             | "get_worktree_close_safety"
             | "get_worktree_delete_checks"
             | "get_changed_worktrees"

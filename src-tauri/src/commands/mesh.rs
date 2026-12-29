@@ -247,10 +247,58 @@ pub(crate) fn clone_mesh_repo_blocking(
     parent_dir: &str,
     color: Option<String>,
 ) -> Result<Mesh, String> {
-    let target = services::github::parse_clone_input(url).ok_or_else(|| {
+    clone_target_into_mesh(&parse_clone_target(url)?, parent_dir, color)
+}
+
+fn parse_clone_target(url: &str) -> Result<services::github::CloneTarget, String> {
+    services::github::parse_clone_input(url).ok_or_else(|| {
         "Enter a GitHub repository as `owner/repo` or a full github.com URL.".to_string()
-    })?;
-    clone_target_into_mesh(&target, parent_dir, color)
+    })
+}
+
+fn clone_temporary_mesh_blocking(url: &str, color: Option<&str>) -> Result<Mesh, String> {
+    let target = parse_clone_target(url)?;
+    let mesh = services::temporary_mesh::create_clone(&services::temporary_mesh::root()?, &target)?;
+    let path = std::path::PathBuf::from(&mesh.path);
+    finalize_new_mesh(mesh, color, &path)
+}
+
+#[command]
+pub async fn clone_temporary_mesh(url: String, color: Option<String>) -> Result<Mesh, String> {
+    crate::commands::run_blocking("clone_temporary_mesh", move || {
+        clone_temporary_mesh_blocking(&url, color.as_deref())
+    })
+    .await
+}
+
+#[command]
+pub async fn get_temporary_clone_close_safety(
+    node_id: i64,
+) -> Result<Option<crate::git::worktree::WorktreeCloseSafety>, String> {
+    crate::commands::run_blocking("get_temporary_clone_close_safety", move || {
+        services::temporary_mesh::clone_close_safety(node_id)
+    })
+    .await
+}
+
+pub(crate) fn clone_repository(
+    target: &services::github::CloneTarget,
+    dest: &std::path::Path,
+) -> Result<String, String> {
+    let mut cmd = crate::process_util::git_command();
+    cmd.arg("clone").arg(&target.url).arg(dest);
+    let output = crate::process_util::run_command_with_timeout(cmd, "git clone", CLONE_TIMEOUT)?;
+    if !output.status.success() {
+        let stderr = String::from_utf8_lossy(&output.stderr);
+        return Err(match first_error_line(&stderr) {
+            Some(line) => format!("git clone failed: {line}"),
+            None => "git clone failed (git produced no diagnostic output)".to_string(),
+        });
+    }
+    Ok(format!(
+        "origin/{}",
+        crate::git::primitives::default_branch_at(&dest.to_string_lossy())
+    ))
 }
 
 /// Clone an already-resolved target into `<parent_dir>/<repo>` and register the
@@ -275,38 +323,14 @@ pub(crate) fn clone_target_into_mesh(
     // Clone into a new `<parent>/<repo>` subfolder so we never clone into a
     // directory the user didn't intend to become the repo root.
     let (dest, dest_existed) = resolve_clone_destination(parent_dir, &target.repo)?;
-
-    let mut cmd = crate::process_util::git_command();
-    cmd.arg("clone").arg(&target.url).arg(&dest);
-    let output =
-        match crate::process_util::run_command_with_timeout(cmd, "git clone", CLONE_TIMEOUT) {
-            Ok(output) => output,
-            Err(e) => {
-                // A timed-out clone is killed and reaped by the runner, but may
-                // have left a partial tree.
-                remove_partial_clone(&dest, dest_existed);
-                return Err(e);
-            }
-        };
-
-    if !output.status.success() {
-        remove_partial_clone(&dest, dest_existed);
-        let stderr = String::from_utf8_lossy(&output.stderr);
-        return Err(match first_error_line(&stderr) {
-            Some(line) => format!("git clone failed: {line}"),
-            None => "git clone failed (git produced no diagnostic output)".to_string(),
-        });
-    }
-
+    let base_ref = match clone_repository(target, &dest) {
+        Ok(base_ref) => base_ref,
+        Err(e) => {
+            remove_partial_clone(&dest, dest_existed);
+            return Err(e);
+        }
+    };
     let dest_str = dest.to_string_lossy().to_string();
-
-    // Cut worktrees from the cloned repo's real default branch rather than the
-    // `origin/main` literal `create_mesh` writes — otherwise a repo whose
-    // default is `master` lands as a **drifted root**.
-    let base_ref = format!(
-        "origin/{}",
-        crate::git::primitives::default_branch_at(&dest_str)
-    );
 
     // The same repository detection as the open-folder path, so all three
     // entrypoints share one rule for the worktree default. A successful clone

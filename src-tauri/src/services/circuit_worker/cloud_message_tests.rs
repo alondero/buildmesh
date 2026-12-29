@@ -51,3 +51,13 @@ fn an_unknown_delivery_waits_for_a_person() {
         CircuitEvent::EffectUncertain { reason, .. } if reason.contains("timed out")
     ));
 }
+
+#[test]
+fn only_devin_runs_answer_on_github() {
+    let mut view = view();
+    assert!(!answers_on_github(&view), "an older run is Claude's");
+    view.context.set("cloud.provider", "claude");
+    assert!(!answers_on_github(&view));
+    view.context.set("cloud.provider", "devin");
+    assert!(answers_on_github(&view));
+}

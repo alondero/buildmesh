@@ -146,6 +146,7 @@ pub struct Mesh {
     pub custom_commands: Vec<MeshCommand>,
     pub temporary: bool,
     pub reviewer_provider: Option<String>,
+    pub discard_on_close: bool,
 }
 
 /// The folder chosen in the "New mesh" modal's location picker. Returned by

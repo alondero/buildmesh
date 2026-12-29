@@ -59,6 +59,7 @@ interface MeshState {
     color?: string | null
   ) => Promise<Mesh>;
   createTemporaryMesh: () => Promise<Mesh>;
+  cloneTemporaryMesh: (url: string, color?: string | null) => Promise<Mesh>;
   keepMesh: (id: number) => Promise<void>;
   deleteMesh: (id: number) => Promise<void>;
   updateMeshColor: (id: number, color: string | null) => Promise<void>;
@@ -256,6 +257,21 @@ export const useMeshStore = create<MeshState>((set, get) => {
   createTemporaryMesh: async () => {
     try {
       const mesh = await api.createTemporaryMesh();
+      collectionRevision += 1;
+      set((state) => ({
+        meshes: [...state.meshes, mesh],
+        meshesById: new Map([...state.meshesById, [mesh.id, mesh]]),
+      }));
+      return mesh;
+    } catch (e) {
+      set({ error: formatError(e) });
+      throw e;
+    }
+  },
+
+  cloneTemporaryMesh: async (url, color) => {
+    try {
+      const mesh = await api.cloneTemporaryMesh(url, color);
       collectionRevision += 1;
       set((state) => ({
         meshes: [...state.meshes, mesh],

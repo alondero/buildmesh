@@ -48,6 +48,7 @@ pub const MESH_COLUMNS: &[(&str, Exposure)] = &[
     ("setup_proposal", Exposure::Private),
     ("temporary", Exposure::Private),
     ("reviewer_provider", Exposure::Context),
+    ("discard_on_close", Exposure::Private),
 ];
 
 pub struct SettingSpec {

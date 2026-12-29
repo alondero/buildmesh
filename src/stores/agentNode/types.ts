@@ -42,7 +42,7 @@ export interface AgentNodeState {
   createPageNode: (mesh: { id: number; name: string; path: string }, name: string, url: string) => Promise<AgentNode>;
   adoptAgentNode: (node: AgentNode) => void;
   selectProviderForMesh: (meshId: number, meshName: string, meshPath: string, providerId: string, useWorktree?: boolean, initialPrompt?: string, configurationId?: string, loginId?: string, onCreated?: (node: AgentNode) => void, launchOptions?: MeshRootLaunchOptions) => Promise<AgentNode>;
-  deleteAgentNode: (id: number) => Promise<void>;
+  deleteAgentNode: (id: number, options?: { activeSessionConfirmed?: boolean }) => Promise<void>;
   removeAgentNode: (id: number) => void;
   renameAgentNode: (id: number, name: string) => Promise<void>;
   setNodePinned: (nodeId: number, pinned: boolean) => Promise<AgentNode>;

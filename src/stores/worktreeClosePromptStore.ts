@@ -2,8 +2,10 @@ import { create } from 'zustand';
 import type { NodeIdentity } from '../lib/nodeIdentity';
 import type { WorktreeCloseAction, WorktreeCloseSafety } from '../lib/worktreeClose';
 
+type ClosePromptReason = 'active-session' | 'temporary-clone';
+
 interface WorktreeClosePrompt {
-  reason?: 'active-session';
+  reason?: ClosePromptReason;
   nodeName: string;
   identity?: NodeIdentity;
   safety: WorktreeCloseSafety;
@@ -15,7 +17,7 @@ interface WorktreeClosePromptState {
   request: (
     nodeName: string,
     safety: WorktreeCloseSafety,
-    reason?: 'active-session',
+    reason?: ClosePromptReason,
     identity?: NodeIdentity,
   ) => Promise<WorktreeCloseAction>;
   choose: (action: WorktreeCloseAction) => void;

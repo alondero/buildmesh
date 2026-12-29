@@ -545,7 +545,7 @@ export function ModalCloseButton({
       // dismissal gesture on `mousedown` — before the browser moves focus
       // and fires the field's `blur` (issue #2458).
       data-modal-dismiss="close"
-      className={`shrink-0 flex items-center justify-center w-7 h-7 rounded-md text-text-secondary hover:text-text-primary hover:bg-bg-card-hover transition-colors text-xl leading-none ${className}`}
+      className={`shrink-0 flex items-center justify-center h-6 w-6 rounded-md text-text-secondary hover:text-text-primary hover:bg-bg-card-hover transition-colors text-xl leading-none ${className}`}
     >
       ×
     </button>

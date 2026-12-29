@@ -12,6 +12,7 @@ programs for you.
   - [Reorder the Accounts list](#reorder-the-accounts-list)
 - [Your first session](#your-first-session)
 - [Try something in a temporary mesh](#try-something-in-a-temporary-mesh)
+- [Contribute to a repository with a temporary clone](#contribute-to-a-repository-with-a-temporary-clone)
 - [Resize panes with the keyboard](#resize-panes-with-the-keyboard)
 - [Open tools from the title bar](#open-tools-from-the-title-bar)
 - [Coordinate agents with Companion](#coordinate-agents-with-companion)
@@ -359,6 +360,32 @@ The folders are in `buildmesh-temporary` in your home folder. Worktrees are off
 in a temporary mesh, so several agents in one share the same files. Closing an
 agent does not discard the mesh. You can discard or keep a temporary mesh only
 in the desktop app.
+
+## Contribute to a repository with a temporary clone
+
+Use a temporary clone for a one-off change to a repository that you do not want
+to keep as a mesh.
+
+1. Choose **New mesh**, then **Clone from GitHub**, and select **Temporary
+   clone**. **Clone a repository temporarily** in the command bar opens the same
+   form.
+2. Enter the repository as `owner/repo` or a github.com URL and choose **Clone
+   mesh**. Buildmesh clones it into `buildmesh-temporary` in your home folder and
+   starts your default agent on the repository's default branch.
+3. Have the agent make the change, push it and open a pull request. If you cannot
+   push to the repository, ask the agent to fork it first, for example with
+   `gh repo fork --remote`.
+4. Close the agent. When it was the last one in the clone, Buildmesh deletes the
+   mesh and the folder.
+
+Buildmesh asks before it deletes the clone if the agent is still working, or if
+there are uncommitted changes, stashes or commits that are not on a remote. An
+open web page card in the clone counts as an agent, so close it too. You can cancel, choose **Close agent, keep clone**, or choose **Delete clone**. Files
+that Git ignores, such as build output or a local `.env`, are deleted without a
+prompt.
+
+To keep the clone for good, right-click it and choose **Keep this mesh**. Closing
+an agent from your phone does not delete the clone.
 
 ## Resize panes with the keyboard
 
@@ -1228,20 +1255,30 @@ When the session opens a pull request, the node shows it.
 circuit**, choose **Cloud session PR review**, then enable the circuit. From then
 on:
 
-1. Buildmesh finds pull requests that a cloud session opened in this repository,
-   including sessions you started on the web or your phone. It waits until the
+1. Buildmesh finds pull requests that a Claude or Devin cloud session opened in
+   this repository, including sessions you started on the web or your phone. It waits until the
    branch has been quiet for a few minutes.
 2. A local agent reviews the pull request and posts its findings there.
 3. If it requests changes, Buildmesh sends the same cloud session a short
-   message, using your `claude` CLI, that points to the review. The session's
-   next push starts the next round.
+   message that points to the review: through your `claude` CLI for Claude, or as
+   a comment on the pull request for Devin. The session's next push starts the
+   next round.
 4. When the review approves, Buildmesh tells you. You merge; Buildmesh does not.
 
 Each pull request gets at most three rounds. Change that with **Review rounds per
 PR** on the trigger in the Circuit editor. Every round uses your plan's cloud
 usage as well as the reviewer's.
 
-Buildmesh recognizes a cloud pull request by its session link
+**Devin** needs no setup in Buildmesh and no API key, only Devin's own GitHub
+connection to the repository. If you do not use Devin, there is nothing to turn
+off: no run starts and no extra request is made. Buildmesh recognizes pull
+requests opened by `devin-ai-integration[bot]`, and those opened in a person's
+name from a `devin/` branch whose description links to the Devin session. Reviews
+of the bot's pull requests start without your approval, so anyone who can start
+Devin on the repository can start one. Devin does not answer comments once its
+session is archived.
+
+Buildmesh recognizes a Claude pull request by its session link
 (`claude.ai/code/session_…`) in the description or a commit message, on a branch
 that starts with `claude/` or that belongs to a session open in this Mesh. Drafts
 and pull requests from forks are skipped, and so is a branch that a local agent
@@ -1253,15 +1290,15 @@ If something does not happen:
 | What you see | What to do |
 |---|---|
 | No review starts | Check that the Mesh default harness, or the circuit's reviewer, is a local agent and not Claude Cloud. Check that the circuit is enabled, the pull request is not a draft, and its description or commits contain the session link. If you opened the pull request in a local node, archive that node first. Allow up to about five minutes. |
-| **the cloud session could not be told** | The notification gives Claude's reason, often a sign-in problem. The findings are on the pull request; send them from the node or claude.ai. |
-| The step asks you to check whether the message arrived | Claude gave no clear answer. Buildmesh never sends it twice. Open the session and look, then continue the run. |
+| **the cloud session could not be told** | The notification gives the reason, often a Claude or GitHub sign-in problem. The findings are on the pull request; send them from the node, claude.ai or app.devin.ai. |
+| The step asks you to check whether the message arrived | Claude or GitHub gave no clear answer. Buildmesh never sends it twice. Open the session or the pull request and look, then continue the run. |
 | **Attaching to an existing cloud session is not enabled for your account** | Claude has not enabled this for your account, and Buildmesh cannot change that. Choose **Open on claude.ai** on the node. |
 | The node has no link and cannot be resumed | Buildmesh did not see Claude print the session's link when it started. Open the session on claude.ai. |
 
 This support is new. Its command forms, and what Claude says when a task is missing
 or attaching is not enabled, were checked with Claude Code 2.1.358. Starting,
 reopening and messaging a real cloud session from Buildmesh, and Windows and WSL,
-have not been tested yet.
+have not been tested yet. Neither has a review round with a real Devin session.
 
 ## Understand a circuit checkpoint
 

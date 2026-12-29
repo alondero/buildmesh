@@ -2,6 +2,7 @@ import type { RegenerateSelection } from '../../lib/regenerate';
 import { useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { useAgentNodeStore } from '../../stores/agentNodeStore';
+import { closeNode } from '../../lib/closeNode';
 import { focusNode, revealRun } from '../../lib/navigation';
 import { useMeshStore } from '../../stores/meshStore';
 import { useUIStore } from '../../stores/uiStore';
@@ -114,7 +115,6 @@ export function GridNodeHeader({ nodeId, titleNodeId = nodeId, activity, attenti
   const showsOnlyPage = useBrowserStore(s => isPageNode(nodeId, s));
   const titleNode = useAgentNodeStore(s => s.nodesById[titleNodeId]);
   const renameAgentNode = useAgentNodeStore(s => s.renameAgentNode);
-  const deleteAgentNode = useAgentNodeStore(s => s.deleteAgentNode);
   const toggleNodePinned = useAgentNodeStore(s => s.toggleNodePinned);
   const spawnAgent = useAgentNodeStore(s => s.spawnAgent);
   const circuitOwnership = useAgentNodeStore(s => s.circuitOwnerships[nodeId]);
@@ -175,7 +175,7 @@ export function GridNodeHeader({ nodeId, titleNodeId = nodeId, activity, attenti
   };
   const handleClose = async (event: React.MouseEvent) => {
     event.stopPropagation();
-    await deleteAgentNode(node.id);
+    await closeNode(node.id);
   };
   const handleTogglePin = (event: React.MouseEvent) => {
     event.stopPropagation();
@@ -208,7 +208,7 @@ export function GridNodeHeader({ nodeId, titleNodeId = nodeId, activity, attenti
   const outcomeCount = attentionOutcome?.nodeIds.length ?? 0;
 
   return (
-    <div {...dragHandleProps} ref={headerRef} data-testid="grid-node-header" data-node-id={node.id}
+    <div {...dragHandleProps} ref={headerRef} role="group" aria-label={titleNode.name} data-testid="grid-node-header" data-node-id={node.id}
       onDoubleClick={handleToggleSolo}
       title={`Double-click or press ${toggleShortcutHint} to ${isSingleMode ? 'restore grid' : 'maximize'}`}
       className={`flex shrink-0 min-w-0 overflow-hidden items-center gap-1.5 border-b border-border-default px-2 py-0.5 ${dragHandleProps ? 'touch-none cursor-grab active:cursor-grabbing' : ''}`}

@@ -218,7 +218,7 @@ export function ProbeToolRail({ trailing }: { trailing?: ReactNode }) {
                 title={def.label}
                 data-testid={`probe-rail-tab-${tab}`}
                 onClick={() => openProbeTab(tab)}
-                className={`relative flex h-7 w-7 flex-none items-center justify-center rounded-md transition-colors ${
+                className={`relative flex h-6 w-6 flex-none items-center justify-center rounded-md transition-colors ${
                   active
                     ? 'bg-bg-card-hover text-text-primary after:absolute after:inset-x-1.5 after:bottom-0 after:h-0.5 after:rounded-full after:bg-accent-cyan'
                     : 'text-text-secondary hover:text-text-primary hover:bg-bg-card-hover'

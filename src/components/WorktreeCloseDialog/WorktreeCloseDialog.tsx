@@ -48,20 +48,28 @@ export function WorktreeCloseDialog() {
       confirmLabel="Close session" onConfirm={() => choose('remove')} onCancel={() => choose('cancel')} />;
   }
 
+  const isClone = pending.reason === 'temporary-clone';
   const riskParts = [
     pending.safety.has_uncommitted ? 'uncommitted changes' : null,
-    pending.safety.has_unpushed ? 'unpushed or unmerged commits' : null,
+    pending.safety.has_unpushed ? (isClone ? 'commits or stashes that are not on a remote' : 'unpushed or unmerged commits') : null,
   ].filter(Boolean);
 
   const riskText = riskParts.length > 0 ? riskParts.join(' and ') : 'work that may not be recoverable';
 
   return (
 <Modal onClose={() => choose('cancel')} labelledBy="worktree-close-title" maxWidth="max-w-md">
-      <h2 id="worktree-close-title" className="text-meta font-semibold text-text-primary mb-2">Remove agent worktree &amp; branch?</h2>
-      <p className="text-micro text-text-secondary mb-2">
-        {subject} has {riskText}. Removing also deletes its local branch.
-      </p>
-      {identity.isWorktree && (
+      <h2 id="worktree-close-title" className="text-meta font-semibold text-text-primary mb-2">{isClone ? 'Delete this temporary clone?' : <>Remove agent worktree &amp; branch?</>}</h2>
+      {isClone ? (
+        <p className={`text-micro text-text-secondary break-words ${pending.safety.has_uncommitted ? 'mb-2' : 'mb-5'}`}>
+          {riskParts.length > 0 ? `The clone has ${riskText}.` : `${subject} is still working.`} Deleting
+          removes {pending.safety.worktree_path} and everything in it. This cannot be undone.
+        </p>
+      ) : (
+        <p className="text-micro text-text-secondary mb-2">
+          {subject} has {riskText}. Removing also deletes its local branch.
+        </p>
+      )}
+      {!isClone && identity.isWorktree && (
         <div
           data-testid="worktree-close-identity"
           className={`min-w-0 space-y-1 rounded-md border border-border-subtle bg-bg-card px-2 py-1.5 text-micro text-text-secondary ${pending.safety.has_uncommitted ? 'mb-2' : 'mb-5'}`}
@@ -148,14 +156,14 @@ export function WorktreeCloseDialog() {
           onClick={() => choose('keep')}
           className="px-3 py-1.5 text-micro text-text-secondary hover:text-text-primary hover:bg-bg-card-hover border border-border-subtle rounded-md transition-colors"
         >
-          Keep worktree &amp; branch
+          {isClone ? 'Close agent, keep clone' : <>Keep worktree &amp; branch</>}
         </button>
         <button
           type="button"
           onClick={() => choose('remove')}
           className="px-3 py-1.5 text-micro text-on-destructive bg-destructive/80 hover:bg-destructive active:bg-destructive-strong disabled:bg-bg-card-hover disabled:text-text-muted rounded-md transition-colors"
         >
-          Remove anyway
+          {isClone ? 'Delete clone' : 'Remove anyway'}
         </button>
       </div>
     </Modal>

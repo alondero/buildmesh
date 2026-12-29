@@ -56,7 +56,7 @@ function withoutRow(state: AgentNodeState, id: number, nextActiveId: number | nu
 
 export function createCloseSlice(set: SetAgentNodeState, get: GetAgentNodeState, runtime: AgentNodeRuntime, optimisticLedger: OptimisticFieldLedger): Pick<AgentNodeState, 'deleteAgentNode' | 'removeAgentNode'> {
   return {
-  deleteAgentNode: async (id) => {
+  deleteAgentNode: async (id, options) => {
     if (get().closingNodeIds.has(id)) return;
 
     set((state) => ({ closingNodeIds: new Set(state.closingNodeIds).add(id) }));
@@ -81,7 +81,7 @@ export function createCloseSlice(set: SetAgentNodeState, get: GetAgentNodeState,
         const action = await worktreeCloseActionResolver(liveNode, safety);
         if (action === 'cancel') { clearClosing(); return; }
         removeWorktree = action === 'remove';
-      } else if (!safety.worktree_path) {
+      } else if (!safety.worktree_path && !options?.activeSessionConfirmed) {
         const liveNode = get().nodesById[id];
         if (liveNode && isActiveForExit(liveNode.status)) {
           const action = await useWorktreeClosePromptStore.getState().request(

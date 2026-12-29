@@ -138,6 +138,7 @@ function App() {
   // reactive to external opens from the canvas empty state without a
   // round-trip through the Sidebar.
   const createMeshOpen = useUIStore((s) => s.createMeshOpen);
+  const createMeshTemporaryClone = useUIStore((s) => s.createMeshTemporaryClone);
   const closeCreateMesh = useUIStore((s) => s.closeCreateMesh);
   const cloneProgressOperationId = useUIStore((s) => s.cloneProgressOperationId);
   const closeCloneProgress = useUIStore((s) => s.closeCloneProgress);
@@ -480,7 +481,7 @@ function App() {
         // inside the JSX render — a concurrent-render tear-safety
         // anti-pattern. Senior-review round 4 fixed.
         <Suspense fallback={null}>
-          <LazyMeshCreateModal onClose={closeCreateMesh} />
+          <LazyMeshCreateModal onClose={closeCreateMesh} temporaryClone={createMeshTemporaryClone} />
         </Suspense>
       )}
       {/* Issue #2795 — the durable view of a clone operation. It mounts only
@@ -573,7 +574,7 @@ function App() {
                 type="button"
                 onClick={() => dismissToast(toast.id)}
                 aria-label="Dismiss notification"
-                className="shrink-0 -m-1 p-1 rounded-md text-text-secondary hover:text-text-primary hover:bg-bg-card-hover text-base leading-none transition-colors"
+                className="grid h-6 w-6 shrink-0 -m-1 place-items-center rounded-md text-text-secondary hover:text-text-primary hover:bg-bg-card-hover text-base leading-none transition-colors"
               >
                 ×
               </button>

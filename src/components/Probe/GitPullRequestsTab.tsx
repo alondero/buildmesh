@@ -23,6 +23,8 @@ import { NO_GITHUB_REMOTE_LABEL, NO_GITHUB_REMOTE_PULLS_HINT, hasNoGitHubRemote 
 import { useUIStore } from '../../stores/uiStore';
 import { dropdownId } from '../../lib/dropdownId';
 import { MergeMethodMenu } from './MergeMethodMenu';
+import { SplitButtonChevron } from '../shared/SplitButtonChevron';
+import { splitButtonAction, splitButtonDivider, splitButtonFrame, splitButtonToggle } from '../shared/splitButtonStyles';
 import { SpawnButtonCluster } from '../Sidebar/SpawnButtonCluster';
 import { ProbeRow } from './ProbeRow';
 import { ContributorPill } from './ContributorPill';
@@ -105,14 +107,6 @@ const BASE_POLL_DELAY_MS = 1500;
 const MAX_PR_PAGES = 10;
 
 // --- Icon components ------------------------------------------------------
-// Tiny inline SVG icons used by the row's action buttons. The previous
-// text labels ("Merge", "View changes") ate ~50-80px each in the 360px
-// probe dock; icon-only buttons reclaim the space and read as clearly
-// (or more clearly) at a glance. The pattern matches the existing
-// error/empty-state SVGs in this file: 24×24 viewBox, no fill, 1.5px
-// stroke, currentColor — so the icon adopts whatever text colour the
-// button applies (cyan for merge, green for confirm, muted for cancel).
-//
 // All four take a `className` so the caller can size the icon (e.g. `w-3.5
 // h-3.5`). Width/height attributes are intentionally left at the SVG
 // defaults (24) and the visible size is controlled by the wrapper classes.
@@ -750,7 +744,7 @@ export function GitPullRequestsTab() {
                                 disabled={!rowsConfirmed}
                                 aria-label={selectedMethodDef.confirmAria(pr.number)}
                                 title={selectedMethodDef.confirmTitle}
-                                className="inline-flex items-center gap-1.5 px-2.5 py-1 text-micro font-medium rounded-md bg-accent-green/15 text-status-success-strong hover:bg-accent-green/25 disabled:opacity-50 disabled:cursor-not-allowed transition-colors"
+                                className="inline-flex items-center gap-1.5 px-2.5 h-[24px] text-micro font-medium rounded-md bg-accent-green/15 text-status-success-strong hover:bg-accent-green/25 disabled:opacity-50 disabled:cursor-not-allowed transition-colors"
                               >
                                 <CheckIcon className="w-3.5 h-3.5" />
                                 <span>{selectedMethodDef.shortLabel}</span>
@@ -760,7 +754,7 @@ export function GitPullRequestsTab() {
                                 onClick={() => setConfirming(null)}
                                 aria-label={`Cancel merge of pull request #${pr.number}`}
                                 title="Cancel"
-                                className="p-1.5 rounded-md text-text-muted hover:text-text-secondary hover:bg-bg-card transition-colors"
+                                className="grid h-[24px] w-[24px] place-items-center rounded-md text-text-secondary hover:text-text-primary hover:bg-bg-overlay transition-colors"
                               >
                                 <XIcon className="w-3.5 h-3.5" />
                               </button>
@@ -774,7 +768,7 @@ export function GitPullRequestsTab() {
                             // passes through exactly one confirm, and
                             // the confirm names the strategy.
                             <div
-                              className="relative flex items-center"
+                              className={splitButtonFrame(mergeMethodDropdown === pr.number)}
                               data-dropdown-for={dropdownId('pr-method', pr.number)}
                             >
                               <button
@@ -783,10 +777,11 @@ export function GitPullRequestsTab() {
                                 disabled={merging !== null || !rowsConfirmed}
                                 aria-label={`Merge pull request #${pr.number}`}
                                 title={rowsConfirmed ? `Merge pull request (${selectedMethodDef.label} & delete branch)` : 'Merge is available once this list has refreshed'}
-                                className="inline-flex items-center p-1.5 rounded-l-md bg-accent-cyan/10 text-accent-cyan-strong hover:bg-accent-cyan/20 disabled:opacity-50 disabled:cursor-not-allowed transition-colors"
+                                className={splitButtonAction(true)}
                               >
                                 <GitMergeIcon className="w-3.5 h-3.5" />
                               </button>
+                              <span className={splitButtonDivider(true)} />
                               <button
                                 type="button"
                                 ref={mergeMethodDropdown === pr.number ? mergeMethodTriggerRef : undefined}
@@ -800,9 +795,9 @@ export function GitPullRequestsTab() {
                                 aria-expanded={mergeMethodDropdown === pr.number}
                                 aria-label={`Choose merge strategy for pull request #${pr.number}`}
                                 title="Choose merge strategy"
-                                className="inline-flex items-center px-1 py-1.5 rounded-r-md bg-accent-cyan/10 text-accent-cyan-strong/80 hover:bg-accent-cyan/20 hover:text-accent-cyan-strong disabled:opacity-50 disabled:cursor-not-allowed transition-colors text-micro"
+                                className={splitButtonToggle(mergeMethodDropdown === pr.number, true)}
                               >
-                                ▾
+                                <SplitButtonChevron isOpen={mergeMethodDropdown === pr.number} />
                               </button>
                               {mergeMethodDropdown === pr.number && (
                                 <MergeMethodMenu
@@ -873,6 +868,7 @@ export function GitPullRequestsTab() {
                           onMouseDown={(e) => e.stopPropagation()}
                         >
                           <SpawnButtonCluster
+                            compact
                             providers={providerList}
                             // Issue #1264 — surface prefix keeps
                             // this menu's `data-dropdown-for`
@@ -910,7 +906,7 @@ export function GitPullRequestsTab() {
                           onClick={() => handleViewChanges(pr)}
                           aria-label={`View changes in PR #${pr.number}`}
                           title="Open the PR's diff in the center overlay"
-                          className="p-1.5 rounded-md text-text-secondary hover:text-accent-cyan-strong hover:bg-accent-cyan/10 transition-colors"
+                          className="grid h-[24px] w-[24px] place-items-center rounded-md text-text-secondary hover:text-accent-cyan-strong hover:bg-accent-cyan/10 transition-colors"
                         >
                           <FileTextIcon className="w-3.5 h-3.5" />
                         </button>

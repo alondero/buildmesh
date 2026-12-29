@@ -152,6 +152,8 @@ export interface ProbeRowProps {
   focusRef?: Ref<HTMLDivElement>;
 }
 
+const LEFT_BASIS = { issue: 'flex-1', pr: 'flex-[1_1_5.5rem]', prompt: 'flex-[1_1_120px]' };
+
 export function ProbeRow({
   dataAttr,
   rowKey,
@@ -198,14 +200,14 @@ export function ProbeRow({
         aria-hidden="true"
         className={`absolute left-0 top-0 bottom-0 w-[3px] rounded-l-md ${stripeClass}`}
       />
-      <div className={`flex items-start gap-2 px-2.5 py-2 pl-3 ${dataAttr === 'prompt' ? 'flex-wrap' : ''}`}>
+      <div className={`flex items-start gap-2 px-2.5 py-2 pl-3 ${dataAttr === 'issue' ? '' : 'flex-wrap'}`}>
         {/* Left column — clickable to expand/collapse. The title
             `<a>` (via `<SafeLink>`) lives
             here, with stopPropagation so the row handler
             doesn't fire when the user navigates to GitHub. The body
             moved OUT of this column (see below) so it can span the
             full row width. */}
-        <div className={`${dataAttr === 'prompt' ? 'flex-[1_1_120px]' : 'flex-1'} min-w-0`}>
+        <div className={`${LEFT_BASIS[dataAttr]} min-w-0`}>
           <div
             ref={focusRef}
             role="button"
@@ -261,7 +263,9 @@ export function ProbeRow({
             </div>
           </div>
         </div>
-        {rightSlot}
+        {dataAttr === 'pr' && rightSlot
+          ? <div className="ml-auto flex min-w-0 max-w-full flex-wrap items-start justify-end gap-2">{rightSlot}</div>
+          : rightSlot}
       </div>
       {metaSlot && (
         <div className="-mt-2 flex flex-wrap items-center gap-1 px-2.5 pl-3 pb-2 min-w-0">

@@ -44,6 +44,89 @@ pub fn close_safety(path: &str) -> WorktreeCloseSafety {
     }
 }
 
+pub fn clone_safety(path: &str) -> WorktreeCloseSafety {
+    let host_path = to_host_path(path);
+    let (has_uncommitted, has_unpushed, is_detached) =
+        match std::path::Path::new(&host_path).try_exists() {
+            Ok(false) => (false, false, false),
+            _ => inspect_clone(&host_path).unwrap_or((true, true, false)),
+        };
+    WorktreeCloseSafety {
+        worktree_path: Some(path.to_string()),
+        has_uncommitted,
+        has_unpushed,
+        is_detached,
+    }
+}
+
+fn inspect_clone(host_path: &str) -> Result<(bool, bool, bool), git2::Error> {
+    let main = Repository::open(host_path)?;
+    let (has_uncommitted, has_unpushed) = work_at_risk(&main)?;
+    Ok((has_uncommitted, has_unpushed, main.head_detached()?))
+}
+
+fn work_at_risk(main: &Repository) -> Result<(bool, bool), git2::Error> {
+    let mut has_unpushed = match main.find_reference("refs/stash") {
+        Ok(_) => true,
+        Err(error) if error.code() == git2::ErrorCode::NotFound => false,
+        Err(error) => return Err(error),
+    };
+
+    let mut tips = Vec::new();
+    for branch in main.branches(Some(git2::BranchType::Local))? {
+        tips.push(branch?.0.get().peel_to_commit()?.id());
+    }
+
+    let mut linked = Vec::new();
+    for name in main.worktrees()?.iter() {
+        linked.push(Repository::open_from_worktree(&main.find_worktree(name?)?)?);
+    }
+
+    let mut has_uncommitted = false;
+    for checkout in std::iter::once(main).chain(&linked) {
+        has_uncommitted |= primitives::is_dirty(checkout)?;
+        if let Some((_, oid)) = head_with_commit(checkout)? {
+            tips.push(oid);
+        }
+        for submodule in checkout.submodules()? {
+            if !submodule_has_repository(checkout, &submodule)? {
+                continue;
+            }
+            let (uncommitted, unpushed) = work_at_risk(&submodule.open()?)?;
+            has_uncommitted |= uncommitted;
+            has_unpushed |= unpushed;
+        }
+    }
+
+    if !has_unpushed && !tips.is_empty() {
+        let mut walk = main.revwalk()?;
+        for tip in tips {
+            walk.push(tip)?;
+        }
+        walk.hide_glob("refs/remotes/*")?;
+        has_unpushed = walk.next().transpose()?.is_some();
+    }
+    Ok((has_uncommitted, has_unpushed))
+}
+
+fn submodule_has_repository(
+    checkout: &Repository,
+    submodule: &git2::Submodule,
+) -> Result<bool, git2::Error> {
+    let exists = |path: std::path::PathBuf| {
+        path.try_exists()
+            .map_err(|error| git2::Error::from_str(&error.to_string()))
+    };
+    let git_dir = checkout
+        .path()
+        .join("modules")
+        .join(submodule.name().unwrap_or_default());
+    let in_checkout = checkout
+        .workdir()
+        .map(|workdir| workdir.join(submodule.path()).join(".git"));
+    Ok(exists(git_dir)? || in_checkout.map_or(Ok(false), exists)?)
+}
+
 pub fn delete_check(path: &str, deleted_branches: &[String]) -> WorktreeDeleteCheck {
     let host_path = to_host_path(path);
     match std::path::Path::new(&host_path).try_exists() {

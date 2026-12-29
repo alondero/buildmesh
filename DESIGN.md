@@ -686,6 +686,12 @@ it is updated too.
   Compact desktop targets are at least 24 CSS pixels in each dimension; use
   explicit pixel bounds because the desktop root type scale is 13px.
   Resume/Restart stay visible when available; icons may remain compact.
+- **Desktop split buttons:** an action half and a menu half share one
+  `border-border-strong` frame, a hairline divider and one height, 28px or 24px
+  when compact. The focus ring is inset, because the frame clips an outer one.
+  Take the classes from
+  `src/components/shared/splitButtonStyles.ts`, as Spawn and the pull request
+  merge control do.
 - **Opens in the browser:** `OpenExternalIcon` (a box with an arrow leaving
   it) is the only mark. Beside a text label it is 12px and `aria-hidden`;
   the words are the accessible name. An icon-only control keeps the 24px
@@ -1235,7 +1241,8 @@ specificity and import order; custom properties don't.
   `Separator` primitive (`src/components/shared/Separator.tsx`) owns that
   contract — role, orientation, accessible name, the current/min/max
   values, the tab stop, the accent focus ring and the arrow-key map — and
-  the call site owns the size, its bounds and its persistence. One Tailwind
+  the call site owns the size, its bounds and its persistence. A divider
+  takes the pointer over 10px, however thin its line is. One Tailwind
   v4 trap to keep in mind when you write the ring yourself: `outline-none`
   sets `--tw-outline-style: none` on the element, so `focus-visible:outline-2`
   alone resolves to `outline-style: none` and the ring does not paint. Pair

@@ -564,18 +564,6 @@ describe('TitleBar (bespoke window chrome)', () => {
       // width, so below 216px the chip goes and the label keeps the room.
       expect(screen.getByTestId('titlebar-command-search').className).toContain('@container');
       expect(chip?.className).toContain('@max-[216px]:hidden');
-      // Responsive palette width (PR #1623 review; fluid since #2421): the
-      // field is 260px (20rem at the 13px root) on narrow windows and grows
-      // toward its VS Code-parity 640px only out of the width the centred
-      // grid's side tracks do not need — `100vw - 1820px`, which is
-      // `2 * 902 + 16`: the pinned side track is 902px and the widest measured
-      // left cluster is 898px (the labelled segments, a scope label at its
-      // 16rem cap, the grid search and the wordmark — measured on macOS,
-      // whose traffic lights live in that cluster and make it the wider of
-      // the two chrome layouts). The old fixed 640px
-      // step at 1786px squeezed that cluster to 573px and truncated the scope
-      // label to "All m…" at 1920px. Pin the literal so a rebase back to a
-      // fixed step fails.
       const searchButton = screen.getByTestId('titlebar-command-search');
       expect(searchButton.className).toContain('w-[clamp(20rem,calc(100vw_-_1820px),640px)]');
       expect(searchButton.className).not.toContain('min-[1786px]:w-[640px]');

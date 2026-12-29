@@ -12,7 +12,7 @@ export function CompanionPill() {
   useEffect(() => { void initializeCompanion().catch(error => useCompanionStore.setState({ error: formatError(error) })); }, []);
   if (inRelay || !task || !companionRunning(task)) return null;
   const label = `✦ Companion · ${task.steps.length} steps`;
-  return <div className="mr-2 flex max-w-[calc(100%-50px)] shrink-0 items-center gap-1">
+  return <div className="mr-2 flex max-w-[calc(100%-46px)] shrink-0 items-center gap-1">
     <button type="button" title={label} className={`${PILL_ACTION_CLASS} truncate px-2 text-micro`} onClick={() => {
       useCompanionStore.setState({ visible: true });
       useUIStore.getState().openOmnibar('files');

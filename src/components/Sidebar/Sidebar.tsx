@@ -6,6 +6,7 @@ import { useAgentNodeStore, useAllAgentNodes } from '../../stores/agentNodeStore
 import { useNodeActivityStore } from '../../stores/nodeActivityStore';
 import { enterMesh, focusNode } from '../../lib/navigation';
 import { useUIStore } from '../../stores/uiStore';
+import { closeNode } from '../../lib/closeNode';
 import { useStartTemporaryMesh } from '../../hooks/useStartTemporaryMesh';
 import { useProviderList } from '../../hooks/useProviderList';
 import {
@@ -27,6 +28,7 @@ import { dropdownId } from '../../lib/dropdownId';
 import { useSidebarResize, SIDEBAR_BOUNDS } from './useSidebarResize';
 import { useClickOutside } from '../../hooks/useClickOutside';
 import { preferredDockWidth } from '../../lib/dockSizing';
+import { EscapeCancelsDrag } from '../shared/EscapeCancelsDrag';
 import { Separator } from '../shared/Separator';
 import type { AgentNode } from '../../types/generated/AgentNode';
 import type { Mesh } from '../../types/generated/Mesh';
@@ -128,7 +130,6 @@ export function Sidebar() {
   // only the rows whose bit flips instead of the whole sidebar.
   const activateNode = useCallback((nodeId: number, focusTerminal = true) => { focusNode(nodeId, { view: 'mesh', focusTerminal }); }, []);
   const selectProviderForMesh = useAgentNodeStore(state => state.selectProviderForMesh);
-  const deleteAgentNode = useAgentNodeStore(state => state.deleteAgentNode);
   // Issue #1264 — the open-id is a pre-prefixed string (built via
   // `dropdownId('mesh', mesh.id)`) so the sidebar spawn picker's
   // `data-dropdown-for` can't collide with a node- or terminal-keyed
@@ -205,8 +206,8 @@ export function Sidebar() {
 
   const handleDeleteNode = useCallback(async (e: React.MouseEvent, nodeId: number) => {
     e.stopPropagation();
-    await deleteAgentNode(nodeId);
-  }, [deleteAgentNode]);
+    await closeNode(nodeId);
+  }, []);
 
   // Issue #1939 — the drop target resolves against the MANUAL `meshes`
   // order, not the displayed band order, so dragging across the band
@@ -301,7 +302,7 @@ export function Sidebar() {
         max={SIDEBAR_BOUNDS.MAX_WIDTH}
         onResize={setWidth}
         onMouseDown={event => handleMouseDown(event, panelRef.current?.getBoundingClientRect().width || width)}
-        className={`absolute top-0 -right-1 w-2.5 h-full cursor-col-resize z-10 after:absolute after:inset-y-0 after:left-1 after:w-0.5 after:transition-colors ${
+        className={`absolute top-0 -right-[6px] w-[10px] h-full cursor-col-resize z-10 after:absolute after:inset-y-0 after:left-1 after:w-0.5 after:transition-colors ${
           isResizing ? 'after:bg-accent-cyan/60' : 'after:bg-transparent hover:after:bg-accent-cyan/40'
         }`}
       />
@@ -311,6 +312,7 @@ export function Sidebar() {
         <div className="flex-1 min-h-0 overflow-y-auto overflow-x-hidden">
           <div className="p-2">
             <DndContext sensors={sensors} onDragEnd={handleDragEnd}>
+              <EscapeCancelsDrag />
               <SortableContext items={sortableMeshIds} strategy={verticalListSortingStrategy}>
                 {activeMeshes.length > 0
                   ? (

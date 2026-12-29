@@ -204,7 +204,7 @@ export function RefreshControl({
       disabled={disabled || isRefreshing}
       aria-busy={isRefreshing}
       aria-label={ariaLabel ?? label}
-      className={`text-micro ${colourClass} ${disabledClass} inline-flex items-center gap-1.5`}
+      className={`text-micro ${colourClass} ${disabledClass} inline-flex min-h-6 min-w-6 items-center justify-center gap-1.5 rounded-md px-1 hover:bg-bg-card-hover disabled:hover:bg-transparent transition-colors`}
     >
       {isRefreshing && <Spinner className="w-3 h-3" />}
       {label}

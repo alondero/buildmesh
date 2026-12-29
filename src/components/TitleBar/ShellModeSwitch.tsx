@@ -33,7 +33,7 @@ export function ShellModeSwitch({ size = 'toggle' }: { size?: ShellModeSwitchSiz
   const cameFromRelay = useUIStore(state => state.cameFromRelay);
   const waiting = useRelayStore(state => needsYouCount(state.rollup));
   const inRelay = shellMode === 'relay';
-  return <div className="mr-2 flex shrink-0 items-center gap-2" data-testid="shell-mode-switch" data-size={size}>
+  return <div className="mx-2 flex shrink-0 items-center gap-2" data-testid="shell-mode-switch" data-size={size}>
     <button type="button" aria-pressed={inRelay} aria-label={relayName(waiting)} data-testid="shell-mode-toggle"
       title={inRelay ? 'Back to Workspace (Ctrl+Alt+R)' : RELAY_TITLE}
       onClick={() => useUIStore.getState().setShellMode(inRelay ? 'workspace' : 'relay')}

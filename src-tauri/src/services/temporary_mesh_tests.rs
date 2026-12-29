@@ -227,3 +227,262 @@ fn a_temporary_mesh_never_takes_over_an_existing_mesh() {
     assert!(!after.temporary);
     assert_eq!(db::list_meshes().unwrap().len(), 1);
 }
+
+fn git(dir: &Path, args: &[&str]) {
+    let output = crate::process_util::git_command()
+        .args([
+            "-c",
+            "user.email=t@t",
+            "-c",
+            "user.name=t",
+            "-c",
+            "commit.gpgsign=false",
+        ])
+        .args(args)
+        .current_dir(dir)
+        .output()
+        .unwrap();
+    assert!(output.status.success(), "git {args:?}: {output:?}");
+}
+
+fn target(home: &Path, source: &str) -> CloneTarget {
+    CloneTarget {
+        url: home.join(source).to_string_lossy().to_string(),
+        repo: "widget".to_string(),
+    }
+}
+
+struct Cloned {
+    _db: db::test_support::IsolatedDbGuard,
+    home: tempfile::TempDir,
+    root: PathBuf,
+    mesh: Mesh,
+}
+
+impl Cloned {
+    fn new() -> Self {
+        let _db = db::test_support::isolated();
+        let home = tempfile::tempdir().unwrap();
+        let seed = home.path().join("seed");
+        std::fs::create_dir(&seed).unwrap();
+        git(&seed, &["init", "-q", "-b", "trunk"]);
+        std::fs::write(seed.join("README.md"), "hello\n").unwrap();
+        git(&seed, &["add", "."]);
+        git(&seed, &["commit", "-qm", "init"]);
+        git(
+            home.path(),
+            &["clone", "-q", "--bare", "seed", "origin.git"],
+        );
+        let root = home.path().join(ROOT_NAME);
+        let mesh = create_clone(&root, &target(home.path(), "origin.git")).unwrap();
+        crate::agent::spawn::inject_attention_hook(Path::new(&mesh.path)).unwrap();
+        Self {
+            _db,
+            home,
+            root,
+            mesh,
+        }
+    }
+
+    fn folder(&self) -> &Path {
+        Path::new(&self.mesh.path)
+    }
+
+    fn at_risk(&self) -> (bool, bool) {
+        let safety = crate::git::worktree::clone_safety(&self.mesh.path);
+        (safety.has_uncommitted, safety.has_unpushed)
+    }
+}
+
+fn commit(dir: &Path) {
+    std::fs::write(dir.join("fix.txt"), "fix").unwrap();
+    git(dir, &["add", "."]);
+    git(dir, &["commit", "-qm", "fix"]);
+}
+
+#[test]
+fn a_clone_is_a_temporary_mesh_on_the_default_branch() {
+    let clone = Cloned::new();
+    let mesh = &clone.mesh;
+
+    assert!(mesh.temporary && mesh.discard_on_close && !mesh.use_worktree);
+    assert_eq!(
+        (mesh.name.as_str(), mesh.base_ref.as_str()),
+        ("widget", "origin/trunk")
+    );
+    assert!(clone.folder().join("README.md").exists());
+    let second = create_clone(&clone.root, &target(clone.home.path(), "origin.git")).unwrap();
+    assert_ne!(mesh.path, second.path, "a repository can be cloned twice");
+
+    delete(&clone.root, mesh.id).unwrap();
+    assert!(!clone.folder().exists());
+    assert!(Path::new(&second.path).exists());
+}
+
+#[test]
+fn a_failed_clone_leaves_no_folder_and_no_mesh() {
+    let _db = db::test_support::isolated();
+    let home = tempfile::tempdir().unwrap();
+    let root = home.path().join(ROOT_NAME);
+
+    let error = create_clone(&root, &target(home.path(), "missing.git")).unwrap_err();
+
+    assert!(error.contains("git clone failed"), "{error}");
+    assert_eq!(std::fs::read_dir(&root).unwrap().count(), 0);
+    assert!(db::list_meshes().unwrap().is_empty());
+}
+
+#[test]
+fn only_the_last_agent_of_a_temporary_clone_discards_it() {
+    let clone = Cloned::new();
+    let first = add_node(&clone.mesh);
+    let safety = clone_close_safety(first).unwrap().unwrap();
+    assert_eq!(safety.worktree_path.as_deref(), Some(&*clone.mesh.path));
+
+    let second = add_node(&clone.mesh);
+    assert!(clone_close_safety(first).unwrap().is_none());
+    crate::services::agent_node::close(second, false).unwrap();
+    assert!(clone_close_safety(second).unwrap().is_none());
+    assert!(clone_close_safety(first).unwrap().is_some());
+
+    db::keep_mesh(clone.mesh.id).unwrap();
+    assert!(clone_close_safety(first).unwrap().is_none());
+    let scratch = create(&clone.root).unwrap();
+    assert!(clone_close_safety(add_node(&scratch)).unwrap().is_none());
+}
+
+#[test]
+fn a_pushed_clone_has_nothing_at_risk() {
+    let clone = Cloned::new();
+    assert_eq!(
+        clone.at_risk(),
+        (false, false),
+        "the injected attention hook must not count as work"
+    );
+
+    git(clone.folder(), &["checkout", "-qb", "fix/typo"]);
+    commit(clone.folder());
+    assert_eq!(clone.at_risk(), (false, true));
+
+    git(clone.folder(), &["push", "-q", "origin", "fix/typo"]);
+    assert_eq!(clone.at_risk(), (false, false));
+}
+
+#[test]
+fn uncommitted_files_are_at_risk() {
+    let clone = Cloned::new();
+    std::fs::write(clone.folder().join("new.txt"), "x").unwrap();
+    assert_eq!(clone.at_risk(), (true, false));
+}
+
+#[test]
+fn a_stash_is_at_risk() {
+    let clone = Cloned::new();
+    std::fs::write(clone.folder().join("README.md"), "changed").unwrap();
+    git(clone.folder(), &["stash", "-q"]);
+    assert_eq!(clone.at_risk(), (false, true));
+}
+
+#[test]
+fn an_unpushed_branch_that_is_not_checked_out_is_at_risk() {
+    let clone = Cloned::new();
+    git(clone.folder(), &["checkout", "-qb", "side"]);
+    commit(clone.folder());
+    git(clone.folder(), &["checkout", "-q", "trunk"]);
+    assert_eq!(clone.at_risk(), (false, true));
+}
+
+#[test]
+fn work_in_a_linked_worktree_is_at_risk() {
+    let clone = Cloned::new();
+    let linked = clone.home.path().join("linked");
+    git(
+        clone.folder(),
+        &[
+            "worktree",
+            "add",
+            "-q",
+            "--detach",
+            linked.to_str().unwrap(),
+        ],
+    );
+    assert_eq!(clone.at_risk(), (false, false));
+    std::fs::write(linked.join("new.txt"), "x").unwrap();
+    assert_eq!(clone.at_risk(), (true, false));
+    commit(&linked);
+    assert_eq!(clone.at_risk(), (false, true));
+}
+
+#[test]
+fn an_unreadable_clone_is_at_risk_and_a_missing_one_is_not() {
+    let clone = Cloned::new();
+    std::fs::remove_dir_all(clone.folder().join(".git")).unwrap();
+    assert_eq!(clone.at_risk(), (true, true));
+    std::fs::remove_dir_all(clone.folder()).unwrap();
+    assert_eq!(clone.at_risk(), (false, false));
+}
+
+fn with_submodule(clone: &Cloned) -> PathBuf {
+    let source = clone.home.path().join("origin.git");
+    git(
+        clone.folder(),
+        &[
+            "-c",
+            "protocol.file.allow=always",
+            "submodule",
+            "add",
+            "-q",
+            source.to_str().unwrap(),
+            "lib",
+        ],
+    );
+    git(clone.folder(), &["commit", "-qm", "add lib"]);
+    push_without_submodules(clone);
+    clone.folder().join("lib")
+}
+
+fn push_without_submodules(clone: &Cloned) {
+    git(
+        clone.folder(),
+        &["push", "-q", "--recurse-submodules=no", "origin", "trunk"],
+    );
+}
+
+#[test]
+fn a_submodule_commit_is_at_risk_when_only_the_parent_was_pushed() {
+    let clone = Cloned::new();
+    let lib = with_submodule(&clone);
+    assert_eq!(clone.at_risk(), (false, false));
+
+    git(&lib, &["checkout", "-qb", "lib-fix"]);
+    commit(&lib);
+    git(clone.folder(), &["add", "lib"]);
+    git(clone.folder(), &["commit", "-qm", "bump lib"]);
+    push_without_submodules(&clone);
+    assert_eq!(clone.at_risk(), (false, true));
+
+    git(&lib, &["push", "-q", "origin", "lib-fix"]);
+    assert_eq!(clone.at_risk(), (false, false));
+}
+
+#[test]
+fn an_unpushed_side_branch_in_a_submodule_is_at_risk() {
+    let clone = Cloned::new();
+    let lib = with_submodule(&clone);
+    git(&lib, &["checkout", "-qb", "side"]);
+    commit(&lib);
+    git(&lib, &["checkout", "-q", "trunk"]);
+    assert_eq!(clone.at_risk(), (false, true));
+
+    git(clone.folder(), &["submodule", "deinit", "-f", "lib"]);
+    assert!(clone.at_risk().1, "deinit keeps the submodule's commits");
+}
+
+#[test]
+fn a_submodule_that_was_never_checked_out_has_nothing_at_risk() {
+    let clone = Cloned::new();
+    with_submodule(&clone);
+    let fresh = create_clone(&clone.root, &target(clone.home.path(), "origin.git")).unwrap();
+    let safety = crate::git::worktree::clone_safety(&fresh.path);
+    assert!(!safety.has_uncommitted && !safety.has_unpushed);
+}

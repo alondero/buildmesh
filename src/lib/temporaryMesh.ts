@@ -4,6 +4,7 @@ import { addToast } from '../stores/toastStore';
 import type { Mesh } from '../types/generated/Mesh';
 import { formatError } from './errorUtils';
 import { deleteMeshWithCleanup } from './meshLifecycle';
+import { focusNode } from './navigation';
 
 const TOAST = 'Temporary mesh';
 
@@ -34,12 +35,26 @@ async function start(): Promise<void> {
   }
 }
 
-export async function discardTemporaryMesh(meshId: number): Promise<void> {
+export async function startTemporaryCloneAgent(mesh: Mesh): Promise<void> {
+  try {
+    const provider = await useMeshStore.getState().getDefaultProvider(mesh.id);
+    const node = await useAgentNodeStore.getState()
+      .createAgentNode(mesh.id, mesh.name, mesh.path, 'main', provider, false);
+    if (useMeshStore.getState().selectedMeshId === mesh.id) focusNode(node.id, { view: 'mesh', scope: 'node' });
+    else await useAgentNodeStore.getState().spawnAgent(node.id, provider);
+  } catch (e) {
+    addToast(TOAST, `Cloned ${mesh.name}, but could not start an agent. ${formatError(e)}`, 'error');
+  }
+}
+
+export async function discardTemporaryMesh(meshId: number): Promise<boolean> {
   try {
     await deleteMeshWithCleanup(meshId);
+    return true;
   } catch (e) {
     addToast(TOAST, formatError(e), 'error');
     await useAgentNodeStore.getState().fetchAgentNodes();
+    return false;
   }
 }
 

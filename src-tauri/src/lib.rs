@@ -320,6 +320,8 @@ pub fn run() {
             commands::mesh::can_cut_worktrees,
             commands::mesh::create_mesh,
             commands::mesh::create_temporary_mesh,
+            commands::mesh::clone_temporary_mesh,
+            commands::mesh::get_temporary_clone_close_safety,
             commands::mesh::keep_mesh,
             commands::mesh::clone_mesh_repo,
             commands::mesh::update_mesh_color,

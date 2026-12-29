@@ -48,7 +48,7 @@ export function NodeIdentityBranch({
           value={identity.worktreeSlug ?? ''}
           label="branch name"
           testId={copyButtonTestId}
-          className="flex h-5 w-5 shrink-0 items-center justify-center rounded-sm text-text-muted transition-colors hover:bg-bg-card-hover hover:text-accent-cyan"
+          className="flex h-6 w-6 shrink-0 items-center justify-center rounded-sm text-text-muted transition-colors hover:bg-bg-card-hover hover:text-accent-cyan"
         />
       )}
     </span>
