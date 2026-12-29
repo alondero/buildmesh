@@ -922,6 +922,24 @@ describe('Relay briefing', () => {
     expect(backend.relaySend).not.toHaveBeenCalled();
   });
 
+  it('holds every Reply while a message is being sent, so the tag is not cleared with the sent draft', async () => {
+    const waiting: RollupCard = { ...question, signal: 'input', choices: undefined };
+    backend.rollup = rollup({ needsYou: [waiting], finished: [finish(10, 'fix-login', HOUR, 'The login is fixed')] });
+    away();
+    await desk();
+    let deliver = (_: RelaySendOutcome) => {};
+    backend.relaySend.mockImplementation(() => new Promise(resolve => { deliver = resolve; }));
+    const replies = () => screen.getAllByRole('button', { name: /^(Reply to|Draft a reply)/ }) as HTMLButtonElement[];
+    expect(within(screen.getByTestId('relay-briefing')).getByRole('button', { name: 'Reply to fix-login' })).toBeTruthy();
+    expect(screen.getByRole('button', { name: 'Draft a reply' })).toBeTruthy();
+    expect(replies().some(button => button.disabled)).toBe(false);
+    type('@web/fix-nav rebase');
+    send();
+    await waitFor(() => expect(replies().every(button => button.disabled)).toBe(true));
+    await act(async () => { deliver(sent()); });
+    await waitFor(() => expect(replies().some(button => button.disabled)).toBe(false));
+  });
+
   it('is caught up once the last finished node is opened, and can be shown again', async () => {
     away();
     await desk();

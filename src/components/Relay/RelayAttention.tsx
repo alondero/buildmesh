@@ -21,6 +21,7 @@ const SIGNAL_LABEL: Record<RollupCard['signal'], string> = {
 function UrgentCard({ card, tone, now }: { card: RollupCard; tone: 'needs-you' | 'stalled'; now: Date }) {
   const color = useMeshStore(state => state.meshesById.get(card.meshId)?.color);
   const hex = getMeshColor(card.meshId, color).hex;
+  const sending = useRelayStore(state => state.sending);
   const needsYou = tone === 'needs-you';
   return <li data-testid={`rollup-card-${card.key}`} data-tone={tone}
     className={`flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1 rounded-md border border-l-4 px-2 py-1 ${needsYou ? 'border-accent-amber/30 bg-accent-amber/10' : 'border-border-subtle bg-bg-card'}`}
@@ -36,7 +37,7 @@ function UrgentCard({ card, tone, now }: { card: RollupCard; tone: 'needs-you' |
         <button key={choice} type="button" title="Draft this answer in the composer" className={quietButton}
           onClick={() => draftAnswer(card, choice)}>{choice}</button>)}
       {needsYou && card.nodeId !== undefined && (card.choices ?? []).length === 0 &&
-        <button type="button" className={quietButton} onClick={() => draftReply(card.nodeId!)}>Draft a reply</button>}
+        <button type="button" disabled={sending} className={`${quietButton} disabled:text-text-muted`} onClick={() => draftReply(card.nodeId!)}>Draft a reply</button>}
       {!needsYou &&
         <button type="button" className={`${quietButton} text-accent-violet-strong`} onClick={() => draftDiagnosis(card)}>
           <span aria-hidden>✦ </span>Ask Companion to diagnose

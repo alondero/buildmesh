@@ -57,12 +57,13 @@ function FinishRow({ finish, briefing, now }: { finish: RollupFinish; briefing?:
   const fullMessages = useRelayStore(state => state.fullMessages);
   const seen = briefing !== undefined && isSeen(briefing, finish);
   const { nodeId, meshId, meshName, name, status } = finish;
+  const sending = useRelayStore(state => state.sending);
   return <li data-testid={`briefing-${finish.key}`} data-seen={seen || undefined}>
     <Row time={leftAt(finish.sinceMs, now)}
       source={<RelaySource meshId={meshId} meshName={meshName} nodeId={nodeId} name={name} onOpenNode={markNodeSeen} />}
       actions={<>
         {seen && <span className="flex min-h-6 items-center text-meta text-text-secondary">Opened</span>}
-        {(status === 'ready' || status === 'completed') && <button type="button" className={button} aria-label={`Reply to ${name}`}
+        {(status === 'ready' || status === 'completed') && <button type="button" disabled={sending} className={`${button} disabled:text-text-muted`} aria-label={`Reply to ${name}`}
           onClick={() => draftReply(nodeId)}>Reply</button>}
         <button type="button" className={button} aria-label={`Open node ${name}`}
           onClick={() => { if (openNode(nodeId)) markNodeSeen(nodeId); }}>Open</button>

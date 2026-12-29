@@ -178,7 +178,7 @@ function ReplyButton({ entry: { message } }: { entry: RelayMessage }) {
   if (!node || node.provider === 'terminal' || UNREACHABLE.has(node.status)) return null;
   return <button type="button" aria-label={`Reply to ${node.name}`} title={`Address ${node.name} in the message box`} disabled={sending}
     onClick={() => draftReply(node.id)}
-    className="sticky top-0 min-h-6 self-start rounded-md px-1.5 text-micro text-text-secondary opacity-0 hover:bg-bg-card-hover hover:text-text-primary focus-visible:opacity-100 group-hover/row:opacity-100 group-focus-within/row:opacity-100 pointer-coarse:opacity-100">Reply</button>;
+    className="sticky top-0 min-h-6 self-start rounded-md px-1.5 text-micro text-text-secondary opacity-0 hover:bg-bg-card-hover hover:text-text-primary focus-visible:opacity-100 disabled:text-text-muted group-hover/row:opacity-100 group-focus-within/row:opacity-100 pointer-coarse:opacity-100">Reply</button>;
 }
 
 function Rail({ entry: { meshId, message } }: { entry: RelayMessage }) {
