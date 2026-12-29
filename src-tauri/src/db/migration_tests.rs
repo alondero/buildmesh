@@ -3053,6 +3053,24 @@ fn v57_marks_every_existing_mesh_as_not_temporary() {
 }
 
 #[test]
+fn v59_never_discards_an_existing_mesh_on_close() {
+    let conn = rusqlite::Connection::open_in_memory().unwrap();
+    crate::db::init_schema(&conn).unwrap();
+    conn.execute_batch(
+        "INSERT INTO meshes (id, name, path, temporary) VALUES (1, 'scratch', 'C:/s', 1);
+         ALTER TABLE meshes DROP COLUMN discard_on_close;
+         UPDATE app_settings SET value = '58' WHERE key = 'schema_version';",
+    )
+    .unwrap();
+
+    crate::db::init_schema(&conn).unwrap();
+    crate::db::init_schema(&conn).unwrap();
+
+    let mesh = crate::db::mesh::get_mesh_by_id_inner(&conn, 1).unwrap();
+    assert_eq!((mesh.temporary, mesh.discard_on_close), (true, false));
+}
+
+#[test]
 fn v54_adds_node_usage_tables_and_backfills_current_sessions() {
     let conn = rusqlite::Connection::open_in_memory().unwrap();
     crate::db::init_schema(&conn).unwrap();

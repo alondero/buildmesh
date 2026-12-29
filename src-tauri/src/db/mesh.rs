@@ -73,6 +73,7 @@ fn map_mesh_row(row: &rusqlite::Row) -> rusqlite::Result<Mesh> {
         },
         temporary: row.get::<_, i32>(36)? != 0,
         reviewer_provider: parse_str(row.get::<_, String>(37)?),
+        discard_on_close: row.get::<_, i32>(38)? != 0,
     })
 }
 
@@ -200,10 +201,27 @@ fn insert_mesh_inner(
 }
 
 pub fn create_temporary_mesh(name: &str, path: &str) -> SqlResult<Mesh> {
+    insert_temporary_mesh(name, path, "origin/main", false)
+}
+
+pub fn create_temporary_clone(name: &str, path: &str, base_ref: &str) -> SqlResult<Mesh> {
+    insert_temporary_mesh(name, path, base_ref, true)
+}
+
+fn insert_temporary_mesh(
+    name: &str,
+    path: &str,
+    base_ref: &str,
+    discard_on_close: bool,
+) -> SqlResult<Mesh> {
     let db = write_conn();
     let tx = db.unchecked_transaction()?;
-    let mesh = insert_mesh_inner(&tx, name, path, "origin/main", false)?;
+    let mesh = insert_mesh_inner(&tx, name, path, base_ref, false)?;
     set_mesh_temporary_inner(&tx, mesh.id, true)?;
+    tx.execute(
+        "UPDATE meshes SET discard_on_close = ?1 WHERE id = ?2",
+        params![i32::from(discard_on_close), mesh.id],
+    )?;
     let mesh = get_mesh_by_id_inner(&tx, mesh.id)?;
     tx.commit()?;
     Ok(mesh)

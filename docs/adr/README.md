@@ -116,3 +116,5 @@ Use the next numeric filename and include:
 - [0084: Probe scope is a label, not a control](0084-probe-scope-is-a-label.md)
 
 - [0085: A Temporary Mesh owns its folder, and only discard deletes it](0085-temporary-mesh-owns-its-folder.md)
+
+- [0086: A temporary clone is discarded when its last agent closes](0086-temporary-clone-is-discarded-with-its-last-agent.md)

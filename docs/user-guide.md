@@ -12,6 +12,7 @@ programs for you.
   - [Reorder the Accounts list](#reorder-the-accounts-list)
 - [Your first session](#your-first-session)
 - [Try something in a temporary mesh](#try-something-in-a-temporary-mesh)
+- [Contribute to a repository with a temporary clone](#contribute-to-a-repository-with-a-temporary-clone)
 - [Resize panes with the keyboard](#resize-panes-with-the-keyboard)
 - [Open tools from the title bar](#open-tools-from-the-title-bar)
 - [Coordinate agents with Companion](#coordinate-agents-with-companion)
@@ -359,6 +360,32 @@ The folders are in `buildmesh-temporary` in your home folder. Worktrees are off
 in a temporary mesh, so several agents in one share the same files. Closing an
 agent does not discard the mesh. You can discard or keep a temporary mesh only
 in the desktop app.
+
+## Contribute to a repository with a temporary clone
+
+Use a temporary clone for a one-off change to a repository that you do not want
+to keep as a mesh.
+
+1. Choose **New mesh**, then **Clone from GitHub**, and select **Temporary
+   clone**. **Clone a repository temporarily** in the command bar opens the same
+   form.
+2. Enter the repository as `owner/repo` or a github.com URL and choose **Clone
+   mesh**. Buildmesh clones it into `buildmesh-temporary` in your home folder and
+   starts your default agent on the repository's default branch.
+3. Have the agent make the change, push it and open a pull request. If you cannot
+   push to the repository, ask the agent to fork it first, for example with
+   `gh repo fork --remote`.
+4. Close the agent. When it was the last one in the clone, Buildmesh deletes the
+   mesh and the folder.
+
+Buildmesh asks before it deletes the clone if the agent is still working, or if
+there are uncommitted changes, stashes or commits that are not on a remote. An
+open web page card in the clone counts as an agent, so close it too. You can cancel, choose **Close agent, keep clone**, or choose **Delete clone**. Files
+that Git ignores, such as build output or a local `.env`, are deleted without a
+prompt.
+
+To keep the clone for good, right-click it and choose **Keep this mesh**. Closing
+an agent from your phone does not delete the clone.
 
 ## Resize panes with the keyboard
 

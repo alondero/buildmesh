@@ -4,6 +4,7 @@ import { deleteDefaultProviderPromise, deleteDefaultReviewerProviderPromise } fr
 import { PROVIDER_LIST_CHANGED_EVENT } from '../streams/providerListStream';
 import type { Mesh } from '../../types/generated/Mesh';
 import type { MeshRow } from '../../types/generated/MeshRow';
+import type { WorktreeCloseSafety } from '../../types/generated/WorktreeCloseSafety';
 import type { PickedFolder } from '../../types/generated/PickedFolder';
 import type { WorktreeEnvironment } from '../../types/generated/WorktreeEnvironment';
 import type { ResolvedWorktreeVariable } from '../../types/generated/ResolvedWorktreeVariable';
@@ -28,6 +29,12 @@ export const createMesh = (name: string, path: string, color?: string | null) =>
 
 export const createTemporaryMesh = () =>
   _invoke<Mesh>('create_temporary_mesh');
+
+export const cloneTemporaryMesh = (url: string, color?: string | null) =>
+  _invoke<Mesh>('clone_temporary_mesh', { url, color: color ?? null });
+
+export const getTemporaryCloneCloseSafety = (nodeId: number) =>
+  _invoke<WorktreeCloseSafety | null>('get_temporary_clone_close_safety', { nodeId });
 
 export const keepMesh = (meshId: number) =>
   _invoke<void>('keep_mesh', { meshId });

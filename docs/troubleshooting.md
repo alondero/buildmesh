@@ -882,6 +882,11 @@ toast.
   a slow link can outlast the clone timeout (10 minutes). Clone it from a
   terminal, then use **Open folder** on the result.
 
+For a **Temporary clone**, a failed clone leaves no folder behind, so **Retry**
+always starts clean. If Buildmesh closes while it is cloning, a partial folder can
+remain in `buildmesh-temporary` in your home folder. You can delete it when no mesh
+in the sidebar uses it.
+
 ## Build or Run fails
 
 Open Mesh Properties and verify the command, working context, and runtime. The

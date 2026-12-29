@@ -6,6 +6,7 @@ import { useAgentNodeStore, useAllAgentNodes } from '../../stores/agentNodeStore
 import { useNodeActivityStore } from '../../stores/nodeActivityStore';
 import { enterMesh, focusNode } from '../../lib/navigation';
 import { useUIStore } from '../../stores/uiStore';
+import { closeNode } from '../../lib/closeNode';
 import { useStartTemporaryMesh } from '../../hooks/useStartTemporaryMesh';
 import { useProviderList } from '../../hooks/useProviderList';
 import {
@@ -128,7 +129,6 @@ export function Sidebar() {
   // only the rows whose bit flips instead of the whole sidebar.
   const activateNode = useCallback((nodeId: number, focusTerminal = true) => { focusNode(nodeId, { view: 'mesh', focusTerminal }); }, []);
   const selectProviderForMesh = useAgentNodeStore(state => state.selectProviderForMesh);
-  const deleteAgentNode = useAgentNodeStore(state => state.deleteAgentNode);
   // Issue #1264 — the open-id is a pre-prefixed string (built via
   // `dropdownId('mesh', mesh.id)`) so the sidebar spawn picker's
   // `data-dropdown-for` can't collide with a node- or terminal-keyed
@@ -205,8 +205,8 @@ export function Sidebar() {
 
   const handleDeleteNode = useCallback(async (e: React.MouseEvent, nodeId: number) => {
     e.stopPropagation();
-    await deleteAgentNode(nodeId);
-  }, [deleteAgentNode]);
+    await closeNode(nodeId);
+  }, []);
 
   // Issue #1939 — the drop target resolves against the MANUAL `meshes`
   // order, not the displayed band order, so dragging across the band

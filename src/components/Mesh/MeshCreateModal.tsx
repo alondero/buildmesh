@@ -40,6 +40,7 @@ interface MeshCreateModalProps {
    * a specific colour for the next mesh).
    */
   defaultColor?: string;
+  temporaryClone?: boolean;
 }
 
 /** Where a new mesh's repository comes from. */
@@ -75,6 +76,8 @@ const NO_PROVIDERS: ProviderInfo[] = [];
 
 const EXPLAINER_ID = 'mesh-create-explainer';
 
+const TEMPORARY_DESTINATION = 'buildmesh-temporary in your home folder';
+
 /**
  * The "New mesh" modal. Two sources:
  *
@@ -93,7 +96,7 @@ const EXPLAINER_ID = 'mesh-create-explainer';
  * dialog is one viewer of it. That is why the busy state says "Hide progress"
  * rather than "Cancel": there is no cancellation here to promise.
  */
-export function MeshCreateModal({ onClose, defaultColor }: MeshCreateModalProps) {
+export function MeshCreateModal({ onClose, defaultColor, temporaryClone = false }: MeshCreateModalProps) {
   const createMesh = useMeshStore((s) => s.createMesh);
   const startClone = useCloneActivityStore((s) => s.startClone);
   const claimOperation = useCloneActivityStore((s) => s.claimOperation);
@@ -107,7 +110,8 @@ export function MeshCreateModal({ onClose, defaultColor }: MeshCreateModalProps)
   const meshCount = useMeshStore((s) => s.meshes.length);
   const initialColor = defaultColor ?? defaultMeshColor(meshCount);
 
-  const [source, setSource] = useState<MeshSource>('open');
+  const [source, setSource] = useState<MeshSource>(temporaryClone ? 'clone' : 'open');
+  const [temporary, setTemporary] = useState(temporaryClone);
   const [folder, setFolder] = useState<PickedFolder | null>(null);
   const [parent, setParent] = useState<PickedFolder | null>(null);
   const [repoInput, setRepoInput] = useState('');
@@ -137,7 +141,7 @@ export function MeshCreateModal({ onClose, defaultColor }: MeshCreateModalProps)
   const cloning = cloneOperation?.status === 'running';
 
   const [settings, setSettings] = useState<MeshCreateSettingsValue>(DEFAULT_MESH_CREATE_SETTINGS);
-  const [canCut, setCanCut] = useState<boolean | null>(null);
+  const [canCut, setCanCut] = useState<boolean | null>(temporaryClone ? true : null);
   const [setupChoice, setSetupChoice] = useState<boolean | null>(null);
   const [providerList, setProviders] = useState<ProviderInfo[] | null>(null);
   const providers = providerList ?? NO_PROVIDERS;
@@ -202,6 +206,7 @@ export function MeshCreateModal({ onClose, defaultColor }: MeshCreateModalProps)
   // disabled until the form is complete, and `.focus()` on a disabled button
   // is a no-op that leaves focus on the trigger behind the dialog.
   const folderButtonRef = useRef<HTMLButtonElement>(null);
+  const repoInputRef = useRef<HTMLInputElement>(null);
   // A creation request in flight. `busy` is React state, so two clicks in the
   // same tick would both read the pre-update value and start a second
   // request; the ref is synchronous, so the second one is refused. A
@@ -264,7 +269,7 @@ export function MeshCreateModal({ onClose, defaultColor }: MeshCreateModalProps)
   const repoName = repoNameFromInput(repoInput);
   const destination =
     source === 'clone' && parent && repoName ? joinDisplayPath(parent.path, repoName) : null;
-  const canSubmit = source === 'open' ? !!folder : !!repoName && !!parent;
+  const canSubmit = source === 'open' ? !!folder : !!repoName && (temporary || !!parent);
   // The open-folder flow is a single quick IPC; the clone flow is a long
   // backend operation with its own owner.
   const busy = source === 'open' ? creating || finishing : cloning;
@@ -385,15 +390,17 @@ export function MeshCreateModal({ onClose, defaultColor }: MeshCreateModalProps)
   };
 
   const handleClone = () => {
-    if (!parent || !repoName || busy) return;
+    if (!repoName || busy) return;
+    if (!temporary && !parent) return;
     // Capture the submitted target up front so the clone is pinned to exactly
     // what the user confirmed — not to a later edit of this form.
     const repo = repoInput.trim();
-    const parentPath = parent.path;
+    const parentPath = temporary || !parent ? '' : parent.path;
     const target = {
       repo,
       parentDir: parentPath,
-      destination: joinDisplayPath(parentPath, repoName),
+      destination: temporary ? TEMPORARY_DESTINATION : joinDisplayPath(parentPath, repoName),
+      temporary,
       color,
       settings: chosenSettings,
     };
@@ -436,7 +443,7 @@ export function MeshCreateModal({ onClose, defaultColor }: MeshCreateModalProps)
       maxWidth="max-w-md"
       className="p-6 max-h-[85vh] flex flex-col overflow-hidden"
       closeOnBackdrop={false}
-      defaultFocusRef={folderButtonRef}
+      defaultFocusRef={temporaryClone ? repoInputRef : folderButtonRef}
     >
       <div className="flex items-start justify-between mb-4 shrink-0">
         <h2 id="mesh-create-title" className="text-meta font-semibold text-text-primary">
@@ -478,7 +485,8 @@ export function MeshCreateModal({ onClose, defaultColor }: MeshCreateModalProps)
       <p className="mb-4 text-micro text-text-secondary" data-testid="mesh-create-source-hint">
         {source === 'open'
           ? 'Recommended for a repository you already have. Buildmesh uses that folder as the mesh root; agents work in their own worktrees of it.'
-          : 'Recommended for trying Buildmesh, or for a repository that is not on this machine yet. Buildmesh clones it into the folder you choose below.'}
+          : 'Recommended for trying Buildmesh, or for a repository that is not on this machine yet. '
+            + (temporary ? `Buildmesh clones it into ${TEMPORARY_DESTINATION}.` : 'Buildmesh clones it into the folder you choose below.')}
       </p>
 
       {source === 'open' ? (
@@ -531,6 +539,7 @@ export function MeshCreateModal({ onClose, defaultColor }: MeshCreateModalProps)
             </label>
             <input
               id="mesh-clone-repo"
+              ref={repoInputRef}
               type="text"
               value={repoInput}
               onChange={(e) => setRepoInput(e.target.value)}
@@ -551,8 +560,29 @@ export function MeshCreateModal({ onClose, defaultColor }: MeshCreateModalProps)
             />
           </div>
 
+          <div className="mb-4 flex items-start gap-2">
+            <input
+              id="mesh-clone-temporary"
+              type="checkbox"
+              checked={temporary}
+              onChange={(e) => setTemporary(e.target.checked)}
+              disabled={busy}
+              aria-describedby="mesh-clone-temporary-hint"
+              className="mt-0.5 accent-accent-cyan"
+            />
+            <div>
+              <label htmlFor="mesh-clone-temporary" className="block text-micro text-text-primary">
+                Temporary clone
+              </label>
+              <p id="mesh-clone-temporary-hint" className="text-micro text-text-secondary">
+                For a one-off contribution. Your default agent starts in the clone, and closing the
+                last agent deletes it. Buildmesh asks first if any work is not on a remote.
+              </p>
+            </div>
+          </div>
+
           {/* Destination (parent folder) */}
-          <div className="mb-4">
+          {!temporary && <div className="mb-4">
             <div className={SECTION_LABEL}>Destination</div>
             <div className="flex items-center gap-2">
               <button
@@ -585,11 +615,11 @@ export function MeshCreateModal({ onClose, defaultColor }: MeshCreateModalProps)
                 </p>
               )
             )}
-          </div>
+          </div>}
         </>
       )}
 
-      <MeshCreateSettings
+      {!(source === 'clone' && temporary) && <MeshCreateSettings
         canCutWorktrees={source === 'clone' ? true : canCut}
         useWorktree={settings.useWorktree}
         onUseWorktreeChange={(next) => setSettings((previous) => ({ ...previous, useWorktree: next }))}
@@ -607,7 +637,7 @@ export function MeshCreateModal({ onClose, defaultColor }: MeshCreateModalProps)
         runSetupAgent={runSetupAgent}
         onRunSetupAgentChange={setSetupChoice}
         disabled={busy}
-      />
+      />}
 
       <div className="mb-5 flex items-center gap-3">
         <span id="mesh-create-color-label" className="text-micro uppercase tracking-wide text-text-muted">

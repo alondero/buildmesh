@@ -234,7 +234,9 @@ interface UIState extends GridControls {
   closeRemoteAccess: () => void;
 
   createMeshOpen: boolean;
+  createMeshTemporaryClone: boolean;
   openCreateMesh: () => void;
+  openTemporaryClone: () => void;
   closeCreateMesh: () => void;
   cloneProgressOperationId: string | null;
   openCloneProgress: (operationId: string) => void;
@@ -416,7 +418,9 @@ export const useUIStore = create<UIState>((set, get) => {
     closeCanvasSpawnMenu: () => set({ canvasSpawnMenuMeshId: null, canvasSpawnMenuOptions: null }),
 
     createMeshOpen: false,
-    openCreateMesh: () => set({ createMeshOpen: true }),
+    createMeshTemporaryClone: false,
+    openCreateMesh: () => set({ createMeshOpen: true, createMeshTemporaryClone: false }),
+    openTemporaryClone: () => set({ createMeshOpen: true, createMeshTemporaryClone: true }),
     closeCreateMesh: () => set({ createMeshOpen: false }),
 
     cloneProgressOperationId: null,

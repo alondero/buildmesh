@@ -168,6 +168,7 @@ export const APP_COMMANDS: readonly AppCommand[] = [
   { id: 'view-pinned', label: 'Switch view: Pinned', subtitle: 'Pinned nodes across all meshes', icon: 'pinned', keywords: ['pin'] },
   { id: 'view-all', label: 'Switch view: All Nodes', subtitle: 'Every loaded node', icon: 'all', keywords: ['all', 'nodes'] },
   { id: 'new-temporary-mesh', label: 'New temporary mesh', subtitle: 'Start your default agent in a throwaway folder', icon: 'mesh', keywords: ['temporary', 'temp', 'throwaway', 'ephemeral', 'scratch', 'try', 'experiment', 'playground', 'sandbox'] },
+  { id: 'new-temporary-clone', label: 'Clone a repository temporarily', subtitle: 'Clone from GitHub, delete the clone when you are done', icon: 'mesh', keywords: ['temporary', 'clone', 'github', 'contribute', 'contribution', 'fork', 'one-off', 'throwaway'] },
   { id: 'shell-relay', label: 'Switch to Relay', subtitle: 'Every Mesh at a glance, with Companion', icon: 'all', keywords: ['relay', 'fleet', 'overview', 'rollup', 'needs you'] },
   { id: 'shell-workspace', label: 'Switch to Workspace', subtitle: 'Back to the terminals', icon: 'mesh', keywords: ['workspace', 'terminals', 'grid'] },
   // 'settings' is an explicit alias so the dedicated command outranks the

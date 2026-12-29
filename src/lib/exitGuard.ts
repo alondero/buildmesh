@@ -37,6 +37,10 @@ export const MID_TURN_STATUSES = ['running', 'awaiting_input', 'pending', 'spawn
 
 const MID_TURN_SET: ReadonlySet<SessionStatus> = new Set<SessionStatus>(MID_TURN_STATUSES);
 
+export function isMidTurn(status: SessionStatus): boolean {
+  return MID_TURN_SET.has(status);
+}
+
 export function getMidTurnNodes<T extends Pick<AgentNode, 'status' | 'provider'>>(
   nodes: readonly T[],
 ): T[] {

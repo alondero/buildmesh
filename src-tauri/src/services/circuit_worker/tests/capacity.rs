@@ -368,5 +368,6 @@ fn zero_test_mesh() -> crate::models::Mesh {
         custom_commands: vec![],
         temporary: false,
         reviewer_provider: None,
+        discard_on_close: false,
     }
 }
