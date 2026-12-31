@@ -269,6 +269,30 @@ fn token_count(slug: &str) -> usize {
     slug.split('-').filter(|w| !w.is_empty()).count()
 }
 
+static AUTO_NAME_REGEX: once_cell::sync::Lazy<regex::Regex> = once_cell::sync::Lazy::new(|| {
+    regex::Regex::new(r"^[a-z][a-z0-9]*(?:\.[a-z0-9]+)*(?:-[a-z0-9]+(?:\.[a-z0-9]+)*)*$").unwrap()
+});
+
+fn normalize_word(word: &str) -> String {
+    let mut out = String::new();
+    let mut chars = word.chars().peekable();
+    while let Some(c) = chars.next() {
+        if c.is_ascii_alphanumeric() {
+            out.push(c);
+        } else if c == '.' {
+            let prev_alnum = out
+                .chars()
+                .last()
+                .is_some_and(|p| p.is_ascii_alphanumeric());
+            let next_alnum = chars.peek().is_some_and(|n| n.is_ascii_alphanumeric());
+            if prev_alnum && next_alnum {
+                out.push('.');
+            }
+        }
+    }
+    out
+}
+
 /// Coerce a hyphen-joined model answer into a usable node name.
 ///
 /// Length is clamped, not refused: empty tokens collapse, the tail is dropped
@@ -283,16 +307,17 @@ fn token_count(slug: &str) -> usize {
 /// punctuation, capitals and leading digits, and says nothing about whether the
 /// words are a name or a sentence.
 fn fit_slug(candidate: &str) -> Option<String> {
-    let words: Vec<&str> = candidate
+    let words: Vec<String> = candidate
         .split('-')
-        .filter(|w| !w.is_empty())
+        .map(normalize_word)
+        .filter(|word| !word.is_empty())
         .take(MAX_SLUG_TOKENS)
         .collect();
     if words.len() < MIN_SLUG_TOKENS {
         return None;
     }
     let mut slug = String::new();
-    for word in words {
+    for word in &words {
         let with_separator = slug.len() + if slug.is_empty() { 0 } else { 1 } + word.len();
         if with_separator > MAX_NAME_CHARS {
             break;
@@ -302,7 +327,7 @@ fn fit_slug(candidate: &str) -> Option<String> {
         }
         slug.push_str(word);
     }
-    (token_count(&slug) >= MIN_SLUG_TOKENS && SLUG_REGEX.is_match(&slug)).then_some(slug)
+    (token_count(&slug) >= MIN_SLUG_TOKENS && AUTO_NAME_REGEX.is_match(&slug)).then_some(slug)
 }
 
 /// [`fit_slug`] for a candidate built by joining the model's own whitespace
@@ -322,7 +347,12 @@ fn fit_slug(candidate: &str) -> Option<String> {
 /// character cap is still normalised, which is what this path has always done
 /// for word-separated answers.
 fn fit_spaced_words(candidate: &str) -> Option<String> {
-    if token_count(candidate) > MAX_SLUG_TOKENS || candidate.len() > MAX_NAME_CHARS {
+    if token_count(candidate) > MAX_SLUG_TOKENS
+        || candidate.len() > MAX_NAME_CHARS
+        || !candidate
+            .chars()
+            .all(|c| c.is_ascii_lowercase() || c.is_ascii_digit() || c == '-')
+    {
         return None;
     }
     fit_slug(candidate)

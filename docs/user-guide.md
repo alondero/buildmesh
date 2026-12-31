@@ -2237,13 +2237,15 @@ by earlier versions; rename those manually if they are misleading.
 
 A proposed hyphenated name longer than five words is shortened to its first
 five words rather than refused, and an over-long name is also trimmed at 50
-characters between words. A reply written as plain words instead of a
-hyphenated name is accepted only when it runs three to five words and, once it
-has been lowercased, contains nothing but letters, digits or hyphens and begins
-with a letter: anything shorter or longer, containing other characters, or too
-long for a 50-character name, is refused rather than trimmed into a name. A
-refused name leaves the node with its generated name, and naming retries on a
-later turn.
+characters between words. A dot between alphanumerics inside a word of a
+hyphenated name is kept, so a version reads naturally, while other punctuation
+inside a word is dropped rather than refusing the name. A reply written as
+plain words instead of a hyphenated name is accepted only when it runs three
+to five words and, once it has been lowercased, contains nothing but letters,
+digits or hyphens and begins with a letter: anything shorter or longer,
+containing other characters, or too long for a 50-character name, is refused
+rather than trimmed into a name. A refused name leaves the node with its
+generated name, and naming retries on a later turn.
 
 If the selected configuration cannot be resolved, auto-naming retries on a later
 turn after you repair it. On Windows, Claude Code background work also checks
