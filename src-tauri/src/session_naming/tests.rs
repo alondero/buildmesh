@@ -858,8 +858,18 @@ fn slug_with_retry_does_not_flag_short_non_slug_as_conversational() {
 
 #[test]
 fn slug_with_retry_extracts_hyphenated_from_prose() {
-    let result = slug_with_retry("Based on the session, a good name would be: improve-auth-flow");
-    assert!(result.is_ok());
+    assert_eq!(
+        slug_with_retry("Based on the session, a good name would be: improve-auth-flow").unwrap(),
+        "improve-auth-flow"
+    );
+    assert_eq!(
+        slug_with_retry("Here is the slug: create-github-v0.1.3-release").unwrap(),
+        "create-github-v0.1.3-release"
+    );
+    assert_eq!(
+        slug_with_retry("fix-auth-flow is the name").unwrap(),
+        "fix-auth-flow"
+    );
 }
 
 // --- SessionNamingRepository mock tests ---

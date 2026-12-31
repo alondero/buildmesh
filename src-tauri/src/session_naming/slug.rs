@@ -293,20 +293,10 @@ fn normalize_word(word: &str) -> String {
     out
 }
 
-/// Coerce a hyphen-joined model answer into a usable node name.
-///
-/// Length is clamped, not refused: empty tokens collapse, the tail is dropped
-/// past [`MAX_SLUG_TOKENS`] words, and what remains is cut at
-/// [`MAX_NAME_CHARS`] on a whole-word boundary.
-///
-/// `None` means the candidate cannot name the task: fewer than
-/// [`MIN_SLUG_TOKENS`] words, characters `SLUG_REGEX` forbids, or words long
-/// enough that the leading ones exceed the cap on their own. The regex
-/// enforces slug syntax — a lowercase alphanumeric start, then lowercase
-/// alphanumerics and hyphens inside the length bounds — not meaning: it rejects
-/// punctuation, capitals and leading digits, and says nothing about whether the
-/// words are a name or a sentence.
 fn fit_slug(candidate: &str) -> Option<String> {
+    if candidate.chars().any(char::is_whitespace) {
+        return None;
+    }
     let words: Vec<String> = candidate
         .split('-')
         .map(normalize_word)
