@@ -1379,23 +1379,31 @@ A run that needs you says so on its card: a **What to do next** box explains
 what happened in plain words (the raw error is under *Technical detail*) and offers
 the actions that apply. When the implementation has finished and another review
 pass is still allowed, **Start the next review** records that and asks the reviewer to
-look again. On the last allowed round, **Record the last round** records the same
+look again. On the last allowed round, **End the review** records the same
 finish and stops the review. When Buildmesh can continue that review, **Review again**,
-once the run has stopped, adds one more round. A custom circuit cannot be continued
-that way: recording the last round tells you to open the implementation agent and
-inspect the failed step. Starting the next review and recording the last round do not approve the work. **Check again** rereads the
-evidence. A repeat of evidence Buildmesh already has does not block these actions;
-something new on the run still asks you to refresh first. On a failed run, **Retry this step** runs the failed step
-again, and **I've done this — continue** records that you did the step yourself
-and lets the run carry on. Both accept a short optional note saying what you did;
-it is kept in the run history when you write one, and the action works without it.
+once the run has stopped, adds more rounds. A custom circuit cannot be continued
+that way: carry on in its implementation agent. Neither action approves the work.
+**Check again** rereads the evidence. A repeat of evidence Buildmesh already has does
+not block these actions; something new on the run still asks you to refresh first. On
+a failed run, **Retry this step** runs the failed step again, and **I've done this —
+continue** records that you did the step yourself and lets the run carry on. Each of
+these takes one click. Only **Review passed** and **Request changes** ask you to
+write something: requested changes are sent to the implementation agent, and an
+approval is quoted to it if the circuit goes on to merge.
+
+The agent's Circuit Overview also lets you nudge a run that has not moved. It says
+what the step is waiting for and what happens next, with one button to move on. If
+the agent asked you something, **Open** takes you to its terminal to answer. When
+nothing is wrong the same button is there quietly, for an agent that finished
+without Buildmesh noticing; if the agent is still working, the next step starts early.
+
 An action that cannot work is not offered; the box says why instead, for example
 that a closed agent has to be resumed from Archive before a retry. A review
 approval can never be recorded on the reviewer's behalf; use **Review again**.
 
 If a prompt could not be delivered, choose **Copy payload** in the run card,
 the agent's Circuit Overview, or Circuit Run History. Paste it into the target
-agent's terminal and submit it, then choose **Sent manually** and confirm.
+agent's terminal and submit it, then choose **Sent manually**.
 The clipboard receives the exact prepared prompt, which may be a short reference
 to its full task file. This works for feedback injections, initial prompts and
 continuation prompts when a payload was retained. Copy errors stay visible and

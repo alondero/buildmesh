@@ -1,16 +1,7 @@
-/**
- * runOverviewModel — a Circuit Run as the agent node card's Overview tab reads
- * it: the run's graph laid out in flow order, with each step marked done,
- * current, remaining or skipped, and the wording for moving a stuck step on.
- *
- * Pure and React-free so the rules are unit-tested without mounting the card.
- */
-
 import type { AutopilotCircuitRunStep } from '../../types/generated/AutopilotCircuitRunStep';
 import type { CircuitGraph } from '../../types/generated/CircuitGraph';
 import type { CircuitNodeKind } from '../../types/generated/CircuitNodeKind';
 import type { CircuitRunOverview } from '../../types/generated/CircuitRunOverview';
-import type { StepPushOutcome } from '../../types/generated/StepPushOutcome';
 import { categoryOf } from './circuitGraphModel';
 import { isTerminalRunState } from './circuitVocabulary';
 
@@ -171,23 +162,4 @@ export function overviewNeedsYou(overview: Pick<CircuitRunOverview, 'run' | 'ste
   if (run.state === 'failed') return run.attention_dismissed_at === null && attention.recovery !== undefined;
   if (run.state !== 'running' && run.state !== 'paused') return false;
   return attention.checkpoints.length > 0 || steps.some((step) => step.status === 'blocked');
-}
-
-/** What moving a step on to `outcome` means for this kind of step. */
-export function pushOutcomeLabel(
-  kind: CircuitNodeKind,
-  outcome: StepPushOutcome,
-  startsNextReview = false,
-  endsReview = false,
-): string {
-  switch (outcome) {
-    case 'completed':
-      if (startsNextReview) return 'Start the next review';
-      if (endsReview) return 'Record the last round';
-      return kind.type === 'llm_turn_classifier' ? 'Task is complete' : 'Agent has finished';
-    case 'working':
-      return 'Still working';
-    case 'blocked':
-      return 'Needs a person';
-  }
 }

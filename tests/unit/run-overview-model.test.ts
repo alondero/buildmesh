@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { distinctRailLabels, flowOrder, overviewNeedsYou, pushOutcomeLabel, railRows } from '../../src/components/Circuits/runOverviewModel';
+import { distinctRailLabels, flowOrder, overviewNeedsYou, railRows } from '../../src/components/Circuits/runOverviewModel';
 import type { AutopilotCircuitRunStep } from '../../src/types/generated/AutopilotCircuitRunStep';
 import type { CircuitGraph } from '../../src/types/generated/CircuitGraph';
 import type { CircuitRunOverview } from '../../src/types/generated/CircuitRunOverview';
@@ -120,20 +120,6 @@ describe('overviewNeedsYou', () => {
     expect(overviewNeedsYou(base({ steps: [step('review', 'running')] }))).toBe(false);
     expect(overviewNeedsYou(base({ state: 'failed', recovery: true, dismissed: 1_760_000_000 }))).toBe(false);
     expect(overviewNeedsYou(base({ state: 'completed', steps: [step('gate', 'blocked')] }))).toBe(false);
-  });
-});
-
-describe('pushOutcomeLabel', () => {
-  it('words each outcome for the kind of step being moved on', () => {
-    expect(pushOutcomeLabel({ type: 'await_agent_turn', target_node_id: null }, 'completed')).toBe('Agent has finished');
-    expect(pushOutcomeLabel({ type: 'await_agent_turn', target_node_id: null }, 'completed', true)).toBe('Start the next review');
-    expect(pushOutcomeLabel({ type: 'llm_turn_classifier', target_node_id: null }, 'completed', true)).toBe('Start the next review');
-    expect(pushOutcomeLabel({ type: 'await_agent_turn', target_node_id: null }, 'completed', false, true)).toBe('Record the last round');
-    expect(pushOutcomeLabel({ type: 'llm_turn_classifier', target_node_id: null }, 'completed', false, true)).toBe('Record the last round');
-    expect(pushOutcomeLabel({ type: 'await_agent_turn', target_node_id: null }, 'completed', true, true)).toBe('Start the next review');
-    expect(pushOutcomeLabel({ type: 'llm_turn_classifier', target_node_id: null }, 'completed')).toBe('Task is complete');
-    expect(pushOutcomeLabel({ type: 'llm_turn_classifier', target_node_id: null }, 'working')).toBe('Still working');
-    expect(pushOutcomeLabel({ type: 'llm_turn_classifier', target_node_id: null }, 'blocked')).toBe('Needs a person');
   });
 });
 

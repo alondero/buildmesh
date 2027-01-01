@@ -177,7 +177,14 @@ describe('runHeadline', () => {
     const blocked = overview('running', [step('trigger', 'completed'), step('await_source', 'completed', { outcome: 'blocked' }), step('confirm_source', 'blocked')]);
     expect(headline(blocked)).toEqual({ text: 'Waiting for your approval', tone: 'attention' });
     const unverified = overview('running', [step('trigger', 'completed'), step('await_source', 'unverified')]);
-    expect(headline(unverified)).toEqual({ text: 'Confirm whether await_source finished', tone: 'attention' });
+    expect(headline(unverified)).toEqual({ text: 'Has fix-terminal-blank finished?', tone: 'attention' });
+    const noVerdict = overview('running', [...prepared, step('verdict', 'unverified')]);
+    expect(headline(noVerdict)).toEqual({ text: 'The review has no clear verdict yet', tone: 'attention' });
+    const asked = { ...unverified, attention: { pushes: [{
+      node_id: 'await_source', attempt: 1, outcomes: ['completed' as const], overrides: 'raw', held_by: { kind: 'human_response_required' as const },
+      starts_next_review: false, ends_review: false, review_again: false,
+    }] } };
+    expect(headline(asked).text).toBe('fix-terminal-blank is waiting for your answer');
   });
 
   it('says a paused run is paused, and what it was doing', () => {

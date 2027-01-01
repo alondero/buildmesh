@@ -81,8 +81,13 @@ order a person asks, with progressive disclosure for the rest:
    while the run is live. `runProgressModel.runHeadline` writes the sentence.
 2. **What needs a person.** Approvals (with the blocked step's own message),
    Unverified checkpoints and failed-run recovery, then any step that can be
-   moved on by hand. A push whose step is held by evidence is shown open; one
-   that would only save waiting sits behind a quiet toggle.
+   moved on by hand (`MoveOnCard`). Each step gets one card: an Unverified step
+   that can be moved on carries **Check again** there instead of also showing its
+   checkpoint. A held step says why in plain words (`held_by`) and what happens
+   next; when the answer belongs in the agent's terminal, opening it leads. A step
+   nothing is holding shows the same button as a quiet row. Actions take one
+   click, and only a review verdict asks for a note, because that note is
+   delivered to the implementation agent.
 3. **Where the run is.** A stage tracker: a review circuit reads Prepare,
    Review and Finish (the Review stage is the reviewer plus the loop through the
    review gate), any other circuit its visible steps. For a review, one mark
@@ -161,15 +166,17 @@ explicit Review passed and Request changes decisions. An evidence conflict that
 may belong to another session (an identity conflict, a conflict with no recorded
 cause, or unreadable evidence) on any of that agent's steps still blocks the
 push. Foreground and owned-work conflicts are the same session's reports
-disagreeing over time, so the push can override them. The confirmation names what is
-holding the step, and the note is optional. The push checks the run revision. History that only repeats an observation
+disagreeing over time, so the push can override them. The card names what is
+holding the step, and one click sends the push. `runMoveOn.moveOnPlan` shows one primary
+action; it adds another routed outcome only when that leads to a different step, and
+leaves out a blocked outcome that leads only to an approval gate. The push checks the run revision. History that only repeats an observation
 already recorded does not count as a change; a new observation or any other
 history row does. It settles that agent's stale background-work, input-wait and
 overridden conflict evidence across the run and clears a stale lifecycle report that is blocking it,
 then records the outcome as an operator override in Run History. When the
 completed outcome re-enters a bounded review and a round remains, the push is labelled **Start the
-next review**. On the last allowed round it is labelled **Record the last round**;
-recording it stops the review. When recovery can continue the graph, Review again
+next review**. On the last allowed round it is labelled **End the review**;
+it stops the review. When recovery can continue the graph, Review again
 adds one more round after the run stops. A custom loop tells the person to open
 the implementation agent and inspect the failed step. It is an Operator-recorded
 Outcome, not verified evidence, and it grants no review approval.
@@ -379,7 +386,7 @@ options below.
 
 A failed run can be reopened at its failed step with `recover_failed_circuit_run`:
 **Retry this step** runs it again as a new attempt, and **I've done this —
-continue** records an operator attestation (a note is required) and moves on. One
+continue** records an operator attestation and moves on. One
 eligibility decision (`db::circuit::step_recovery::build_recovery`) feeds both the
 buttons and the command, so a button is shown only when the command accepts it. A
 review verdict, a pull-request lookup, a merge check or a spawn can never be
@@ -396,10 +403,11 @@ bookkeeping are behind **Show technical detail (N more)**.
 Agent checkpoints offer **Recheck evidence** for the same attempt. This restarts
 the observation window without sending the original prompt or requesting an
 automatic continuation. Eligible agent handoffs also offer **Record completed**:
-inspect the work, enter a reason, and attest that this step can advance. When
+inspect the work and attest that this step can advance. The standalone
+history form also accepts a reason. When
 that completion re-enters a bounded review and a round remains, the run card, the history action and
 the phone all say **Start the next review** instead. On the last allowed round
-they say **Record the last round**. Recording it stops the review. When recovery
+they say **End the review**. Recording it stops the review. When recovery
 can continue the graph, Review again adds one more round after the run stops. A
 custom loop tells the person to open the implementation agent and inspect the
 failed step. The next worker tick asks

@@ -231,9 +231,9 @@ it('names the last allowed round as recording the round, and points at Review ag
     checkpoints: [{ node_id: 'await_fixes', attempt: 2, actions: ['recheck', 'completed'], starts_next_review: false, ends_review: true, review_again: true }] });
   const { container } = render(<CircuitEvidenceHistory runId={3} updatedAt="one" />);
   fireEvent.click(container.querySelector('summary')!);
-  expect(await screen.findByRole('button', { name: 'Record the last round' })).toBeTruthy();
+  expect(await screen.findByRole('button', { name: 'End the review' })).toBeTruthy();
   expect(screen.getByRole('button', { name: 'Recheck evidence' })).toBeTruthy();
-  expect(screen.getByText('Recording this stops the review. Review again adds one more round after the run stops.')).toBeTruthy();
+  expect(screen.getByText('No review rounds are left, so this ends the review. Review again can then add another round.')).toBeTruthy();
 });
 
 it('points a custom last round at manual recovery instead of Review again', async () => {
@@ -241,9 +241,9 @@ it('points a custom last round at manual recovery instead of Review again', asyn
     checkpoints: [{ node_id: 'await_fixes', attempt: 2, actions: ['recheck', 'completed'], starts_next_review: false, ends_review: true, review_again: false }] });
   const { container } = render(<CircuitEvidenceHistory runId={3} updatedAt="one" />);
   fireEvent.click(container.querySelector('summary')!);
-  expect(await screen.findByRole('button', { name: 'Record the last round' })).toBeTruthy();
-  expect(screen.getByText('Recording this stops the review. This custom circuit needs manual recovery. Open its implementation agent and inspect the failed step.')).toBeTruthy();
-  expect(screen.queryByText('Recording this stops the review. Review again adds one more round after the run stops.')).toBeNull();
+  expect(await screen.findByRole('button', { name: 'End the review' })).toBeTruthy();
+  expect(screen.getByText('No review rounds are left, so this ends the review. Buildmesh cannot extend this custom circuit; carry on in its implementation agent.')).toBeTruthy();
+  expect(screen.queryByText('No review rounds are left, so this ends the review. Review again can then add another round.')).toBeNull();
 });
 
 it('offers agent handoff recovery before history and retains a rejected reason for retry', async () => {
@@ -495,4 +495,13 @@ it('keeps its rows while a run update is read, and drops them for another run', 
   expect(container.textContent).toContain('github');
   rerender(<CircuitEvidenceHistory runId={4} updatedAt="one" />);
   await waitFor(() => expect(container.textContent).not.toContain('github'));
+});
+
+it('opens at once without decisions inside a surface that has both', async () => {
+  vi.mocked(circuitRunHistory).mockResolvedValue({ entries: [entry], coverage: [], checkpoints: [
+    { node_id: 'comment', attempt: 1, actions: ['recheck', 'completed'], starts_next_review: false, ends_review: false, review_again: false }] });
+  render(<CircuitEvidenceHistory embedded decisions={false} runId={3} updatedAt="one" />);
+  await screen.findByTestId('history-entry-7');
+  expect(screen.queryByRole('textbox')).toBeNull();
+  expect(screen.queryByRole('button', { name: 'Record completed' })).toBeNull();
 });

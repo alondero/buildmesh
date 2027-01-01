@@ -11,13 +11,13 @@ import type { VerificationReport } from '../../types/generated/VerificationRepor
 import type { ObservedWorkFact } from '../../types/generated/ObservedWorkFact';
 import { ledgerTimestampMs } from './circuitGraphModel';
 import { historyTitle, splitHistory, stepReference } from './historyPresentation';
-import { LAST_ROUND_GUIDANCE, LAST_ROUND_MANUAL_RECOVERY, checkpointActionNeedsEvidence } from './runNextSteps';
+import { END_REVIEW_LABEL, LAST_ROUND_GUIDANCE, LAST_ROUND_MANUAL_RECOVERY, START_NEXT_REVIEW_LABEL, checkpointActionNeedsEvidence } from './runNextSteps';
 import { formatWallClock } from './runIdentity';
 import { CopyPromptPayload } from './CopyPromptPayload';
 
 function historyActionLabel(action: CheckpointAction, startsNextReview: boolean, endsReview: boolean): string {
-  if (action === 'completed' && startsNextReview) return 'Start the next review';
-  if (action === 'completed' && endsReview) return 'Record the last round';
+  if (action === 'completed' && startsNextReview) return START_NEXT_REVIEW_LABEL;
+  if (action === 'completed' && endsReview) return END_REVIEW_LABEL;
   return {
     manual_delivered: 'Sent manually',
     completed: 'Record completed',
@@ -239,12 +239,15 @@ function HistoryDetail({ entry }: { entry: CircuitHistoryEntry }) {
   </div>;
 }
 
-export function CircuitEvidenceHistory({ runId, updatedAt, nodeLabel }: {
+export function CircuitEvidenceHistory({ runId, updatedAt, nodeLabel, embedded = false, decisions = true }: {
   runId: number; updatedAt: string;
   /** A circuit node id in the card's own words (`Review`), when the blueprint is known. */
   nodeLabel?: (nodeId: string) => string;
+  embedded?: boolean;
+  decisions?: boolean;
 }) {
-  const [open, setOpen] = useState(false);
+  const [disclosed, setOpen] = useState(false);
+  const open = embedded || disclosed;
   const [showTechnical, setShowTechnical] = useState(false);
   const [rows, setRows] = useState<CircuitHistoryEntry[] | null>(null);
   const [checkpoints, setCheckpoints] = useState<CircuitCheckpoint[]>([]);
@@ -298,13 +301,11 @@ export function CircuitEvidenceHistory({ runId, updatedAt, nodeLabel }: {
   const now = new Date();
   const { shown, hiddenCount } = splitHistory(rows ?? [], showTechnical);
 
-  return <details className="mt-2 text-micro min-w-0" onToggle={(event) => setOpen(event.currentTarget.open)}>
-    <summary className="cursor-pointer text-accent-cyan">Circuit Run History</summary>
-    {open && <div className="mt-1 space-y-2">
+  const content = open && <div className="mt-1 space-y-2">
       {error && <p role="alert" className="text-status-error break-words">{error}</p>}
       {rows === null && !error && <p>Loading history…</p>}
       {rows?.length === 0 && <p className="text-text-muted">No evidence history was retained for this run.</p>}
-      {checkpoints.length > 0 && <div className="space-y-2">
+      {decisions && checkpoints.length > 0 && <div className="space-y-2">
         <p>Inspect the agent or external result, then choose how to continue. Record completed advances this step without replaying its action.</p>
         {checkpoints.some((step) => step.starts_next_review) && <p>Start the next review records that this step finished and sends the work back to the reviewer. It does not approve the work.</p>}
         {checkpoints.some((step) => step.ends_review && !step.starts_next_review && step.review_again) && <p>{LAST_ROUND_GUIDANCE}</p>}
@@ -395,7 +396,10 @@ export function CircuitEvidenceHistory({ runId, updatedAt, nodeLabel }: {
           </li>;
         })}
       </ol>
-
-    </div>}
+    </div>;
+  if (embedded) return <div className="min-w-0 text-micro">{content}</div>;
+  return <details className="mt-2 text-micro min-w-0" onToggle={(event) => setOpen(event.currentTarget.open)}>
+    <summary className="cursor-pointer text-accent-cyan">Circuit Run History</summary>
+    {content}
   </details>;
 }

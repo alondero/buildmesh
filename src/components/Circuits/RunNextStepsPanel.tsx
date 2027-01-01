@@ -1,22 +1,3 @@
-/**
- * RunNextStepsPanel — the answer to "it hit an error, what do I do?".
- *
- * Shown on a run card whenever the run needs a person: a failed run with a
- * failing step, or a running run with a step Autopilot cannot yet confirm.
- * It says in plain words what happened, what is safe to do, and offers the
- * actions that really advance the run:
- *
- *  - failed run: **Retry this step** or **I've done this — continue**, both
- *    reopening the run at the failed step (backend: `recover_failed_circuit_run`);
- *  - unverified step: check again, mark it done, say it did not happen, or try
- *    it again (backend: `record_circuit_outcome`).
- *
- * What is offered comes from the backend's own eligibility decision, so a button
- * is shown only when the command will accept it; when an action is unavailable the
- * reason says how to unblock it. The optional note annotates the history entry
- * with how the operator resolved the step; it never gates the action.
- */
-
 import { useEffect, useState } from 'react';
 import { useCircuitRunUpdates } from '../../lib/streams/circuitRunStream';
 import {
@@ -24,12 +5,14 @@ import {
   recordCircuitOutcome,
   recoverFailedCircuitRun,
 } from '../../lib/tauri/circuitEvidence';
+import { formatError } from '../../lib/errorUtils';
 import type { AutopilotCircuitRun } from '../../types/generated/AutopilotCircuitRun';
 import type { AutopilotCircuitRunStep } from '../../types/generated/AutopilotCircuitRunStep';
 import type { CheckpointAction } from '../../types/generated/CheckpointAction';
 import type { CircuitRunAttention } from '../../types/generated/CircuitRunAttention';
-import { checkpointActionLabel, checkpointActionNeedsEvidence, describeProblem, lastRoundGuidance, recoveryGuidance } from './runNextSteps';
+import { checkpointActionLabel, checkpointActionNeedsEvidence, describeProblem, lastRoundGuidance, RECHECK_REASON, recoveryGuidance } from './runNextSteps';
 import { runFailureStep } from './runStepPresentation';
+import { GHOST_BUTTON, PRIMARY_BUTTON } from './runActionStyles';
 import { CopyPromptPayload } from './CopyPromptPayload';
 
 /** A backend answer we can rely on, or `null` (a mock or a skewed build). */
@@ -52,6 +35,12 @@ export function runNeedsNextSteps(
   return run.state === 'running' && steps.some((step) => step.status === 'unverified');
 }
 
+const ACTION_ORDER: CheckpointAction[] = ['retry', 'manual_delivered', 'completed', 'review_pass', 'review_fail', 'recheck', 'not_performed'];
+
+function orderedActions(actions: readonly CheckpointAction[]): CheckpointAction[] {
+  return ACTION_ORDER.filter((action) => actions.includes(action));
+}
+
 interface RunNextStepsProps {
   run: AutopilotCircuitRun;
   steps: ReadonlyArray<AutopilotCircuitRunStep>;
@@ -64,18 +53,15 @@ interface RunNextStepsProps {
 export function RunNextSteps({ run, steps, roleLabel, busy }: RunNextStepsProps) {
   const [attention, setAttention] = useState<CircuitRunAttention | null>(null);
   const [note, setNote] = useState('');
-  const [noting, setNoting] = useState<string | null>(null);
-  /** The recorded result awaiting its note: which step, which outcome. */
   const [recording, setRecording] = useState<{
     nodeId: string;
     attempt: number;
     action: CheckpointAction;
     revision: number;
-    startsNextReview: boolean;
-    endsReview: boolean;
   } | null>(null);
   const [pending, setPending] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [readError, setReadError] = useState<string | null>(null);
   // Live transitions of THIS run. `circuit-run-updated` is owned by
   // `lib/streams/circuitRunStream` (issue #2531) — the owner filters the
   // event down to the run in scope, so this panel never matches a raw
@@ -90,10 +76,14 @@ export function RunNextSteps({ run, steps, roleLabel, busy }: RunNextStepsProps)
     let current = true;
     circuitRunAttention(run.id).then(
       (next) => {
-        if (current) setAttention(usable(next));
+        if (!current) return;
+        setAttention(usable(next));
+        setReadError(null);
       },
-      () => {
-        if (current) setAttention(null);
+      (cause: unknown) => {
+        if (!current) return;
+        setAttention(null);
+        setReadError(formatError(cause));
       },
     );
     return () => {
@@ -114,6 +104,8 @@ export function RunNextSteps({ run, steps, roleLabel, busy }: RunNextStepsProps)
     error: problemStep.error_message,
   });
   const disabled = busy || pending;
+  const checkpoints = (attention?.checkpoints ?? []).filter((checkpoint) =>
+    unverified.some((step) => step.node_id === checkpoint.node_id));
 
   async function act(work: () => Promise<void>) {
     setPending(true);
@@ -121,7 +113,6 @@ export function RunNextSteps({ run, steps, roleLabel, busy }: RunNextStepsProps)
     try {
       await work();
       setNote('');
-      setNoting(null);
       setRecording(null);
       setRefresh((value) => value + 1);
     } catch (cause) {
@@ -161,8 +152,7 @@ export function RunNextSteps({ run, steps, roleLabel, busy }: RunNextStepsProps)
         attempt,
         expected_revision: revision,
         action,
-        // Checking again changes nothing, so it needs no justification.
-        reason: note.trim() === '' && action === 'recheck' ? 'Checked again from the run card.' : note,
+        reason: action === 'recheck' ? RECHECK_REASON : checkpointActionNeedsEvidence(action) ? note : '',
       }),
     );
 
@@ -172,12 +162,14 @@ export function RunNextSteps({ run, steps, roleLabel, busy }: RunNextStepsProps)
 
   return (
     <section
-      className={`mx-2 mb-1.5 rounded-md border p-2 text-micro ${frame}`}
+      className={`mx-2 mb-1.5 rounded-md border p-2 text-meta ${frame}`}
       data-testid={`run-next-${run.id}`}
       aria-label="What to do next"
     >
       <p className="font-semibold text-text-primary" data-testid={`run-next-happened-${run.id}`}>
-        {problem.happened}
+        {!failed && checkpoints.some((checkpoint) => checkpoint.node_id === problemStep.node_id && checkpoint.actions.some(checkpointActionNeedsEvidence))
+          ? 'The review gave no clear verdict. Read it, then decide.'
+          : problem.happened}
       </p>
       {problem.detail !== null && (
         <details className="mt-0.5">
@@ -208,7 +200,7 @@ export function RunNextSteps({ run, steps, roleLabel, busy }: RunNextStepsProps)
                   disabled={disabled}
                   onClick={() => void retry()}
                   data-testid={`run-recover-retry-${run.id}`}
-                  className="px-1.5 py-1 rounded-md bg-accent-cyan/15 text-accent-cyan hover:bg-accent-cyan/25 disabled:opacity-40"
+                  className={PRIMARY_BUTTON}
                 >
                   Retry this step
                 </button>
@@ -217,38 +209,13 @@ export function RunNextSteps({ run, steps, roleLabel, busy }: RunNextStepsProps)
                 <button
                   type="button"
                   disabled={disabled}
-                  aria-expanded={noting === 'continue'}
-                  onClick={() => setNoting(noting === 'continue' ? null : 'continue')}
+                  onClick={() => void proceed()}
                   data-testid={`run-recover-continue-${run.id}`}
-                  className="px-1.5 py-1 rounded-md bg-text-muted/10 text-text-primary hover:bg-text-muted/20 disabled:opacity-40"
+                  className={guidance.retry.available ? GHOST_BUTTON : PRIMARY_BUTTON}
                 >
                   I&apos;ve done this — continue
                 </button>
               )}
-            </div>
-          )}
-          {noting === 'continue' && (
-            <div className="mt-1.5 space-y-1">
-              <label className="block text-text-secondary">
-                What did you do? <span className="text-text-muted">Optional — saved in the run history when given.</span>
-                <textarea
-                  value={note}
-                  onChange={(event) => setNote(event.target.value)}
-                  disabled={disabled}
-                  data-testid={`run-recover-note-${run.id}`}
-                  rows={2}
-                  className="mt-0.5 block w-full min-w-0 rounded-sm border border-border-subtle bg-bg-card p-1 text-text-primary"
-                />
-              </label>
-              <button
-                type="button"
-                disabled={disabled}
-                onClick={() => void proceed()}
-                data-testid={`run-recover-confirm-${run.id}`}
-                className="px-1.5 py-1 rounded-md bg-accent-cyan/15 text-accent-cyan hover:bg-accent-cyan/25 disabled:opacity-40"
-              >
-                Confirm and continue
-              </button>
             </div>
           )}
         </>
@@ -256,19 +223,20 @@ export function RunNextSteps({ run, steps, roleLabel, busy }: RunNextStepsProps)
 
       {!failed && attention !== null && (
         <div className="mt-1.5 space-y-1.5">
-          {attention.checkpoints.map((checkpoint) => (
+          {checkpoints.map((checkpoint) => (
             <div key={`${checkpoint.node_id}:${checkpoint.attempt}`} data-testid={`run-checkpoint-${run.id}-${checkpoint.node_id}`}>
-              <p className="text-text-secondary">{roleLabel(checkpoint.node_id)}</p>
+              {checkpoints.length > 1 && <p className="text-text-secondary">{roleLabel(checkpoint.node_id)}</p>}
+              {checkpoint.actions.includes('manual_delivered') && (
+                <p className="text-text-secondary">Copy the prompt, send it in the agent&apos;s terminal, then choose Sent manually.</p>
+              )}
               <div className="mt-0.5 flex items-center gap-1.5 flex-wrap">
                 {checkpoint.actions.includes('manual_delivered') && <CopyPromptPayload
                   key={`${checkpoint.node_id}:${checkpoint.attempt}:${attention.revision}`}
                   request={{ run_id: run.id, node_id: checkpoint.node_id, attempt: checkpoint.attempt, expected_revision: attention.revision }}
                   disabled={disabled}
                 />}
-                {checkpoint.actions.map((action) => {
-                  // Checking again changes nothing and acts at once; recording a
-                  // result is a statement, so it asks what you checked first.
-                  const needsNote = action !== 'recheck';
+                {orderedActions(checkpoint.actions).map((action, index, all) => {
+                  const needsNote = checkpointActionNeedsEvidence(action);
                   const open =
                     recording?.nodeId === checkpoint.node_id &&
                     recording.attempt === checkpoint.attempt &&
@@ -281,11 +249,11 @@ export function RunNextSteps({ run, steps, roleLabel, busy }: RunNextStepsProps)
                       aria-expanded={needsNote ? open : undefined}
                       onClick={() =>
                         needsNote
-                          ? setRecording(open ? null : { nodeId: checkpoint.node_id, attempt: checkpoint.attempt, action, revision: attention.revision, startsNextReview: checkpoint.starts_next_review, endsReview: checkpoint.ends_review })
+                          ? setRecording(open ? null : { nodeId: checkpoint.node_id, attempt: checkpoint.attempt, action, revision: attention.revision })
                           : void record(checkpoint.node_id, checkpoint.attempt, action)
                       }
                       data-testid={`run-checkpoint-${run.id}-${checkpoint.node_id}-${action}`}
-                      className="min-h-6 px-1.5 py-1 rounded-md bg-accent-cyan/15 text-accent-cyan hover:bg-accent-cyan/25 disabled:opacity-40"
+                      className={index === 0 && all.length > 1 && !needsNote ? PRIMARY_BUTTON : GHOST_BUTTON}
                     >
                       {checkpointActionLabel(action, checkpoint.starts_next_review, checkpoint.ends_review)}
                     </button>
@@ -298,37 +266,44 @@ export function RunNextSteps({ run, steps, roleLabel, busy }: RunNextStepsProps)
             </div>
           ))}
           {recording !== null && (
-            <div className="space-y-1">
+            <div className="space-y-1.5">
               <label className="block text-text-secondary">
-{recording.action === 'manual_delivered'
-  ? 'Confirm you pasted the payload into the agent terminal and submitted it. This records delivery and waits for the agent where required. Optional note:'
-  : recording.action === 'review_pass' || recording.action === 'review_fail' ? 'Your review decision and evidence will be recorded. Autopilot will follow this verdict.' : 'What did you check? Optional — saved in the run history when given; it does not grant approval.'}
+                {recording.action === 'review_fail'
+                  ? 'What should change? This is sent to the implementation agent.'
+                  : 'Why does it pass? This is quoted to the implementation agent if the circuit goes on to merge.'}
                 <textarea
+                  autoFocus
                   value={note}
                   onChange={(event) => setNote(event.target.value)}
                   disabled={disabled}
                   data-testid={`run-checkpoint-note-${run.id}`}
-                  rows={2}
-                  className="mt-0.5 block w-full min-w-0 rounded-sm border border-border-subtle bg-bg-card p-1 text-text-primary"
+                  rows={3}
+                  className="mt-1 block w-full min-w-0 rounded-sm border border-border-subtle bg-bg-card p-1 text-text-primary"
                 />
               </label>
               <button
                 type="button"
-                disabled={disabled || (checkpointActionNeedsEvidence(recording.action) && note.trim() === '')}
+                disabled={disabled || note.trim() === ''}
                 onClick={() => void record(recording.nodeId, recording.attempt, recording.action, recording.revision)}
                 data-testid={`run-checkpoint-confirm-${run.id}`}
-                className="min-h-6 px-1.5 py-1 rounded-md bg-accent-cyan/15 text-accent-cyan hover:bg-accent-cyan/25 disabled:opacity-40"
+                className={PRIMARY_BUTTON}
               >
-                Confirm: {checkpointActionLabel(recording.action, recording.startsNextReview, recording.endsReview)}
+                {recording.action === 'review_fail' ? 'Send changes' : 'Pass the review'}
               </button>
             </div>
           )}
-          {attention.checkpoints.length === 0 && (
-            <p className="text-text-muted">Autopilot is still re-checking on its own.</p>
+          {checkpoints.length === 0 && (
+            <p className="text-text-muted">Buildmesh is still checking on its own.</p>
           )}
         </div>
       )}
 
+      {readError !== null && (
+        <div className="mt-1 flex flex-wrap items-center gap-1.5">
+          <p role="alert" className="min-w-0 break-words text-status-error">Could not load what you can do: {readError}</p>
+          <button type="button" onClick={() => setRefresh((value) => value + 1)} className={GHOST_BUTTON}>Retry loading</button>
+        </div>
+      )}
       {error !== null && (
         <p role="alert" className="mt-1 break-words text-status-error" data-testid={`run-next-error-${run.id}`}>
           {error}

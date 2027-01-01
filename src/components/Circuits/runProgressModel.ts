@@ -23,7 +23,8 @@ import type { RailRow } from './runOverviewModel';
 import { stepVerdict, type VerdictTone } from './runStepPresentation';
 
 type Graph = Pick<CircuitGraph, 'nodes' | 'edges'>;
-type OverviewLike = Pick<CircuitRunOverview, 'run' | 'steps' | 'graph' | 'review_round_budget'>;
+type OverviewLike = Pick<CircuitRunOverview, 'run' | 'steps' | 'graph' | 'review_round_budget'>
+  & { attention?: Pick<CircuitRunOverview['attention'], 'pushes'> };
 
 // Stages
 
@@ -342,7 +343,6 @@ export interface HeadlineInput {
  */
 export function runHeadline({ overview, rows, rounds, review, roleOf, agentName }: HeadlineInput): RunHeadline {
   const { run } = overview;
-  const kinds = new Map(overview.graph.nodes.map((node) => [node.id, node.type] as const));
   if (run.state === 'pending') return { text: 'Waiting for a free run slot', tone: 'muted' };
   if (isTerminalRunState(run.state)) {
     if (review !== null) return { text: review.label, tone: review.needsAttention ? 'attention' : 'success' };
@@ -355,38 +355,71 @@ export function runHeadline({ overview, rows, rounds, review, roleOf, agentName 
   // checkpoint cards do: a step waiting on a person may not be on the rail.
   if (overview.steps.some((step) => step.status === 'blocked')) return { text: 'Waiting for your approval', tone: 'attention' };
   const unverified = overview.steps.find((step) => step.status === 'unverified');
-  if (unverified !== undefined) return { text: `Confirm whether ${roleOf(unverified.node_id)} finished`, tone: 'attention' };
+  if (unverified !== undefined) {
+    const kind = overview.graph.nodes.find((node) => node.id === unverified.node_id)?.type;
+    if (kind?.type === 'review_verdict') return { text: 'The review has no clear verdict yet', tone: 'attention' };
+    const { name } = stepWorker(unverified.node_id, overview, roleOf, agentName);
+    const heldBy = overview.attention?.pushes.find((push) => push.node_id === unverified.node_id)?.held_by;
+    return { text: heldBy?.kind === 'human_response_required' ? `${name} is waiting for your answer` : `Has ${name} finished?`, tone: 'attention' };
+  }
   const row = rows.find((candidate) => candidate.state === 'current');
   if (row === undefined) {
     return run.state === 'paused' ? { text: 'Paused', tone: 'attention' } : { text: 'Moving to the next step', tone: 'active' };
   }
-  const activity = describeActivity(row, overview, kinds, rounds, roleOf, agentName);
+  const activity = describeActivity(row, overview, rounds, roleOf, agentName);
   return run.state === 'paused'
     ? { text: `Paused — ${activity}`, tone: 'attention' }
     : { text: activity, tone: 'active' };
 }
 
+export function circuitActorName(
+  nodeId: string | null,
+  overview: OverviewLike,
+  roleOf: (nodeId: string) => string,
+  agentName: (agentNodeId: number) => string | null,
+): string {
+  if (nodeId === '$source') {
+    const source = overview.run.source_agent_node_id;
+    return (source === null ? null : agentName(source)) ?? 'The implementation agent';
+  }
+  if (nodeId === null) return 'The agent';
+  const kinds = new Map(overview.graph.nodes.map((node) => [node.id, node.type] as const));
+  const kind = kinds.get(nodeId);
+  if (kind?.type === 'spawn_agent_node' && kind.name?.trim()) return kind.name.trim();
+  const agent = agentFor(nodeId, overview, kinds);
+  return (agent === null ? null : agentName(agent)) ?? roleOf(nodeId);
+}
+
+export function stepWorker(
+  nodeId: string,
+  overview: OverviewLike,
+  roleOf: (nodeId: string) => string,
+  agentName: (agentNodeId: number) => string | null,
+): { name: string; agentNodeId: number | null } {
+  const kinds = new Map(overview.graph.nodes.map((node) => [node.id, node.type] as const));
+  return {
+    name: circuitActorName(targetOf(kinds.get(nodeId)) ?? nodeId, overview, roleOf, agentName),
+    agentNodeId: agentFor(nodeId, overview, kinds),
+  };
+}
+
+export function approvalAgent(nodeId: string, overview: OverviewLike): number | null {
+  const kinds = new Map(overview.graph.nodes.map((node) => [node.id, node.type] as const));
+  const agents = new Set(overview.graph.edges
+    .filter((edge) => edge.to === nodeId && overview.steps.some((step) => step.node_id === edge.from))
+    .map((edge) => agentFor(edge.from, overview, kinds))
+    .filter((id): id is number => id !== null));
+  return agents.size === 1 ? [...agents][0] : null;
+}
+
 function describeActivity(
   row: RailRow,
   overview: OverviewLike,
-  kinds: ReadonlyMap<string, CircuitNodeKind>,
   rounds: ReviewRounds | null,
   roleOf: (nodeId: string) => string,
   agentName: (agentNodeId: number) => string | null,
 ): string {
-  // Who a step acts on, by the name a person knows them by: a spawned role
-  // ("Code reviewer") when it has one, else the agent's own name.
-  const actor = (nodeId: string | null): string => {
-    if (nodeId === '$source') {
-      const source = overview.run.source_agent_node_id;
-      return (source === null ? null : agentName(source)) ?? 'The implementation agent';
-    }
-    if (nodeId === null) return 'The agent';
-    const kind = kinds.get(nodeId);
-    if (kind?.type === 'spawn_agent_node' && kind.name?.trim()) return kind.name.trim();
-    const agent = agentFor(nodeId, overview, kinds);
-    return (agent === null ? null : agentName(agent)) ?? roleOf(nodeId);
-  };
+  const actor = (nodeId: string | null) => circuitActorName(nodeId, overview, roleOf, agentName);
   const target = targetOf(row.kind);
   const fixing = rounds?.rounds.find((round) => round.state === 'fixing');
   switch (row.kind.type) {

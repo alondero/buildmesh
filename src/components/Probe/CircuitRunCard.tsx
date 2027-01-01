@@ -529,6 +529,7 @@ export function CircuitRunCard({
             <ExpandedRunProgress runId={run.id} roleLabel={(nodeId) => nodeRoleLabel(nodeId, nodeIndex.get(nodeId)?.type)} />
             <CircuitEvidenceHistory
               key={run.id}
+              decisions={!showNextSteps}
               runId={run.id}
               updatedAt={run.updated_at}
               nodeLabel={(nodeId) => nodeRoleLabel(nodeId, nodeIndex.get(nodeId)?.type)}

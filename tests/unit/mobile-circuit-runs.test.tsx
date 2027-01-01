@@ -200,12 +200,12 @@ it('names the last allowed round as recording the round, and points at Review ag
     step: null,
   })];
   panel();
-  expect(await screen.findByRole('button', { name: 'Record the last round' })).toBeTruthy();
+  expect(await screen.findByRole('button', { name: 'End the review' })).toBeTruthy();
   expect(screen.getByRole('button', { name: 'Check again' })).toBeTruthy();
-  expect(screen.getByText('Recording this stops the review. Review again adds one more round after the run stops.')).toBeTruthy();
-  fireEvent.click(screen.getByRole('button', { name: 'Record the last round' }));
-  expect(screen.getByRole('dialog', { name: 'Record the last round' })).toBeTruthy();
-  expect(screen.getAllByText('Recording this stops the review. Review again adds one more round after the run stops.')).toHaveLength(2);
+  expect(screen.getByText('No review rounds are left, so this ends the review. Review again can then add another round.')).toBeTruthy();
+  fireEvent.click(screen.getByRole('button', { name: 'End the review' }));
+  expect(screen.getByRole('dialog', { name: 'End the review' })).toBeTruthy();
+  expect(screen.getAllByText('No review rounds are left, so this ends the review. Review again can then add another round.')).toHaveLength(2);
   fireEvent.click(screen.getByRole('button', { name: 'Confirm' }));
   expect(await screen.findByText('Recorded. The review stops.')).toBeTruthy();
 });
@@ -216,11 +216,11 @@ it('points a custom last round at manual recovery instead of Review again', asyn
     step: null,
   })];
   panel();
-  expect(await screen.findByRole('button', { name: 'Record the last round' })).toBeTruthy();
-  expect(screen.getByText('Recording this stops the review. This custom circuit needs manual recovery. Open its implementation agent and inspect the failed step.')).toBeTruthy();
-  expect(screen.queryByText('Recording this stops the review. Review again adds one more round after the run stops.')).toBeNull();
-  fireEvent.click(screen.getByRole('button', { name: 'Record the last round' }));
-  expect(screen.getAllByText('Recording this stops the review. This custom circuit needs manual recovery. Open its implementation agent and inspect the failed step.')).toHaveLength(2);
+  expect(await screen.findByRole('button', { name: 'End the review' })).toBeTruthy();
+  expect(screen.getByText('No review rounds are left, so this ends the review. Buildmesh cannot extend this custom circuit; carry on in its implementation agent.')).toBeTruthy();
+  expect(screen.queryByText('No review rounds are left, so this ends the review. Review again can then add another round.')).toBeNull();
+  fireEvent.click(screen.getByRole('button', { name: 'End the review' }));
+  expect(screen.getAllByText('No review rounds are left, so this ends the review. Buildmesh cannot extend this custom circuit; carry on in its implementation agent.')).toHaveLength(2);
 });
 
 it('requires evidence for a review verdict before it can be sent', async () => {

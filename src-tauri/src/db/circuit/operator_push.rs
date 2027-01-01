@@ -64,6 +64,7 @@ pub struct CircuitStepPush {
     /// The evidence the push would set aside, in plain words. `None` when
     /// nothing is holding the step and the push only saves waiting.
     pub overrides: Option<String>,
+    pub held_by: Option<CircuitObservationBlocker>,
     /// Choosing completed starts another review pass.
     pub starts_next_review: bool,
     /// Choosing completed uses the last review round.
@@ -100,11 +101,13 @@ pub(crate) fn pushes(view: &RunView, continuation_supported: bool) -> Vec<Circui
                 .collect();
             (!outcomes.is_empty()).then(|| {
                 let ends_review = view.completion_ends_review(&step.node_id);
+                let held_by = holding_evidence(view, &step.node_id);
                 CircuitStepPush {
                     node_id: step.node_id.clone(),
                     attempt: step.attempt,
                     outcomes,
-                    overrides: holding_evidence(view, &step.node_id).map(|b| b.message()),
+                    overrides: held_by.as_ref().map(CircuitObservationBlocker::message),
+                    held_by,
                     starts_next_review: view.completion_starts_next_review(&step.node_id),
                     ends_review,
                     review_again: ends_review && continuation_supported,

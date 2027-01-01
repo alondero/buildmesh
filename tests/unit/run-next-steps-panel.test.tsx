@@ -102,8 +102,6 @@ describe('manual prompt delivery', () => {
     expect(circuitPromptPayload).toHaveBeenCalledWith({ run_id: 7, node_id: 'send', attempt: 2, expected_revision: 41 });
     expect(recordCircuitOutcome).not.toHaveBeenCalled();
     fireEvent.click(screen.getByRole('button', { name: 'Sent manually' }));
-    expect(recordCircuitOutcome).not.toHaveBeenCalled();
-    fireEvent.click(screen.getByRole('button', { name: 'Confirm: Sent manually' }));
     await waitFor(() => expect(recordCircuitOutcome).toHaveBeenCalledWith({
       run_id: 7, node_id: 'send', attempt: 2, expected_revision: 41, action: 'manual_delivered', reason: '',
     }));
@@ -123,18 +121,6 @@ describe('manual prompt delivery', () => {
     fireEvent.click(copy);
     await screen.findByRole('status');
     expect(screen.queryByRole('alert')).toBeNull();
-  });
-
-  it('keeps confirmation bound to the revision originally shown when the run refreshes', async () => {
-    const view = manualPanel();
-    fireEvent.click(await screen.findByRole('button', { name: 'Sent manually', exact: true }));
-    vi.mocked(circuitRunAttention).mockResolvedValue(recoverable({ revision: 99, checkpoints: [{
-      node_id: 'send', attempt: 2, actions: ['manual_delivered'], starts_next_review: false, ends_review: false, review_again: false,
-    }] }));
-    view.rerender(<RunNextSteps run={run({ state: 'running', updated_at: 'new' })} steps={[step({ node_id: 'send', attempt: 2, status: 'unverified' })]} roleLabel={roleLabel} busy={false} />);
-    await waitFor(() => expect(circuitRunAttention).toHaveBeenCalledTimes(2));
-    fireEvent.click(screen.getByRole('button', { name: 'Confirm: Sent manually' }));
-    await waitFor(() => expect(recordCircuitOutcome).toHaveBeenCalledWith(expect.objectContaining({ action: 'manual_delivered', expected_revision: 41 })));
   });
 });
 
@@ -190,47 +176,18 @@ describe('a failed run', () => {
     await waitFor(() => expect(vi.mocked(circuitRunAttention).mock.calls.length).toBeGreaterThan(1));
   });
 
-  it('records a note when one is given, and never blocks the action on having one', async () => {
+  it('continues in one click: pressing "I have done this" is the whole statement', async () => {
     vi.mocked(circuitRunAttention).mockResolvedValue(recoverable());
     renderPanel();
 
     fireEvent.click(await screen.findByTestId('run-recover-continue-7'));
-    const confirm = screen.getByTestId('run-recover-confirm-7') as HTMLButtonElement;
-    // The person already said "I've done this" by pressing the button; making
-    // them invent prose they have nothing useful to add is pure friction.
-    expect(confirm.disabled).toBe(false);
-    expect(recoverFailedCircuitRun).not.toHaveBeenCalled();
-
-    fireEvent.change(screen.getByTestId('run-recover-note-7'), {
-      target: { value: 'Pasted the finish prompt into the terminal myself' },
-    });
-    fireEvent.click(confirm);
 
     await waitFor(() =>
       expect(recoverFailedCircuitRun).toHaveBeenCalledWith({
-        run_id: 7,
-        node_id: 'finish',
-        attempt: 1,
-        expected_revision: 41,
-        action: 'continue',
-        reason: 'Pasted the finish prompt into the terminal myself',
+        run_id: 7, node_id: 'finish', attempt: 1, expected_revision: 41, action: 'continue', reason: '',
       }),
     );
-  });
-
-  it('continues with an empty note rather than stranding the operator on a text box', async () => {
-    vi.mocked(circuitRunAttention).mockResolvedValue(recoverable());
-    renderPanel();
-
-    fireEvent.click(await screen.findByTestId('run-recover-continue-7'));
-    fireEvent.change(screen.getByTestId('run-recover-note-7'), { target: { value: '   ' } });
-    fireEvent.click(screen.getByTestId('run-recover-confirm-7'));
-
-    await waitFor(() =>
-      expect(recoverFailedCircuitRun).toHaveBeenCalledWith(
-        expect.objectContaining({ action: 'continue', reason: '   ' }),
-      ),
-    );
+    expect(screen.queryByRole('textbox')).toBeNull();
   });
 
   it('shows why an action is unavailable instead of a button that cannot work', async () => {
@@ -258,17 +215,15 @@ describe('a failed run', () => {
     expect((await screen.findByTestId('run-next-happened-7')).textContent).toContain('agent it was working with was closed');
   });
 
-  it('shows what the backend refused and keeps the note so it can be tried again', async () => {
+  it('shows what the backend refused and leaves the action there to try again', async () => {
     vi.mocked(circuitRunAttention).mockResolvedValue(recoverable());
     vi.mocked(recoverFailedCircuitRun).mockRejectedValue(new Error('The run changed. Refresh it before acting.'));
     renderPanel();
 
     fireEvent.click(await screen.findByTestId('run-recover-continue-7'));
-    fireEvent.change(screen.getByTestId('run-recover-note-7'), { target: { value: 'did it by hand' } });
-    fireEvent.click(screen.getByTestId('run-recover-confirm-7'));
 
     expect((await screen.findByTestId('run-next-error-7')).textContent).toContain('The run changed');
-    expect((screen.getByTestId('run-recover-note-7') as HTMLTextAreaElement).value).toBe('did it by hand');
+    expect((screen.getByTestId('run-recover-continue-7') as HTMLButtonElement).disabled).toBe(false);
   });
 
   it('still tells the person what to do when the backend has no recovery to offer', async () => {
@@ -348,7 +303,7 @@ describe('a running run waiting on evidence', () => {
     expect(await screen.findByRole('button', { name: 'Start the next review' })).toBeTruthy();
     expect(screen.getByRole('button', { name: 'Check again' })).toBeTruthy();
     fireEvent.click(screen.getByRole('button', { name: 'Start the next review' }));
-    expect(screen.getByRole('button', { name: 'Confirm: Start the next review' })).toBeTruthy();
+    await waitFor(() => expect(recordCircuitOutcome).toHaveBeenCalledWith(expect.objectContaining({ node_id: 'await_fixes', action: 'completed', reason: '' })));
   });
 
   it('names the last allowed round as recording the round, and points at Review again', async () => {
@@ -358,11 +313,11 @@ describe('a running run waiting on evidence', () => {
     });
     renderPanel({ state: 'running' }, [step({ node_id: 'await_fixes', status: 'unverified', attempt: 2, outcome: null, error_message: null })]);
 
-    expect(await screen.findByRole('button', { name: 'Record the last round' })).toBeTruthy();
+    expect(await screen.findByRole('button', { name: 'End the review' })).toBeTruthy();
     expect(screen.getByRole('button', { name: 'Check again' })).toBeTruthy();
-    expect(screen.getByText('Recording this stops the review. Review again adds one more round after the run stops.')).toBeTruthy();
-    fireEvent.click(screen.getByRole('button', { name: 'Record the last round' }));
-    expect(screen.getByRole('button', { name: 'Confirm: Record the last round' })).toBeTruthy();
+    expect(screen.getByText('No review rounds are left, so this ends the review. Review again can then add another round.')).toBeTruthy();
+    fireEvent.click(screen.getByRole('button', { name: 'End the review' }));
+    await waitFor(() => expect(recordCircuitOutcome).toHaveBeenCalledWith(expect.objectContaining({ node_id: 'await_fixes', action: 'completed', reason: '' })));
   });
 
   it('points a custom last round at manual recovery instead of Review again', async () => {
@@ -372,35 +327,34 @@ describe('a running run waiting on evidence', () => {
     });
     renderPanel({ state: 'running' }, [step({ node_id: 'await_fixes', status: 'unverified', attempt: 2, outcome: null, error_message: null })]);
 
-    expect(await screen.findByRole('button', { name: 'Record the last round' })).toBeTruthy();
-    expect(screen.getByText('Recording this stops the review. This custom circuit needs manual recovery. Open its implementation agent and inspect the failed step.')).toBeTruthy();
-    expect(screen.queryByText('Recording this stops the review. Review again adds one more round after the run stops.')).toBeNull();
+    expect(await screen.findByRole('button', { name: 'End the review' })).toBeTruthy();
+    expect(screen.getByText('No review rounds are left, so this ends the review. Buildmesh cannot extend this custom circuit; carry on in its implementation agent.')).toBeTruthy();
+    expect(screen.queryByText('No review rounds are left, so this ends the review. Review again can then add another round.')).toBeNull();
   });
 
-  it('recording a result offers an optional note box, and sends it when given', async () => {
+  it('records a finished step in one click and leads with it', async () => {
     vi.mocked(circuitRunAttention).mockResolvedValue(checkpointed());
     renderPanel({ state: 'running' }, waiting);
 
-    // The box stays short until you act: no note field yet.
-    expect(screen.queryByTestId('run-checkpoint-note-7')).toBeNull();
-    fireEvent.click(await screen.findByTestId('run-checkpoint-7-review_classifier-completed'));
-    const confirm = screen.getByTestId('run-checkpoint-confirm-7') as HTMLButtonElement;
-    // A note annotates the history when given; it never gates the record.
-    expect(confirm.disabled).toBe(false);
-    expect(recordCircuitOutcome).not.toHaveBeenCalled();
-    fireEvent.change(screen.getByTestId('run-checkpoint-note-7'), { target: { value: 'Read the reviewer report; it is final.' } });
-    fireEvent.click(confirm);
+    const done = await screen.findByTestId('run-checkpoint-7-review_classifier-completed');
+    expect(done.compareDocumentPosition(screen.getByTestId('run-checkpoint-7-review_classifier-recheck')) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    fireEvent.click(done);
 
     await waitFor(() =>
       expect(recordCircuitOutcome).toHaveBeenCalledWith({
-        run_id: 7,
-        node_id: 'review_classifier',
-        attempt: 1,
-        expected_revision: 12,
-        action: 'completed',
-        reason: 'Read the reviewer report; it is final.',
+        run_id: 7, node_id: 'review_classifier', attempt: 1, expected_revision: 12, action: 'completed', reason: '',
       }),
     );
+  });
+
+  it('leaves out checkpoints for steps the surrounding surface shows itself', async () => {
+    vi.mocked(circuitRunAttention).mockResolvedValue({
+      ...checkpointed(),
+      checkpoints: [...checkpointed().checkpoints, { node_id: 'elsewhere', attempt: 1, actions: ['recheck'], starts_next_review: false, ends_review: false, review_again: false }],
+    });
+    renderPanel({ state: 'running' }, waiting);
+    await screen.findByTestId('run-checkpoint-7-review_classifier');
+    expect(screen.queryByTestId('run-checkpoint-7-elsewhere')).toBeNull();
   });
 });
 
@@ -410,7 +364,7 @@ it('records an explicit human review verdict only after evidence is supplied', a
   }));
   renderPanel({ state: 'running' }, [step({ node_id: 'verdict', status: 'unverified', attempt: 2 })]);
   fireEvent.click(await screen.findByRole('button', { name: 'Review passed' }));
-  const confirm = screen.getByRole('button', { name: 'Confirm: Review passed' });
+  const confirm = screen.getByRole('button', { name: 'Pass the review' });
   expect(confirm.hasAttribute('disabled')).toBe(true);
   fireEvent.change(screen.getByTestId('run-checkpoint-note-7'), { target: { value: 'Inspected the diff and passing checks' } });
   fireEvent.click(confirm);
@@ -418,4 +372,40 @@ it('records an explicit human review verdict only after evidence is supplied', a
     run_id: 7, node_id: 'verdict', attempt: 2, expected_revision: 41, action: 'review_pass',
     reason: 'Inspected the diff and passing checks',
   }));
+});
+
+it('sends requested changes against the revision the person was reading', async () => {
+  const at = (revision: number) => recoverable({ revision, recovery: undefined,
+    checkpoints: [{ node_id: 'verdict', attempt: 2, actions: ['recheck', 'review_pass', 'review_fail'], starts_next_review: false, ends_review: false, review_again: false }] });
+  const steps = [step({ node_id: 'verdict', status: 'unverified', attempt: 2 })];
+  vi.mocked(circuitRunAttention).mockResolvedValue(at(41));
+  const view = renderPanel({ state: 'running' }, steps);
+  expect((await screen.findByText('The review gave no clear verdict. Read it, then decide.'))).toBeTruthy();
+  fireEvent.click(screen.getByRole('button', { name: 'Request changes' }));
+  expect(screen.getByLabelText(/sent to the implementation agent/)).toBeTruthy();
+  vi.mocked(circuitRunAttention).mockResolvedValue(at(99));
+  view.rerender(<RunNextSteps run={run({ state: 'running', updated_at: 'new' })} steps={steps} roleLabel={roleLabel} busy={false} />);
+  await waitFor(() => expect(circuitRunAttention).toHaveBeenCalledTimes(2));
+  fireEvent.change(screen.getByTestId('run-checkpoint-note-7'), { target: { value: 'Cover the empty case' } });
+  fireEvent.click(screen.getByRole('button', { name: 'Send changes' }));
+  await waitFor(() => expect(recordCircuitOutcome).toHaveBeenCalledWith({
+    run_id: 7, node_id: 'verdict', attempt: 2, expected_revision: 41, action: 'review_fail', reason: 'Cover the empty case',
+  }));
+});
+
+it('leads with trying again once a person said the action did not happen', async () => {
+  vi.mocked(circuitRunAttention).mockResolvedValue({ revision: 5, pushes: [], checkpoints: [{ node_id: 'send', attempt: 1,
+    actions: ['completed', 'not_performed', 'retry'], starts_next_review: false, ends_review: false, review_again: false }] });
+  renderPanel({ state: 'running' }, [step({ node_id: 'send', status: 'unverified' })]);
+  const group = (await screen.findByRole('button', { name: 'Try it again' })).parentElement!;
+  expect([...group.querySelectorAll('button')].map((button) => button.textContent))
+    .toEqual(['Try it again', "I've done this — mark it done", "It didn't happen"]);
+});
+
+it('says when it could not load the actions, and loads them on request', async () => {
+  vi.mocked(circuitRunAttention).mockRejectedValueOnce(new Error('Connection lost')).mockResolvedValue(recoverable());
+  renderPanel();
+  expect((await screen.findByRole('alert')).textContent).toContain('Connection lost');
+  fireEvent.click(screen.getByRole('button', { name: 'Retry loading' }));
+  expect(await screen.findByTestId('run-recover-retry-7')).toBeTruthy();
 });

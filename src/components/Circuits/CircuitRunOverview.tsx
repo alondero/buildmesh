@@ -22,16 +22,12 @@
  * against the revision that was on screen.
  */
 
-import { useEffect, useId, useMemo, useRef, useState, type ReactNode } from 'react';
+import { useEffect, useId, useMemo, useRef, useState } from 'react';
 import { openLink } from '../../lib/openLink';
 import type { CircuitRunOverview as Overview } from '../../types/generated/CircuitRunOverview';
-import type { CircuitStepPush } from '../../types/generated/CircuitStepPush';
 import type { NodeIdentity } from '../../lib/nodeIdentity';
-import type { CircuitNodeKind } from '../../types/generated/CircuitNodeKind';
-import type { StepPushOutcome } from '../../types/generated/StepPushOutcome';
 import { approveCircuitStep, cancelCircuitRun, pauseCircuitRun, resumeCircuitRun } from '../../lib/tauri';
 import { continueCircuitReview, setCircuitReviewRoundLimit, startCircuitRunNow } from '../../lib/tauri/circuit';
-import { pushCircuitStep } from '../../lib/tauri/circuitEvidence';
 import { formatError } from '../../lib/errorUtils';
 import { useUIStore } from '../../stores/uiStore';
 import { useMeshStore } from '../../stores/meshStore';
@@ -42,12 +38,13 @@ import { ReviewRoundLimit } from './ReviewRoundLimit';
 import { RunNextSteps, runNeedsNextSteps } from './RunNextStepsPanel';
 import { ReviewRoundsPanel, RunStageTracker, SectionHeading } from './RunProgressSummary';
 import { formatDurationMs, ledgerTimestampMs, statusTextClass, stepDurationMs } from './circuitGraphModel';
-import { runStateLabel, stepStatusLabel } from './circuitVocabulary';
+import { isTerminalStepStatus, runStateLabel, stepStatusLabel } from './circuitVocabulary';
 import { canContinueReview, reviewCircuitMetadata, reviewResult } from './runDiagnostics';
 import { formatWallClock, runStartedMs } from './runIdentity';
-import { lastRoundGuidance } from './runNextSteps';
-import { distinctRailLabels, pushOutcomeLabel, railRows, type RailRow, type RailState } from './runOverviewModel';
-import { reviewRounds, runAgents, runHeadline, runStages, type RunAgent } from './runProgressModel';
+import { MoveOnCard } from './MoveOnCard';
+import { GHOST_BUTTON, PRIMARY_BUTTON } from './runActionStyles';
+import { distinctRailLabels, railRows, type RailRow, type RailState } from './runOverviewModel';
+import { approvalAgent, circuitActorName, reviewRounds, runAgents, runHeadline, runStages, stepWorker, type RunAgent } from './runProgressModel';
 import { nodeRoleLabel, parseRunContext, reviewReport, stepPassLabel, stepVerdict, verdictTextClass } from './runStepPresentation';
 
 interface CircuitRunOverviewProps {
@@ -80,8 +77,6 @@ const STATE_PILL: Record<string, string> = {
 const NEUTRAL_PILL = 'bg-text-muted/10 text-text-secondary ring-border-strong';
 
 const PR_URL = /^https:\/\/github\.com\/[^/]+\/[^/]+\/pull\/\d+$/;
-
-const GHOST_BUTTON = 'inline-flex h-6 items-center rounded-md border border-border-strong px-2 text-meta text-text-secondary hover:bg-bg-card-hover hover:text-text-primary disabled:opacity-40';
 
 export function CircuitRunOverview({ overview, error, onRefresh, onChanged, onOpenAgent, agentName, agentIdentity }: CircuitRunOverviewProps) {
   const [busy, setBusy] = useState(false);
@@ -135,6 +130,13 @@ export function CircuitRunOverview({ overview, error, onRefresh, onChanged, onOp
   const live = run.state === 'running' || run.state === 'paused';
   const blocked = live ? overview.steps.filter((step) => step.status === 'blocked') : [];
   const prUrl = PR_URL.test(context['pr.url'] ?? '') ? context['pr.url'] : null;
+  const checkpointOf = (nodeId: string) => overview.attention.checkpoints.find((checkpoint) => checkpoint.node_id === nodeId);
+  const actionsOf = (nodeId: string) => checkpointOf(nodeId)?.actions ?? [];
+  const pushes = overview.attention.pushes.filter((push) => kinds.has(push.node_id)
+    && !actionsOf(push.node_id).includes('manual_delivered'));
+  const cardSettles = (nodeId: string) => pushes.some((push) => push.node_id === nodeId
+    && actionsOf(nodeId).every((action) => action === 'recheck' || (action === 'completed' && push.outcomes.includes('completed'))));
+  const ledgerSteps = overview.steps.filter((step) => step.status !== 'unverified' || !cardSettles(step.node_id));
   const doneCount = rows.filter((row) => row.state === 'done').length;
   const started = runStartedMs(overview.steps);
 
@@ -190,7 +192,7 @@ export function CircuitRunOverview({ overview, error, onRefresh, onChanged, onOp
                   <button type="button" disabled={busy}
                     title="Return this run to the queue; it continues when a run slot is free"
                     onClick={() => void act(() => resumeCircuitRun(run.id))}
-                    className="inline-flex h-6 items-center rounded-md border border-transparent bg-accent-cyan/80 text-on-accent-cyan hover:bg-accent-cyan active:bg-accent-blue disabled:bg-bg-card-hover disabled:text-text-muted px-2 text-meta font-medium">
+                    className={PRIMARY_BUTTON}>
                     Resume
                   </button>
                 )}
@@ -250,41 +252,48 @@ export function CircuitRunOverview({ overview, error, onRefresh, onChanged, onOp
               }
             })} />
         )}
-        {(blocked.length > 0 || runNeedsNextSteps(run, overview.steps) || overview.attention.pushes.length > 0) && (
+        {(blocked.length > 0 || runNeedsNextSteps(run, ledgerSteps) || pushes.length > 0) && (
           <div className="space-y-2">
-            {blocked.map((step) => (
-              <section key={step.node_id} aria-label="Approval needed" data-testid={`run-overview-approval-${step.node_id}`}
-                className="rounded-md border border-status-warning/40 bg-status-warning/5 p-2">
-                <p className="font-semibold text-text-primary">
-                  {kinds.get(step.node_id)?.type === 'collaborator_check' && blocked.length === 1
-                    ? 'This run needs your approval to continue.'
-                    : `${roleLabel(step.node_id)} needs your approval to continue.`}
-                </p>
-                {step.error_message !== null && step.error_message.trim() !== '' && (
-                  <p className="mt-1 whitespace-pre-wrap break-words text-text-secondary">{step.error_message}</p>
-                )}
-                <button type="button" disabled={busy || run.state !== 'running'}
-                  onClick={() => void act(() => approveCircuitStep(run.id, step.node_id))}
-                  className="mt-2 inline-flex h-6 items-center rounded-md bg-status-warning/25 px-2 font-semibold text-status-warning hover:bg-status-warning/40 disabled:opacity-40">
-                  Approve
-                </button>
-              </section>
-            ))}
-            {runNeedsNextSteps(run, overview.steps) && (
-              <div className="-mx-3"><RunNextSteps run={run} steps={overview.steps} roleLabel={roleLabel} busy={busy} /></div>
-            )}
-            {overview.attention.pushes.map((push) => {
-              const kind = kinds.get(push.node_id);
-              if (kind === undefined) return null;
-              const control = (
-                <StepPushControl push={push} kind={kind} revision={overview.attention.revision} runId={run.id}
-                  role={overview.attention.pushes.length > 1 ? roleLabel(push.node_id) : null}
-                  onPushed={() => { onChanged(); onRefresh(); }} onRefused={onRefresh} />
-              );
-              return push.overrides !== null ? <div key={push.node_id}>{control}</div> : (
-                <ManualPush key={push.node_id} role={overview.attention.pushes.length > 1 ? roleLabel(push.node_id) : 'this step'}>{control}</ManualPush>
+            {blocked.map((step) => {
+              const message = step.error_message?.trim() ?? '';
+              const agent = approvalAgent(step.node_id, overview);
+              return (
+                <section key={step.node_id} aria-label="Approval needed" data-testid={`run-overview-approval-${step.node_id}`}
+                  className="rounded-md border border-status-warning/40 bg-status-warning/5 p-2">
+                  {(message === '' || blocked.length > 1) && (
+                    <p className="text-text-primary">
+                      {run.state === 'paused' ? 'Resume the run first, then approve.' : blocked.length === 1 ? 'The run carries on as soon as you approve.' : `${roleLabel(step.node_id)} needs your approval.`}
+                    </p>
+                  )}
+                  {message !== '' && <p className="whitespace-pre-wrap break-words text-text-primary">{message}</p>}
+                  <div className="mt-2 flex flex-wrap items-center gap-1.5">
+                    <button type="button" disabled={busy || run.state !== 'running'}
+                      onClick={() => void act(() => approveCircuitStep(run.id, step.node_id))} className={PRIMARY_BUTTON}>
+                      Approve
+                    </button>
+                    {agent !== null && (
+                      <button type="button" onClick={() => openAgent(agent)} className={GHOST_BUTTON}>
+                        Open {agentName(agent) ?? 'the agent'}
+                      </button>
+                    )}
+                  </div>
+                </section>
               );
             })}
+            {runNeedsNextSteps(run, ledgerSteps) && (
+              <div className="-mx-2"><RunNextSteps run={run} steps={ledgerSteps} roleLabel={roleLabel} busy={busy} /></div>
+            )}
+            {pushes.map((push) => (
+              <MoveOnCard key={`${push.node_id}:${push.attempt}`} push={push} graph={overview.graph}
+                runId={run.id} revision={overview.attention.revision}
+                worker={stepWorker(push.node_id, overview, plainRole, agentName)}
+                nameOf={(nodeId) => circuitActorName(nodeId, overview, plainRole, agentName)}
+                unsure={overview.steps.some((step) => step.node_id === push.node_id && step.status === 'unverified')}
+                othersActive={overview.steps.some((step) => step.node_id !== push.node_id && !isTerminalStepStatus(step.status))}
+                canRecheck={cardSettles(push.node_id) && actionsOf(push.node_id).includes('recheck')}
+                busy={busy} onOpenAgent={openAgent}
+                onChanged={() => { onChanged(); onRefresh(); }} onRefused={onRefresh} />
+            ))}
           </div>
         )}
 
@@ -328,7 +337,7 @@ export function CircuitRunOverview({ overview, error, onRefresh, onChanged, onOp
             </summary>
             {historyOpen && (
               <div className="mt-1">
-                <CircuitEvidenceHistory runId={run.id} updatedAt={run.updated_at} nodeLabel={roleLabel} />
+                <CircuitEvidenceHistory embedded decisions={false} runId={run.id} updatedAt={run.updated_at} nodeLabel={roleLabel} />
               </div>
             )}
           </details>
@@ -381,22 +390,6 @@ function AgentList({ agents, agentName, agentIdentity, onOpen }: {
         })}
       </ul>
     </section>
-  );
-}
-
-/** A step a person may move on although nothing is holding it: offered, not pressed on them. */
-function ManualPush({ role, children }: { role: string; children: ReactNode }) {
-  const [open, setOpen] = useState(false);
-  const id = useId();
-  return (
-    <div>
-      <button type="button" onClick={() => setOpen(!open)} aria-expanded={open} aria-controls={id}
-        className="inline-flex min-h-6 items-center gap-1 text-text-secondary hover:text-text-primary">
-        <span aria-hidden className={`w-3 text-center text-text-muted transition-transform ${open ? 'rotate-90' : ''}`}>▸</span>
-        Already done? Move {role} on by hand
-      </button>
-      <div id={id} hidden={!open} className="mt-1">{open && children}</div>
-    </div>
   );
 }
 
@@ -484,95 +477,5 @@ function StepTimes({ started, completed }: { started: string | null; completed: 
       Started {formatWallClock(startedMs, now)}
       {Number.isFinite(completedMs) ? ` · finished ${formatWallClock(completedMs, now)}` : ''}
     </p>
-  );
-}
-
-/**
- * Move a stuck step on. Choosing an outcome opens a short confirmation with
- * an optional note; when stale evidence is holding the step, the confirmation
- * names it, because the push sets it aside.
- */
-function StepPushControl({ push, kind, role, revision, runId, onPushed, onRefused }: {
-  push: CircuitStepPush;
-  kind: CircuitNodeKind;
-  /** Named only when several steps can be moved on and the reader must tell them apart. */
-  role: string | null;
-  revision: number;
-  runId: number;
-  onPushed: () => void;
-  onRefused: () => void;
-}) {
-  const [choice, setChoice] = useState<StepPushOutcome | null>(null);
-  const [note, setNote] = useState('');
-  const [pending, setPending] = useState(false);
-  const [error, setError] = useState<string | null>(null);
-
-  async function confirm(outcome: StepPushOutcome) {
-    setPending(true);
-    setError(null);
-    try {
-      await pushCircuitStep({
-        run_id: runId,
-        node_id: push.node_id,
-        attempt: push.attempt,
-        expected_revision: revision,
-        outcome,
-        reason: note,
-      });
-      setChoice(null);
-      setNote('');
-      onPushed();
-    } catch (cause) {
-      setError(formatError(cause));
-      onRefused();
-    } finally {
-      setPending(false);
-    }
-  }
-
-  return (
-    <section aria-label="Move this step on" data-testid={`run-overview-push-${push.node_id}`}
-      className={`rounded-md border p-2 ${push.overrides !== null ? 'border-status-warning/30 bg-status-warning/5' : 'border-border-subtle bg-bg-base/60'}`}>
-      {push.overrides !== null && (
-        <p className="mb-1 break-words text-text-primary">
-          {role !== null && <span className="font-semibold">{role} · </span>}Autopilot is waiting: {push.overrides}
-        </p>
-      )}
-      <p className="mb-1.5 text-text-secondary">If you know better, say what happened and the run moves on:</p>
-      {push.ends_review && !push.starts_next_review && (
-        <p className="mb-1.5 text-text-secondary">{lastRoundGuidance(push.review_again)}</p>
-      )}
-      <div className="flex flex-wrap items-center gap-1">
-        {push.outcomes.map((outcome) => (
-          <button key={outcome} type="button" disabled={pending} aria-pressed={choice === outcome}
-            data-testid={`run-overview-push-${push.node_id}-${outcome}`}
-            onClick={() => setChoice(choice === outcome ? null : outcome)}
-            className={`inline-flex h-6 items-center rounded-md px-2 disabled:opacity-40 ${choice === outcome ? 'bg-accent-cyan/30 text-text-primary' : 'bg-accent-cyan/15 text-accent-cyan hover:bg-accent-cyan/25'}`}>
-            {pushOutcomeLabel(kind, outcome, push.starts_next_review, push.ends_review)}
-          </button>
-        ))}
-      </div>
-      {choice !== null && (
-        <div className="mt-2 space-y-1">
-          {push.overrides !== null && (
-            <p className="text-text-secondary">
-              This overrides what Autopilot observed. If the agent is really still busy, the next step starts too early.
-            </p>
-          )}
-          <label className="block text-text-secondary">
-            Note <span className="text-text-muted">(optional, saved in the run history)</span>
-            <textarea value={note} onChange={(event) => setNote(event.target.value)} disabled={pending} rows={2}
-              data-testid={`run-overview-push-note-${push.node_id}`}
-              className="mt-0.5 block w-full min-w-0 rounded-sm border border-border-subtle bg-bg-input p-1 text-text-primary" />
-          </label>
-          <button type="button" disabled={pending} onClick={() => void confirm(choice)}
-            data-testid={`run-overview-push-confirm-${push.node_id}`}
-            className="inline-flex h-6 items-center rounded-md border border-transparent bg-accent-cyan/80 text-on-accent-cyan hover:bg-accent-cyan active:bg-accent-blue disabled:bg-bg-card-hover disabled:text-text-muted px-2 font-medium">
-            {pending ? 'Moving on…' : `Move on: ${pushOutcomeLabel(kind, choice, push.starts_next_review, push.ends_review)}`}
-          </button>
-        </div>
-      )}
-      {error !== null && <p role="alert" className="mt-1 break-words text-status-error">{error}</p>}
-    </section>
   );
 }

@@ -175,7 +175,7 @@ const textAreas: { name: string; replies?: Replies; open: (page: Page) => Promis
       [`/api/circuit-runs/${circuitRun.run_id}/outcome`]: { status: 409, json: { error: 'The run has moved on' } },
     },
     open: async page => {
-      const sheet = await openCircuitDecision('Record the last round')(page);
+      const sheet = await openCircuitDecision('End the review')(page);
       await sheet.getByRole('button', { name: 'Confirm' }).click();
       await expect(sheet.getByRole('alert')).toBeVisible();
       return sheet;

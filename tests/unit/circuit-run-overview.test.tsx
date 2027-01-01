@@ -9,7 +9,7 @@ import { NodeCard } from '../../src/components/AgentNodeView/NodeCard';
 import { CircuitRunOverview } from '../../src/components/Circuits/CircuitRunOverview';
 import { continueCircuitReview, setCircuitReviewRoundLimit, startCircuitRunNow } from '../../src/lib/tauri/circuit';
 import { reviewContinuation } from './helpers/reviewContinuation';
-import { circuitRunOverview, pushCircuitStep } from '../../src/lib/tauri/circuitEvidence';
+import { circuitRunOverview, pushCircuitStep, recordCircuitOutcome } from '../../src/lib/tauri/circuitEvidence';
 import { approveCircuitStep, cancelCircuitRun, pauseCircuitRun, resumeCircuitRun } from '../../src/lib/tauri';
 import { nodeIdentity } from '../../src/lib/nodeIdentity';
 import type { CircuitRunOverview as Overview } from '../../src/types/generated/CircuitRunOverview';
@@ -110,6 +110,8 @@ const overview = (over: Partial<Overview> = {}): Overview => ({
     pushes: [{
       node_id: 'await', attempt: 1, outcomes: ['completed', 'working'],
       overrides: 'The harness reports unfinished child or background work. Waiting for its completion evidence.',
+      held_by: { kind: 'known_work_outstanding' },
+      starts_next_review: false, ends_review: false, review_again: false,
     }],
   },
   ...over,
@@ -478,15 +480,15 @@ describe('Overview panel', () => {
     expect(screen.getByTestId('run-overview-agent-branch-2').textContent).toBe(' · branch: upgraded-nipping-buzzard');
   });
 
-  it('offers to move a step on by hand behind a toggle when nothing is holding it', () => {
+  it('offers a quiet nudge in plain sight when nothing is holding the step', () => {
     const quiet = overview();
     quiet.attention.pushes[0].overrides = null;
+    quiet.attention.pushes[0].held_by = null;
     render(<CircuitRunOverview {...props} overview={quiet} />);
-    expect(screen.queryByTestId('run-overview-push-await')).toBeNull();
-    const toggle = screen.getByRole('button', { name: /Move this step on by hand/ });
-    fireEvent.click(toggle);
-    expect(toggle.getAttribute('aria-expanded')).toBe('true');
-    expect(screen.getByTestId('run-overview-push-await').textContent).not.toContain('Autopilot is waiting');
+    const push = screen.getByTestId('run-overview-push-await');
+    expect(push.dataset.held).toBe('false');
+    expect(push.textContent).toContain("If Implement has already finished, you don't have to wait.");
+    expect(within(push).getByRole('button', { name: 'Move on' })).toBeTruthy();
   });
 
   it('offers Retry for a failed first read and for a failed refresh', () => {
@@ -519,24 +521,31 @@ describe('Overview panel', () => {
     ]);
   });
 
-  it('moves a stuck step on with an optional note, naming the evidence it overrides', async () => {
+  it('says why a step is held and what comes next, and moves it on in one click', async () => {
     vi.mocked(pushCircuitStep).mockResolvedValue(undefined);
     const onChanged = vi.fn();
     render(<CircuitRunOverview {...props} onChanged={onChanged} overview={overview()} />);
     const push = screen.getByTestId('run-overview-push-await');
-    expect(push.textContent).toContain('Autopilot is waiting: The harness reports unfinished child or background work.');
-    expect(within(push).getAllByRole('button').map((button) => button.textContent)).toEqual(['Agent has finished', 'Still working']);
+    expect(push.textContent).toContain('Implement still reports work running in the background.');
+    expect(push.textContent).toContain('Next: you get a notification.');
+    expect(within(push).queryByRole('textbox')).toBeNull();
 
-    fireEvent.click(screen.getByTestId('run-overview-push-await-completed'));
-    expect(push.textContent).toContain('This overrides what Autopilot observed.');
-    fireEvent.change(screen.getByTestId('run-overview-push-note-await'), { target: { value: 'The build finished an hour ago.' } });
-    fireEvent.click(screen.getByTestId('run-overview-push-confirm-await'));
-
+    fireEvent.click(within(push).getByRole('button', { name: 'Move on' }));
     await waitFor(() => expect(onChanged).toHaveBeenCalled());
     expect(pushCircuitStep).toHaveBeenCalledWith({
-      run_id: 10, node_id: 'await', attempt: 1, expected_revision: 41,
-      outcome: 'completed', reason: 'The build finished an hour ago.',
+      run_id: 10, node_id: 'await', attempt: 1, expected_revision: 41, outcome: 'completed', reason: '',
     });
+  });
+
+  it('sends the person to the terminal first when the agent asked something', () => {
+    const asked = overview({ steps: [step('trigger', 'completed'), step('implement', 'completed', { agent_node_id: 1 }), step('await', 'unverified')] });
+    asked.attention.pushes[0].held_by = { kind: 'human_response_required' };
+    const onOpenAgent = vi.fn();
+    render(<CircuitRunOverview {...props} onOpenAgent={onOpenAgent} overview={asked} />);
+    const [first] = within(screen.getByTestId('run-overview-push-await')).getAllByRole('button');
+    expect(first.textContent).toBe('Open Implement');
+    fireEvent.click(first);
+    expect(onOpenAgent).toHaveBeenCalledWith(1);
   });
 
   it('names a completed push that re-enters review as the next review', () => {
@@ -544,8 +553,6 @@ describe('Overview panel', () => {
     review.attention.pushes[0].starts_next_review = true;
     render(<CircuitRunOverview {...props} overview={review} />);
     expect(screen.getByTestId('run-overview-push-await-completed').textContent).toBe('Start the next review');
-    fireEvent.click(screen.getByTestId('run-overview-push-await-completed'));
-    expect(screen.getByTestId('run-overview-push-confirm-await').textContent).toBe('Move on: Start the next review');
   });
 
   it('names the last allowed round as recording the round, and points at Review again', () => {
@@ -554,10 +561,8 @@ describe('Overview panel', () => {
     review.attention.pushes[0].ends_review = true;
     review.attention.pushes[0].review_again = true;
     render(<CircuitRunOverview {...props} overview={review} />);
-    expect(screen.getByTestId('run-overview-push-await-completed').textContent).toBe('Record the last round');
-    expect(screen.getByText('Recording this stops the review. Review again adds one more round after the run stops.')).toBeTruthy();
-    fireEvent.click(screen.getByTestId('run-overview-push-await-completed'));
-    expect(screen.getByTestId('run-overview-push-confirm-await').textContent).toBe('Move on: Record the last round');
+    expect(screen.getByTestId('run-overview-push-await-completed').textContent).toBe('End the review');
+    expect(screen.getByText('No review rounds are left, so this ends the review. Review again can then add another round.')).toBeTruthy();
   });
 
   it('points a custom last round at manual recovery instead of Review again', () => {
@@ -566,20 +571,19 @@ describe('Overview panel', () => {
     review.attention.pushes[0].ends_review = true;
     review.attention.pushes[0].review_again = false;
     render(<CircuitRunOverview {...props} overview={review} />);
-    expect(screen.getByTestId('run-overview-push-await-completed').textContent).toBe('Record the last round');
-    expect(screen.getByText('Recording this stops the review. This custom circuit needs manual recovery. Open its implementation agent and inspect the failed step.')).toBeTruthy();
-    expect(screen.queryByText('Recording this stops the review. Review again adds one more round after the run stops.')).toBeNull();
+    expect(screen.getByTestId('run-overview-push-await-completed').textContent).toBe('End the review');
+    expect(screen.getByText('No review rounds are left, so this ends the review. Buildmesh cannot extend this custom circuit; carry on in its implementation agent.')).toBeTruthy();
+    expect(screen.queryByText('No review rounds are left, so this ends the review. Review again can then add another round.')).toBeNull();
   });
 
-  it('shows a refused push, keeps the choice open and rereads the run so a retry uses its new revision', async () => {
+  it('shows a refused push, keeps the action and rereads the run so a retry uses its new revision', async () => {
     vi.mocked(pushCircuitStep).mockRejectedValue('The run changed. Refresh it before acting.');
     props.onRefresh.mockClear();
     props.onChanged.mockClear();
     render(<CircuitRunOverview {...props} overview={overview()} />);
-    fireEvent.click(screen.getByTestId('run-overview-push-await-working'));
-    fireEvent.click(screen.getByTestId('run-overview-push-confirm-await'));
+    fireEvent.click(screen.getByTestId('run-overview-push-await-completed'));
     expect((await screen.findByRole('alert')).textContent).toContain('The run changed.');
-    expect(screen.getByTestId('run-overview-push-confirm-await')).toBeTruthy();
+    expect((screen.getByTestId('run-overview-push-await-completed') as HTMLButtonElement).disabled).toBe(false);
     expect(props.onRefresh).toHaveBeenCalledTimes(1);
     expect(props.onChanged).not.toHaveBeenCalled();
   });
@@ -626,10 +630,32 @@ describe('Overview panel', () => {
     await waitFor(() => expect(approveCircuitStep).toHaveBeenCalledWith(10, 'gate'));
   });
 
-  it('hands unverified checkpoints and failed-run recovery to the shared next-steps panel', () => {
+  it('asks about an unverified step once, and rechecks it from the same card', async () => {
     const unverified = overview({ steps: [step('trigger', 'completed'), step('await', 'unverified')] });
+    unverified.attention.checkpoints = [{ node_id: 'await', attempt: 1, actions: ['recheck', 'completed'], starts_next_review: false, ends_review: false, review_again: false }];
+    render(<CircuitRunOverview {...props} overview={unverified} />);
+    expect(screen.queryByTestId('run-next-10')).toBeNull();
+    fireEvent.click(within(screen.getByTestId('run-overview-push-await')).getByRole('button', { name: 'Check again' }));
+    await waitFor(() => expect(recordCircuitOutcome).toHaveBeenCalledWith(expect.objectContaining({ node_id: 'await', action: 'recheck', expected_revision: 41 })));
+  });
+
+  it('keeps recording completion available when the push cannot offer it', () => {
+    const only = overview({ steps: [step('trigger', 'completed'), step('await', 'unverified')] });
+    only.attention.pushes[0].outcomes = ['working'];
+    only.attention.checkpoints = [{ node_id: 'await', attempt: 1, actions: ['recheck', 'completed'], starts_next_review: false, ends_review: false, review_again: false }];
+    render(<CircuitRunOverview {...props} overview={only} />);
+    expect(screen.getByTestId('run-next-10')).toBeTruthy();
+    const push = screen.getByTestId('run-overview-push-await');
+    expect(within(push).getByRole('button', { name: /^Not finished/ })).toBeTruthy();
+    expect(within(push).queryByRole('button', { name: 'Check again' })).toBeNull();
+  });
+
+  it('hands other checkpoints and failed-run recovery to the shared next-steps panel', () => {
+    const unverified = overview({ steps: [step('trigger', 'completed'), step('await', 'unverified')] });
+    unverified.attention.checkpoints = [{ node_id: 'await', attempt: 1, actions: ['manual_delivered', 'recheck'], starts_next_review: false, ends_review: false, review_again: false }];
     const { rerender } = render(<CircuitRunOverview {...props} overview={unverified} />);
     expect(screen.getByTestId('run-next-10')).toBeTruthy();
+    expect(screen.queryByTestId('run-overview-push-await')).toBeNull();
 
     const run = overview().run;
     const failed = overview({

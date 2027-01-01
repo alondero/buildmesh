@@ -225,6 +225,10 @@ fn a_running_wait_held_by_stale_background_work_can_be_pushed_on() {
             "The harness reports unfinished child or background work. Waiting for its completion evidence."
         )
     );
+    assert_eq!(
+        push.held_by,
+        Some(crate::circuit::observation::CircuitObservationBlocker::KnownWorkOutstanding)
+    );
 
     let request = request(&db, StepPushOutcome::Completed);
     push_step_locked(&mut db, &request, NOW_MS).unwrap();

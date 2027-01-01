@@ -85,7 +85,7 @@ describe('describeProblem — what happened, in plain words', () => {
       error: 'Waiting for a usable harness report: newer input or tool activity follows the assistant report.',
     });
     expect(problem.happened).toBe(
-      "Autopilot can't confirm yet that the Review step finished. This is a pause, not a failure.",
+      "Buildmesh can't tell yet whether the Review step finished. This is a pause, not a failure.",
     );
     expect(problem.detail).toContain('Waiting for a usable harness report');
   });
@@ -144,7 +144,7 @@ describe('checkpointActionLabel', () => {
     expect(checkpointActionLabel('recheck')).toBe('Check again');
     expect(checkpointActionLabel('completed')).toBe("I've done this — mark it done");
     expect(checkpointActionLabel('completed', true)).toBe('Start the next review');
-    expect(checkpointActionLabel('completed', false, true)).toBe('Record the last round');
+    expect(checkpointActionLabel('completed', false, true)).toBe('End the review');
     expect(checkpointActionLabel('completed', true, true)).toBe('Start the next review');
     expect(checkpointActionLabel('recheck', true)).toBe('Check again');
     expect(checkpointActionLabel('recheck', false, true)).toBe('Check again');

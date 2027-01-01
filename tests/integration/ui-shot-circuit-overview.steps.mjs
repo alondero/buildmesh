@@ -2,19 +2,15 @@
 //
 //   node scripts/ui-shot.mjs --out .tmp/circuit-overview.png --mock --serve \
 //     --mock-url http://127.0.0.1:3999 --steps tests/integration/ui-shot-circuit-overview.steps.mjs
-//
-// On the agent node card's Overview tab, for the built-in Review circuit in
-// four states, the panel leads with what is happening, the stage and the
-// review rounds; at a 260px card nothing scrolls sideways and every control
-// keeps a 24px hit area. In the Probe, an opened review run leads with the
-// same summary, and the card fits the dock's 240px minimum in both themes at
-// 1x and 1.5x text. Screenshots land in `.tmp/circuit-overview-*.png`.
 import { expect } from '@playwright/test';
 import { graph, scenarios } from './ui-shot-circuit-overview.fixtures.mjs';
 
 const EXPECTED = {
   reviewing: { headline: 'Code reviewer is reviewing round 2', caption: 'Round 2 of 5 · Reviewing now', stage: 'review' },
   fixing: { headline: 'fix-terminal-blank is fixing round 1 feedback', caption: 'Round 1 of 5 · Changes requested, fixes in progress', stage: 'review' },
+  waiting: { headline: 'fix-terminal-blank is working', caption: 'Round 1 of 5 · Not started', stage: 'prepare' },
+  question: { headline: 'fix-terminal-blank is waiting for your answer', caption: 'Round 1 of 5 · Not started', stage: 'prepare' },
+  verdict: { headline: 'The review has no clear verdict yet', caption: 'Round 1 of 5 · Reviewing now', stage: 'review' },
   approval: { headline: 'Waiting for your approval', caption: 'Round 1 of 5 · Not started', stage: 'prepare' },
   approved: { headline: 'Review approved', caption: 'Round 3 of 5 · Approved', stage: null },
 };
@@ -35,9 +31,11 @@ async function nodeCardOverview(page, mock) {
   await expect(card).toBeVisible();
   const ownership = { node_id: 1, run_id: 91, circuit_id: 3, circuit_name: 'Review', state: 'running', parent_node_id: null };
   await mock.on('circuit_run_history', { entries: [], checkpoints: [], coverage: [] });
+  await mock.on('push_circuit_step', null);
   for (const [name, overview] of Object.entries(scenarios)) {
     await mock.on('list_circuit_agent_ownerships', [{ ...ownership, state: overview.run.state }]);
     await mock.on('circuit_run_overview', overview);
+    await mock.on('circuit_run_attention', overview.attention);
     await mock.emit('circuit-run-updated', { run_id: 91, state: overview.run.state });
     await card.getByRole('tab', { name: /^Circuit run overview/ }).click();
     const panel = card.getByTestId('run-overview-91');
@@ -57,6 +55,14 @@ async function nodeCardOverview(page, mock) {
     await card.screenshot({ path: `.tmp/circuit-overview-${name}-260.png`, animations: 'disabled' });
     await card.evaluate((el) => { el.style.width = ''; el.style.flex = ''; });
   }
+  await mock.on('circuit_run_overview', scenarios.fixing);
+  await mock.emit('circuit-run-updated', { run_id: 91, state: 'running' });
+  const held = card.getByTestId('run-overview-push-await_fixes');
+  await expect(held).toContainText('fix-terminal-blank still reports work running in the background.');
+  await expect(held.getByRole('textbox')).toHaveCount(0);
+  await mock.on('circuit_run_overview', scenarios.reviewing);
+  await held.getByRole('button', { name: 'Start the next review' }).click();
+  await expect(held).toHaveCount(0);
   // The full step list opens on request, with the current step's detail open.
   await mock.on('circuit_run_overview', scenarios.reviewing);
   await mock.emit('circuit-run-updated', { run_id: 91, state: 'running' });
@@ -112,6 +118,6 @@ async function probeRunCard(page, mock) {
 export default async function ({ page, mock }) {
   await nodeCardOverview(page, mock);
   await probeRunCard(page, mock);
-  console.log('PASS: the Overview leads with the headline, stage and review rounds in four states at default and 260px; '
+  console.log('PASS: the Overview leads with the headline, stage and review rounds in every state at default and 260px; '
     + 'the Probe opens a review run on the same summary and fits 240px in both themes at 1x and 1.5x text.');
 }

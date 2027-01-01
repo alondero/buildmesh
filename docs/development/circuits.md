@@ -208,13 +208,13 @@ refreshed. Completing a step that re-enters a bounded review is offered as **Sta
 the next review** on the checkpoint and on the manual push while a round remains.
 That is a completed edge into a retry gate whose re-entry reaches a review verdict,
 and the gate's target attempt is still under the same limit the gate will use. On
-the last allowed attempt the same completion is **Record the last round**: recording
+the last allowed attempt the same completion is **End the review**: recording
 it stops the review. When recovery can continue that run — a node review that still
 has its implementation agent, or the issue-review blueprint — **Review again** adds
 one more round after the run stops. Otherwise the same recording tells the person
 to open the implementation agent and inspect the failed step.
 **Check again** stays a recheck. **Review passed** and **Request changes** keep
-their names. **Start the next review** and **Record the last round** do not approve
+their names. **Start the next review** and **End the review** do not approve
 the work. The next worker tick
 follows the existing approval or feedback branch. Operator findings are appended
 to the feedback injection even when its editable prompt omits the reviewer-report
@@ -223,6 +223,10 @@ placeholder; human approvals are attributed to the operator in the merge handoff
 **Review again** on an eligible failed review adds a round. Generic completion
 attestation still cannot supply review approval. Other failures retain their
 backend-selected retry and already-done recovery actions.
+
+The run card and Circuit Overview leave decisions out of the history they embed,
+because they offer the same checkpoints themselves. Their actions send no note
+except a review verdict, whose note reaches the implementation agent.
 
 Unverified prompt deliveries offer **Copy payload** and **Sent manually** on
 the run card, Circuit Overview and history details. `circuit_prompt_payload`

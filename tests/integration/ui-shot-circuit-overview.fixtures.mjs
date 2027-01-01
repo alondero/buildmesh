@@ -1,6 +1,3 @@
-// Circuit Run overview fixtures for ui-shot-circuit-overview.steps.mjs: the
-// built-in node Review circuit (`CircuitGraph::agent_review_with_provider`),
-// mirrored node for node, in four states a person meets.
 const K = {
   manual: { type: 'manual' },
   await: (t) => ({ type: 'await_agent_turn', target_node_id: t }),
@@ -104,8 +101,36 @@ export const scenarios = {
     attention: { revision: 9, checkpoints: [], pushes: [{
       node_id: 'await_fixes', attempt: 1, outcomes: ['completed', 'working'],
       overrides: 'The harness reports unfinished child or background work. Waiting for its completion evidence.',
+      held_by: { kind: 'known_work_outstanding' },
       starts_next_review: true, ends_review: false, review_again: true,
     }] },
+  },
+  waiting: {
+    ...base,
+    run: run('running', { 'retry.attempt': '1', 'retry.max_retries': '5' }),
+    steps: [step('trigger', 'completed', { start: 0 }), step('await_source', 'running', { agent_node_id: 1, start: 0 })],
+    attention: { revision: 2, checkpoints: [], pushes: [{
+      node_id: 'await_source', attempt: 1, outcomes: ['completed', 'blocked'], overrides: null, held_by: null,
+      starts_next_review: false, ends_review: false, review_again: false,
+    }] },
+  },
+  question: {
+    ...base,
+    run: run('running', { 'retry.attempt': '1', 'retry.max_retries': '5' }),
+    steps: [step('trigger', 'completed', { start: 0 }),
+      step('await_source', 'unverified', { agent_node_id: 1, start: 0, error_message: 'The harness has an unresolved question or permission request.' })],
+    attention: { revision: 4, pushes: [{
+      node_id: 'await_source', attempt: 1, outcomes: ['completed', 'blocked'],
+      overrides: 'The harness has an unresolved question or permission request. Respond in the agent session; a completion report cannot answer it.',
+      held_by: { kind: 'human_response_required' }, starts_next_review: false, ends_review: false, review_again: false,
+    }], checkpoints: [{ node_id: 'await_source', attempt: 1, actions: ['recheck'], starts_next_review: false, ends_review: false, review_again: false }] },
+  },
+  verdict: {
+    ...base,
+    run: run('running', { 'retry.attempt': '1', 'retry.max_retries': '5' }),
+    steps: [...prep(), step('review_round', 'completed', { start: 8 }), step('verdict', 'unverified', { start: 8, error_message: 'The report gave no clear verdict.' })],
+    attention: { revision: 12, pushes: [], checkpoints: [{ node_id: 'verdict', attempt: 1,
+      actions: ['recheck', 'review_pass', 'review_fail'], starts_next_review: false, ends_review: false, review_again: false }] },
   },
   // The source agent stopped and said it needs a person before review can start.
   approval: {

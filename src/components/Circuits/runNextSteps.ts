@@ -27,7 +27,7 @@ export function describeProblem(input: {
   const error = (input.error ?? '').trim();
   if (input.status === 'unverified') {
     return {
-      happened: `Autopilot can't confirm yet that the ${input.role} step finished. This is a pause, not a failure.`,
+      happened: `Buildmesh can't tell yet whether the ${input.role} step finished. This is a pause, not a failure.`,
       detail: error === '' ? null : error,
     };
   }
@@ -97,6 +97,10 @@ export function recoveryGuidance(recovery: RunRecovery | null): RecoveryGuidance
   return { retry, continue: cont, todo };
 }
 
+export const START_NEXT_REVIEW_LABEL = 'Start the next review';
+export const END_REVIEW_LABEL = 'End the review';
+export const RECHECK_REASON = 'Checked again from the run card.';
+
 const CHECKPOINT_LABELS: Record<CheckpointAction, string> = {
   manual_delivered: 'Sent manually',
   review_pass: 'Review passed',
@@ -109,11 +113,11 @@ const CHECKPOINT_LABELS: Record<CheckpointAction, string> = {
 
 /** Shown when completing the step spends the last round of a review Buildmesh can continue. */
 export const LAST_ROUND_GUIDANCE =
-  'Recording this stops the review. Review again adds one more round after the run stops.';
+  'No review rounds are left, so this ends the review. Review again can then add another round.';
 
 /** Shown when the same recording stops a review recovery cannot continue. */
 export const LAST_ROUND_MANUAL_RECOVERY =
-  'Recording this stops the review. This custom circuit needs manual recovery. Open its implementation agent and inspect the failed step.';
+  'No review rounds are left, so this ends the review. Buildmesh cannot extend this custom circuit; carry on in its implementation agent.';
 
 export function lastRoundGuidance(reviewAgain: boolean): string {
   return reviewAgain ? LAST_ROUND_GUIDANCE : LAST_ROUND_MANUAL_RECOVERY;
@@ -124,21 +128,11 @@ export function checkpointActionLabel(
   startsNextReview = false,
   endsReview = false,
 ): string {
-  if (action === 'completed' && startsNextReview) return 'Start the next review';
-  if (action === 'completed' && endsReview) return 'Record the last round';
+  if (action === 'completed' && startsNextReview) return START_NEXT_REVIEW_LABEL;
+  if (action === 'completed' && endsReview) return END_REVIEW_LABEL;
   return CHECKPOINT_LABELS[action];
 }
 
-/**
- * Does recording this action require evidence?
- *
- * A review verdict is a person's judgement about someone else's work, so the
- * evidence is part of the verdict. Every other recording action is an
- * acknowledgement of something the operator did themselves — pressing the
- * button already says it — so the note only annotates the history when they
- * happen to write one. The backend stores an unattributed action in its own
- * words rather than refusing it.
- */
 export function checkpointActionNeedsEvidence(action: CheckpointAction): boolean {
   return action === 'review_pass' || action === 'review_fail';
 }
