@@ -124,6 +124,14 @@ export function libraryTestExecutable(executables) {
 // The Windows loader resolves ConPTY from the directory of the test executable.
 const CONPTY_RUNTIME = ['conpty.dll', 'x64/OpenConsole.exe', 'arm64/OpenConsole.exe', 'x86/OpenConsole.exe'];
 
+export function cargoProfileDir(executable) {
+  const folder = path.dirname(executable);
+  for (let current = folder; path.dirname(current) !== current; current = path.dirname(current)) {
+    if (['build', 'deps'].includes(path.basename(current))) return path.dirname(current);
+  }
+  return path.dirname(folder);
+}
+
 // Copy the executables Cargo just wrote. A later build into the same target
 // directory replaces those files in place; the copies keep the bytes this
 // compile produced.
@@ -140,8 +148,10 @@ export function snapshotExecutables(executables, destDir) {
     if (!copiedRuntime.has(sourceDir)) {
       copiedRuntime.add(sourceDir);
       for (const relative of CONPTY_RUNTIME) {
-        const from = path.join(sourceDir, relative);
-        if (!fs.existsSync(from)) continue;
+        const from = [sourceDir, cargoProfileDir(target.executable)]
+          .map((folder) => path.join(folder, relative))
+          .find((file) => fs.existsSync(file));
+        if (!from) continue;
         const to = path.join(destDir, relative);
         fs.mkdirSync(path.dirname(to), { recursive: true });
         fs.copyFileSync(from, to);
@@ -279,7 +289,7 @@ export async function compileOwnedTestBinaries(crateDir, { targetDir, env = proc
       const executables = snapshotExecutables(compiled, ownedDir);
       const lib = libraryTestExecutable(executables);
       if (requireStamp) assertOwnedLibraryBinary(lib.executable, owner);
-      return { token: owner, lib: lib.executable, executables, profileDir: path.dirname(path.dirname(cargoLib.executable)), attempts: attempt };
+      return { token: owner, lib: lib.executable, executables, profileDir: cargoProfileDir(cargoLib.executable), attempts: attempt };
     } catch (error) {
       lastError = error;
       const foreign = String(error.message).includes('artifact stamp');

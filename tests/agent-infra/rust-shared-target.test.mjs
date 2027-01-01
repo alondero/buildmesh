@@ -5,7 +5,7 @@ import { copyFileSync, mkdtempSync, mkdirSync, readFileSync, rmSync, utimesSync,
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { artifactOwnerToken, assertOwnedLibraryBinary, compileOwnedTestBinaries, docTestJob, localPackageNames, packageName, run, snapshotExecutables } from '../../scripts/rust-test-shards.mjs';
+import { artifactOwnerToken, assertOwnedLibraryBinary, cargoProfileDir, compileOwnedTestBinaries, docTestJob, localPackageNames, packageName, run, snapshotExecutables } from '../../scripts/rust-test-shards.mjs';
 
 const srcTauri = fileURLToPath(new URL('../../src-tauri/', import.meta.url));
 const macroOwner = () => /(?:^#\[cfg[^\n]*\n)?^const _ARTIFACT_OWNER[^\n]*\n/m.exec(readFileSync(join(srcTauri, 'proc-macros/src/lib.rs'), 'utf8'))[0];
@@ -142,6 +142,25 @@ test('a snapshot keeps the compiled bytes after the shared file is replaced', (t
   assert.equal(readFileSync(owned.executable, 'utf8'), 'alpha-bytes');
   assert.equal(readFileSync(join(root, 'owned', 'conpty.dll'), 'utf8'), 'runtime');
 });
+
+for (const [layout, folder] of [
+  ['deps', ['deps']],
+  ['per-unit build', ['build', 'demo', 'a1b2', 'out']],
+]) {
+  test(`a test executable in Cargo's ${layout} folder gets the runtime staged in the profile folder`, (t) => {
+    const root = mkdtempSync(join(tmpdir(), 'bm-cargo-layout-'));
+    t.after(() => rmSync(root, { recursive: true, force: true }));
+    const profile = join(root, 'target', 'debug');
+    const sourceDir = join(profile, ...folder);
+    mkdirSync(sourceDir, { recursive: true });
+    const source = join(sourceDir, 'demo.exe');
+    writeFileSync(source, 'bytes');
+    writeFileSync(join(profile, 'conpty.dll'), 'runtime');
+    snapshotExecutables([{ kinds: ['rlib'], name: 'demo', executable: source }], join(root, 'owned'));
+    assert.equal(readFileSync(join(root, 'owned', 'conpty.dll'), 'utf8'), 'runtime');
+    assert.equal(cargoProfileDir(source), profile);
+  });
+}
 
 function cargoBuild(cwd, targetDir, args) {
   const env = { ...process.env, CARGO_TARGET_DIR: targetDir, CARGO_TERM_COLOR: 'never' };
