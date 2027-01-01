@@ -4489,7 +4489,7 @@ fn result_reminder_decision_treats_the_recorded_observation_as_already_seen() {
 }
 
 #[test]
-fn result_reminder_decision_counts_reminders_and_refuses_borrowed_agents() {
+fn result_reminder_decision_counts_reminders_and_needs_a_target() {
     let mut run = reminder_run();
     run.context.set("node.classify.result_reminders.1", "1");
     assert_eq!(
@@ -4513,34 +4513,55 @@ fn result_reminder_decision_counts_reminders_and_refuses_borrowed_agents() {
         "a spent step is not exhausted again for an observation already answered"
     );
 
-    let mut borrowed = reminder_run();
-    borrowed.context.set("source.agent_id", "900");
+    let mut unattached = reminder_run();
+    for step in &mut unattached.steps {
+        step.agent_node_id = None;
+    }
     assert_eq!(
-        borrowed.result_reminder_decision("classify", 1, "r1", "s1"),
+        unattached.result_reminder_decision("classify", 1, "r1", "s1"),
         ResultReminderDecision::NotOwned
     );
 }
 
 #[test]
-fn missing_result_file_of_a_borrowed_source_agent_is_not_reminded() {
-    let mut run = gate_run(
-        "classify",
-        CircuitNodeKind::LlmTurnClassifier {
-            target_node_id: None,
-        },
-        &[],
-    );
-    fire_to_gate(&mut run, "classify");
+fn a_borrowed_source_agent_is_reminded_twice_and_never_woken() {
+    let mut run = reminder_run();
     run.context.set("source.agent_id", "900");
-
-    let t = advance(&mut run, &result_file_missing("classify", 1, "report-1"));
-    assert!(t.effects.is_empty(), "the source is borrowed, not ours");
+    for turn in 1..=2 {
+        let stamp = format!("s{turn}");
+        let sent = advance(
+            &mut run,
+            &result_file_missing_at("classify", 1, "report-1", &stamp),
+        );
+        assert!(
+            matches!(
+                sent.effects.as_slice(),
+                [Effect::ContinueAgentTurn {
+                    target_agent_id: 900,
+                    ..
+                }]
+            ),
+            "turn {turn}: {:?}",
+            sent.effects
+        );
+        advance(
+            &mut run,
+            &CircuitEvent::ContinuationDelivered {
+                node_id: "classify".into(),
+                attempt: 1,
+            },
+        );
+    }
+    let spent = advance(
+        &mut run,
+        &result_file_missing_at("classify", 1, "report-1", "s3"),
+    );
+    assert!(spent.effects.is_empty());
     assert_eq!(status_of(&run, "classify"), StepStatus::Unverified);
     assert_eq!(
-        run.step("classify").unwrap().error.as_deref(),
-        Some("Agent finished without saving its result file to C:/runs/run-42/classify-attempt1.result.md; the agent is not owned by this circuit, so no reminder was sent.")
+        run.nudge_decision("classify", 1, "report-2", "s4"),
+        NudgeDecision::NotOwned
     );
-    assert_eq!(run.context.get("node.classify.result_reminders.1"), None);
 }
 
 #[test]
@@ -8806,4 +8827,155 @@ fn a_cloud_review_records_the_commit_its_verdict_covers() {
         ),
     );
     assert_eq!(run.context.get("pr.head_sha"), Some(moved.as_str()));
+}
+
+fn run_with_an_owed_prompt() -> RunView {
+    let mut run = linear_run();
+    run.graph = CircuitGraph::walking_skeleton("fix the flaky test");
+    advance(&mut run, &CircuitEvent::Triggered);
+    advance(&mut run, &tick(1));
+    run.attach_agent_node("spawn", 900);
+    advance_with_completion_evidence(&mut run, &agent_finished(900, true));
+    assert_eq!(status_of(&run, "inject"), StepStatus::Running);
+    run
+}
+
+fn agent_ready(node_id: &str) -> CircuitEvent {
+    CircuitEvent::AgentReady {
+        node_id: node_id.into(),
+    }
+}
+
+#[test]
+fn a_released_prompt_can_be_sent_again_but_an_acknowledged_one_cannot() {
+    let mut run = run_with_an_owed_prompt();
+    let released = CircuitEvent::PromptReleased {
+        node_id: "inject".into(),
+        attempt: 1,
+    };
+    assert_eq!(advance(&mut run, &agent_ready("inject")).effects.len(), 1);
+    assert!(advance(&mut run, &agent_ready("inject")).effects.is_empty());
+    assert!(advance(&mut run, &released).context_changed);
+    assert_eq!(run.context.get("node.inject.prompt_delivery.1"), None);
+    assert_eq!(advance(&mut run, &agent_ready("inject")).effects.len(), 1);
+
+    acknowledge_prompt(&mut run, "inject");
+    assert!(advance(&mut run, &released).is_empty());
+    assert_eq!(
+        run.context.get("node.inject.prompt_delivery.1"),
+        Some("acknowledged")
+    );
+}
+
+#[test]
+fn a_prompt_with_an_uncertain_delivery_is_never_sent_again() {
+    let mut run = run_with_an_owed_prompt();
+    advance(&mut run, &agent_ready("inject"));
+    advance(
+        &mut run,
+        &CircuitEvent::EffectUncertain {
+            node_id: "inject".into(),
+            attempt: 1,
+            reason: "the connection dropped".into(),
+        },
+    );
+    advance(
+        &mut run,
+        &CircuitEvent::PromptReleased {
+            node_id: "inject".into(),
+            attempt: 1,
+        },
+    );
+    assert!(advance(&mut run, &agent_ready("inject")).effects.is_empty());
+    assert_eq!(status_of(&run, "inject"), StepStatus::Unverified);
+}
+
+fn local_review_at_merge() -> RunView {
+    let mut run = local_review_operator_decision_run();
+    advance_with_report_evidence(
+        &mut run,
+        &classified_with_output(
+            "verdict",
+            Some(Classification::Completed),
+            Some("Approved. No remaining findings."),
+        ),
+    );
+    advance(&mut run, &tick(8));
+    assert_eq!(status_of(&run, "merge"), StepStatus::Running);
+    run
+}
+
+fn merged(node_id: &str) -> CircuitEvent {
+    CircuitEvent::PullRequestMerged {
+        node_id: node_id.into(),
+        attempt: 1,
+        number: 44,
+    }
+}
+
+#[test]
+fn a_merged_pull_request_completes_a_run_parked_on_its_merge_hand_off() {
+    let mut run = local_review_at_merge();
+    advance(&mut run, &agent_ready("merge"));
+    advance(
+        &mut run,
+        &CircuitEvent::EffectUncertain {
+            node_id: "merge".into(),
+            attempt: 1,
+            reason: "Prompt delivery is unverified".into(),
+        },
+    );
+    assert_eq!(status_of(&run, "merge"), StepStatus::Unverified);
+    advance(&mut run, &merged("merge"));
+    advance(&mut run, &tick(8));
+    assert_eq!(status_of(&run, "merge"), StepStatus::Completed);
+    assert_eq!(status_of(&run, "approved"), StepStatus::Completed);
+    assert_eq!(run.state, RunState::Completed);
+}
+
+#[test]
+fn a_merged_pull_request_settles_only_the_approved_merge_hand_off() {
+    let mut run = local_review_operator_decision_run();
+    assert!(advance(&mut run, &merged("verdict")).is_empty());
+    assert_eq!(status_of(&run, "verdict"), StepStatus::Unverified);
+
+    let mut stale = local_review_at_merge();
+    unverify_step(
+        &mut stale,
+        &mut Transition::default(),
+        "merge",
+        "parked".into(),
+    );
+    stale
+        .context
+        .set("node.verdict.review_verdict_attempt", "0");
+    assert!(advance(&mut stale, &merged("merge")).is_empty());
+    assert_eq!(status_of(&stale, "merge"), StepStatus::Unverified);
+}
+
+#[test]
+fn overdue_background_work_is_checked_once_rather_than_reported_finished() {
+    let mut run = reminder_run();
+    let wake = |stamp: &str| CircuitEvent::NudgeIdleSession {
+        node_id: "classify".into(),
+        attempt: 1,
+        stamp: stamp.into(),
+        revision: "report-1".into(),
+        input_stamp: "1:0".into(),
+        task_id: OVERDUE_BACKGROUND_WORK.into(),
+    };
+    let sent = advance(&mut run, &wake("s1"));
+    let [Effect::NudgeIdleAgent { prompt, .. }] = sent.effects.as_slice() else {
+        panic!("expected one wake-up: {:?}", sent.effects);
+    };
+    assert!(prompt.contains("If it is still making progress, leave it running"));
+    assert!(!prompt.contains(OVERDUE_BACKGROUND_WORK));
+    advance(
+        &mut run,
+        &CircuitEvent::NudgeDelivered {
+            node_id: "classify".into(),
+            attempt: 1,
+        },
+    );
+    assert!(advance(&mut run, &wake("s2")).effects.is_empty());
 }

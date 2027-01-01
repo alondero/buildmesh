@@ -63,6 +63,21 @@ impl Observations for ResultReadSource {
         self.script.prompt_acknowledged(view, step)
     }
 
+    fn prompt_undispatched(&mut self, view: &RunView, step: &StepView) -> db::SqlResult<bool> {
+        self.script.prompt_undispatched(view, step)
+    }
+
+    fn prompt_blocker(
+        &mut self,
+        id: i64,
+    ) -> Option<crate::circuit::observation::CircuitObservationBlocker> {
+        self.script.prompt_blocker(id)
+    }
+
+    fn merged_pull_request(&mut self, view: &RunView, step: &StepView) -> Option<i64> {
+        self.script.merged_pull_request(view, step)
+    }
+
     fn alive(&mut self, id: i64) -> bool {
         self.script.alive(id)
     }

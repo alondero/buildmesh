@@ -33,7 +33,7 @@ pub fn commit_transition(
     let result = if let Some(guard) = evidence.input_guard {
         let mut revision = None;
         let mut commit_error = None;
-        let accepted = crate::agent::process::PROCESS_REGISTRY.commit_recovered_turn(
+        let accepted = crate::agent::process::PROCESS_REGISTRY.commit_observed_report(
             guard.agent_node_id,
             &guard.input_stamp,
             guard.observed_at_ms,

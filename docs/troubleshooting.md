@@ -280,14 +280,15 @@ still missing after the window has passed is worth reporting.
 
 ## A Circuit says terminal input tracking is uncertain
 
-An **Unverified Checkpoint** at **Await task** means Buildmesh cannot yet bind
-the source agent's report to a known terminal input boundary. It does not mean
-the task failed. Keyboard navigation or an incomplete escape sequence can make
-the prompt contents uncertain, even when the terminal appears idle.
+Buildmesh has a prompt to send, but cannot tell whether the agent's input box is
+free. It does not mean the task failed, and a report the agent has already
+finished is still read. A half-typed draft, an open paste or an incomplete key
+sequence holds the prompt, even when the terminal appears idle.
 
 Inspect the source agent's prompt. Submit it with Enter if you intend to send
 it, or use the harness's clear/cancel action (normally Ctrl+C; this can also
-interrupt running work). Buildmesh rechecks automatically. Clearing scrollback
+interrupt running work). Buildmesh rechecks automatically and sends the held
+prompt once the box is clear and the agent is idle. Clearing scrollback
 or dismissing attention does not clear the prompt. Other evidence requirements
 still apply before the Circuit can advance.
 

@@ -740,17 +740,40 @@ impl RunView {
         self.resolve_target_agent(node_id)
     }
 
-    /// The agent a result reminder may be sent to: the continuation target,
-    /// never a borrowed source agent.
-    fn result_reminder_target(&self, node_id: &str) -> Option<i64> {
+    fn nudge_target(&self, node_id: &str) -> Option<i64> {
         self.continuation_target(node_id)
             .filter(|target| Some(*target) != self.context.source_agent_id())
+    }
+
+    pub fn held_by_input(&self, node_id: &str) -> bool {
+        let Some(step) = self.step(node_id) else {
+            return false;
+        };
+        step.status == StepStatus::Unverified
+            && step.outcome.is_none()
+            && self
+                .context
+                .get(&format!("node.{node_id}.observation_blocker"))
+                .and_then(|json| {
+                    serde_json::from_str::<super::observation::CircuitObservationBlocker>(json).ok()
+                })
+                .is_some_and(|blocker| {
+                    blocker.holds_prompt() && step.error == Some(blocker.message())
+                })
+    }
+
+    pub fn awaits_source_merge(&self, node_id: &str) -> bool {
+        node_id == "merge"
+            && self.graph.has_local_review_contract()
+            && self
+                .step("verdict")
+                .is_some_and(|step| has_current_review_approval(self, step))
     }
 
     /// True when this turn (identified by its report revision and lifecycle
     /// stamp) has already been reminded. The report can stay identical across
     /// turns, so the stamp is what tells a new turn from the same observation.
-    fn result_reminder_observed(&self, node_id: &str, revision: &str, stamp: &str) -> bool {
+    pub fn result_reminder_observed(&self, node_id: &str, revision: &str, stamp: &str) -> bool {
         self.context
             .get(&format!("node.{node_id}.result_reminder_revision"))
             == Some(revision)
@@ -809,7 +832,7 @@ impl RunView {
             return NudgeDecision::Ignore;
         }
         // A borrowed source agent belongs to the user, not the circuit.
-        if self.result_reminder_target(node_id).is_none() {
+        if self.nudge_target(node_id).is_none() {
             return NudgeDecision::NotOwned;
         }
         if self.context.get(&format!("node.{node_id}.nudge.revision")) == Some(revision)
@@ -897,7 +920,7 @@ impl RunView {
                 ResultReminderDecision::Ignore
             };
         }
-        if self.result_reminder_target(node_id).is_none() {
+        if self.continuation_target(node_id).is_none() {
             return ResultReminderDecision::NotOwned;
         }
         let sent = self.result_reminders_sent(node_id, attempt);
@@ -1369,6 +1392,15 @@ pub enum CircuitEvent {
         attempt: i32,
         now_ms: i64,
     },
+    PromptReleased {
+        node_id: String,
+        attempt: i32,
+    },
+    PullRequestMerged {
+        node_id: String,
+        attempt: i32,
+        number: i64,
+    },
     /// Re-run a committed CloseAgentNode effect after a crash between the
     /// step commit and the node deletion/association cleanup.
     CloseAgentRetry {
@@ -1683,7 +1715,6 @@ pub enum ResultReminderDecision {
     /// The reminders are spent, or the last one could not be delivered and the
     /// turn has not changed since, so the step cannot finish on its own.
     Exhausted,
-    /// The agent is borrowed from the source, so no reminder may be sent.
     NotOwned,
 }
 
@@ -1705,14 +1736,21 @@ fn continuation_effect(node_id: &str, target_agent_id: i64) -> Effect {
 /// id is named because the CLI only tells the agent about finished tasks at
 /// the start of a turn, and this prompt is what starts that turn.
 fn nudge_effect(node_id: &str, target_agent_id: i64, task_id: &str) -> Effect {
+    let prompt = if task_id == OVERDUE_BACKGROUND_WORK {
+        "Your background work has shown no activity for at least 30 minutes. Check it now. If it is still making progress, leave it running. If it has finished, read its result. If it is stuck, stop only that task and run the check another way or report why it could not complete. Then continue the work already assigned to you and deliver the result you were asked for. Do not start unrelated work.".into()
+    } else {
+        format!(
+            "Your background task {task_id} has finished and its result has not been reported yet. Read it with task_output and report the outcome, then continue the work already assigned to you. Do not start unrelated work."
+        )
+    };
     Effect::NudgeIdleAgent {
         node_id: node_id.into(),
         target_agent_id,
-        prompt: format!(
-            "Your background task {task_id} has finished and its result has not been reported yet. Read it with task_output and report the outcome, then continue the work already assigned to you. Do not start unrelated work."
-        ),
+        prompt,
     }
 }
+
+pub const OVERDUE_BACKGROUND_WORK: &str = "overdue-background-work";
 
 /// Advance one run by one event and return what to persist before effects.
 pub fn advance(run: &mut RunView, event: &CircuitEvent) -> Transition {
@@ -2169,7 +2207,7 @@ fn advance_inner(run: &mut RunView, event: &CircuitEvent) -> Transition {
             match run.nudge_decision(node_id, *attempt, revision, stamp) {
                 NudgeDecision::Ignore => {}
                 NudgeDecision::Nudge => {
-                    let Some(target_agent_id) = run.result_reminder_target(node_id) else {
+                    let Some(target_agent_id) = run.nudge_target(node_id) else {
                         return t;
                     };
                     run.context
@@ -2259,7 +2297,7 @@ fn advance_inner(run: &mut RunView, event: &CircuitEvent) -> Transition {
             match run.result_reminder_decision(node_id, *attempt, revision, stamp) {
                 ResultReminderDecision::Ignore => return t,
                 ResultReminderDecision::Remind(count) => {
-                    let Some(target_agent_id) = run.result_reminder_target(node_id) else {
+                    let Some(target_agent_id) = run.continuation_target(node_id) else {
                         return t;
                     };
                     let count_key = format!("node.{node_id}.result_reminders.{attempt}");
@@ -2586,6 +2624,38 @@ fn advance_inner(run: &mut RunView, event: &CircuitEvent) -> Transition {
                 finish_run_if_done(run, &mut t);
             }
         }
+        CircuitEvent::PromptReleased { node_id, attempt } => {
+            let key = format!("node.{node_id}.prompt_delivery.{attempt}");
+            if run.state == RunState::Running
+                && run
+                    .step(node_id)
+                    .is_some_and(|s| s.status == StepStatus::Running && s.attempt == *attempt)
+                && run.context.get(&key) == Some("intent")
+            {
+                run.context.remove(&key);
+                t.context_changed = true;
+            }
+        }
+        CircuitEvent::PullRequestMerged {
+            node_id,
+            attempt,
+            number,
+        } => {
+            if run.state == RunState::Running
+                && run
+                    .step(node_id)
+                    .is_some_and(|s| s.status == StepStatus::Unverified && s.attempt == *attempt)
+                && run.awaits_source_merge(node_id)
+            {
+                run.context
+                    .set(&format!("node.{node_id}.merged_pr"), number.to_string());
+                t.context_changed = true;
+                resume_observed_step(run, &mut t, node_id);
+                set_step(run, &mut t, node_id, StepStatus::Completed);
+                cascade_after_completion(run, &mut t);
+                finish_run_if_done(run, &mut t);
+            }
+        }
         CircuitEvent::AgentReady { node_id } => {
             // Fire the pending injection for a Running PTY step whose target
             // process just became live. `InjectPty` is the author-facing
@@ -2605,10 +2675,12 @@ fn advance_inner(run: &mut RunView, event: &CircuitEvent) -> Transition {
             let attempt = run.step(node_id).map_or(1, |s| s.attempt);
             let delivery_key = format!("node.{node_id}.prompt_delivery.{attempt}");
             let is_running_inject = run.state == RunState::Running
-                && matches!(run.step(node_id), Some(s) if s.status == StepStatus::Running)
+                && (matches!(run.step(node_id), Some(s) if s.status == StepStatus::Running)
+                    || run.held_by_input(node_id))
                 && run.context.get(&delivery_key).is_none();
             if let Some(prompt) = prompt {
                 if is_running_inject {
+                    resume_observed_step(run, &mut t, node_id);
                     let prompt = match resolve_review_prompt(run, node_id, &prompt) {
                         Ok(prompt) => prompt,
                         Err(reason) => {

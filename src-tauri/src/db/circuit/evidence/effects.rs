@@ -126,6 +126,16 @@ pub(crate) fn prompt_delivery_acknowledged(
     )
 }
 
+pub(crate) fn prompt_undispatched(run_id: i64, node_id: &str, attempt: i32) -> SqlResult<bool> {
+    let db = crate::db::read_conn()?;
+    db.query_row(
+        "SELECT EXISTS(SELECT 1 FROM circuit_effects
+        WHERE run_id=?1 AND node_id=?2 AND attempt=?3 AND kind='prompt' AND state='intent')",
+        params![run_id, node_id, attempt],
+        |row| row.get(0),
+    )
+}
+
 pub(crate) fn record_effect_target(
     run_id: i64,
     node_id: &str,

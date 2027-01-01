@@ -231,13 +231,29 @@ fn bound_identity<'a>(
     let incarnation_ms = incarnation
         .parse::<i64>()
         .map_err(|_| Blocker::SessionIdentityUnavailable)?;
-    let input = input.map_err(|reason| match reason {
+    let input = input.map_err(input_blocker)?;
+    Ok((session_id, incarnation, incarnation_ms, input))
+}
+
+fn input_blocker(reason: InputUnavailable) -> Blocker {
+    match reason {
         InputUnavailable::MissingProcess => Blocker::ProcessUnavailable,
         InputUnavailable::Draft => Blocker::InputDraft,
         InputUnavailable::UnknownInput => Blocker::InputUncertain,
         InputUnavailable::Paste => Blocker::InputPaste,
-    })?;
-    Ok((session_id, incarnation, incarnation_ms, input))
+    }
+}
+
+pub(super) fn prompt_blocker(agent_node_id: i64) -> Option<Blocker> {
+    match crate::db::agent_node::circuit_lifecycle_blocker(agent_node_id) {
+        Ok(Some(Blocker::HumanResponseRequired)) => return Some(Blocker::HumanResponseRequired),
+        Ok(_) => {}
+        Err(_) => return Some(Blocker::LifecycleEvidenceUnavailable),
+    }
+    crate::agent::process::PROCESS_REGISTRY
+        .claim_handover_input(agent_node_id)
+        .err()
+        .map(input_blocker)
 }
 
 /// Admit a yielded agent whose harness has no readable report, but which owes
@@ -250,10 +266,6 @@ fn bound_identity<'a>(
 /// contract and fences the binding to the file's exact contents. A missing,
 /// blank or contract-violating file therefore takes the ordinary bounded
 /// reminder path, exactly as it would for a harness with a transcript.
-///
-/// The agent must already read Ready or Completed. A harness with no lifecycle
-/// of its own reaches Ready through the result-file turn recovery in the
-/// lost-turn watchdog, once the file has settled.
 pub(crate) fn prepare_result_handoff(
     view: &RunView,
     node_id: &str,
@@ -266,10 +278,16 @@ pub(crate) fn prepare_result_handoff(
     let Some(step) = view.step(node_id) else {
         return Ok(None);
     };
-    if !matches!(
-        agent.status,
-        SessionStatus::Ready | SessionStatus::Completed
-    ) {
+    let handed_off = match agent.status {
+        SessionStatus::Ready | SessionStatus::Completed => true,
+        SessionStatus::AwaitingInput => std::fs::read_to_string(result).is_ok_and(|text| {
+            !text.trim().is_empty()
+                && (!report_contract::requires_result_line(view, node_id)
+                    || report_contract::declares_completion(view, node_id, &text))
+        }),
+        _ => false,
+    };
+    if !handed_off {
         return Ok(None);
     }
     let (session_id, incarnation, _, input) = bound_identity(agent, stamp, input)?;

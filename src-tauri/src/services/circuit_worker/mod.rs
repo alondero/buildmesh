@@ -1866,7 +1866,14 @@ fn continuation_is_current_for(
             turn.status,
             SessionStatus::Ready | SessionStatus::Completed | SessionStatus::AwaitingInput
         )
-        && view.context.source_agent_id() != Some(target)
+        && (view.context.source_agent_id() != Some(target)
+            || (prefix == "continuation"
+                && turn
+                    .revision
+                    .zip(turn.stamp)
+                    .is_some_and(|(revision, stamp)| {
+                        view.result_reminder_observed(node_id, revision, stamp)
+                    })))
         && view.continuation_target(node_id) == Some(target)
         && turn.stamp.is_some()
         && turn.stamp == view.context.get(&format!("node.{node_id}.{prefix}.stamp"))

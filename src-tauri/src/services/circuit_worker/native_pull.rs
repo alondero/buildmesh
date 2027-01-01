@@ -41,7 +41,11 @@ pub(super) fn observe(
         node,
         pull,
         PullInputs {
-            input_stamp: &mut || crate::agent::process::PROCESS_REGISTRY.input_stamp(node.id),
+            input_stamp: &mut || {
+                crate::agent::process::PROCESS_REGISTRY
+                    .claim_report_input(node.id)
+                    .ok()
+            },
             turn_stamp: &mut || crate::db::agent_turn_stamp(node.id).ok().flatten(),
             completion: &mut || {
                 crate::coordinator::enrichment::native_turn_completion_for(node, provider)

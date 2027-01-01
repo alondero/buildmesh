@@ -11,6 +11,7 @@ use crate::circuit::evaluator::Classification;
 use crate::circuit::model::{
     CircuitEdge, CircuitNode, EdgeCondition, GithubActionKind, CIRCUIT_GRAPH_VERSION,
 };
+use crate::circuit::observation::CircuitObservationBlocker;
 
 #[derive(Default)]
 pub(super) struct Script {
@@ -26,6 +27,9 @@ pub(super) struct Script {
     lookup_error: bool,
     ack: Option<bool>,
     alive: bool,
+    undispatched: bool,
+    prompt_blocker: Option<CircuitObservationBlocker>,
+    merged: Option<i64>,
     pub(super) turn: Option<ClassifiedTurn>,
     observed: bool,
     approvals: Vec<String>,
@@ -104,6 +108,15 @@ impl Observations for Script {
     fn prompt_acknowledged(&mut self, _: &RunView, _: &StepView) -> db::SqlResult<bool> {
         self.calls.push("ack");
         self.ack.ok_or(rusqlite::Error::InvalidQuery)
+    }
+    fn prompt_undispatched(&mut self, _: &RunView, _: &StepView) -> db::SqlResult<bool> {
+        Ok(self.undispatched)
+    }
+    fn prompt_blocker(&mut self, _: i64) -> Option<CircuitObservationBlocker> {
+        self.prompt_blocker.clone()
+    }
+    fn merged_pull_request(&mut self, _: &RunView, _: &StepView) -> Option<i64> {
+        self.merged
     }
     fn alive(&mut self, _: i64) -> bool {
         self.alive
@@ -622,7 +635,6 @@ fn a_finished_turn_missing_its_result_file_is_reminded_and_never_classified() {
 fn unreadable_result_defers_without_reminding_then_recovers_from_the_written_report() {
     use super::readiness;
     use super::turn_classify::observe_gates_with;
-    use crate::circuit::observation::CircuitObservationBlocker;
     use crate::services::transcript_reader::report_snapshot::ReportReadError;
 
     let directory = tempfile::tempdir().unwrap();
@@ -893,4 +905,179 @@ fn a_restored_checkpoint_with_a_pending_continuation_is_still_examined() {
         .iter()
         .any(|event| matches!(event, CircuitEvent::ContinuationRetry { .. })));
     assert!(!script.calls.contains(&"classify"));
+}
+
+fn owed_prompt(status: StepStatus) -> RunView {
+    let mut run = view(
+        CircuitNodeKind::InjectPty {
+            target_node_id: Some("$source".into()),
+            prompt: "merge it".into(),
+        },
+        RunState::Running,
+        status,
+        None,
+    );
+    run.context.set("source.agent_id", "42");
+    run
+}
+
+fn live_source(status: SessionStatus) -> Script {
+    Script {
+        status: Some(status),
+        alive: true,
+        observed: true,
+        ack: Some(false),
+        ..Default::default()
+    }
+}
+
+fn is_ready(events: &[CircuitEvent]) -> bool {
+    events
+        .iter()
+        .any(|event| matches!(event, CircuitEvent::AgentReady { .. }))
+}
+
+#[test]
+fn a_prompt_waits_for_the_input_box_and_is_sent_once_it_is_clear_and_the_agent_is_idle() {
+    let mut run = owed_prompt(StepStatus::Running);
+    let mut drafted = live_source(SessionStatus::Ready);
+    drafted.prompt_blocker = Some(CircuitObservationBlocker::InputDraft);
+    let events = observe_with(&run, &mut drafted);
+    assert!(!is_ready(&events), "{events:?}");
+    for event in &events {
+        crate::circuit::stepper::advance(&mut run, event);
+    }
+    assert_eq!(run.steps[0].status, StepStatus::Unverified);
+    assert_eq!(
+        run.steps[0].error,
+        Some(CircuitObservationBlocker::InputDraft.message())
+    );
+
+    let busy = observe_with(&run, &mut live_source(SessionStatus::Running));
+    assert!(!is_ready(&busy), "the submitted draft started a turn");
+
+    let clear = observe_with(&run, &mut live_source(SessionStatus::Ready));
+    assert!(is_ready(&clear), "{clear:?}");
+    let sent: Vec<_> = clear
+        .iter()
+        .flat_map(|event| crate::circuit::stepper::advance(&mut run, event).effects)
+        .collect();
+    assert!(
+        matches!(
+            sent.as_slice(),
+            [crate::circuit::stepper::Effect::InjectPty { .. }]
+        ),
+        "{sent:?}"
+    );
+    assert_eq!(run.steps[0].status, StepStatus::Running);
+}
+
+#[test]
+fn a_prompt_parked_for_another_reason_is_not_sent_when_the_box_is_clear() {
+    let mut run = owed_prompt(StepStatus::Unverified);
+    run.steps[0].error = Some("Merge approval evidence is missing".into());
+    let events = observe_with(&run, &mut live_source(SessionStatus::Ready));
+    assert!(!is_ready(&events), "{events:?}");
+}
+
+#[test]
+fn a_prompt_that_was_never_dispatched_is_released_instead_of_called_uncertain() {
+    let mut run = owed_prompt(StepStatus::Running);
+    run.context.set("node.step.prompt_delivery.1", "intent");
+    let mut source = live_source(SessionStatus::Ready);
+    source.undispatched = true;
+    let events = observe_with(&run, &mut source);
+    assert!(
+        events.iter().any(|event| matches!(
+            event,
+            CircuitEvent::PromptReleased { node_id, attempt: 1 } if node_id == "step"
+        )),
+        "{events:?}"
+    );
+    assert!(!events
+        .iter()
+        .any(|event| matches!(event, CircuitEvent::EffectUncertain { .. })));
+}
+
+#[test]
+fn a_parked_merge_hand_off_reports_a_merged_pull_request() {
+    let mut run = owed_prompt(StepStatus::Unverified);
+    run.context.set("node.step.prompt_delivery.1", "intent");
+    let mut source = live_source(SessionStatus::Ready);
+    source.merged = Some(44);
+    let events = observe_with(&run, &mut source);
+    assert!(
+        events.iter().any(|event| matches!(
+            event,
+            CircuitEvent::PullRequestMerged {
+                attempt: 1,
+                number: 44,
+                ..
+            }
+        )),
+        "{events:?}"
+    );
+}
+
+#[test]
+fn unfinished_background_work_is_overdue_only_after_thirty_silent_minutes() {
+    use super::observation::background_work_overdue;
+    use CircuitObservationBlocker::{HumanResponseRequired, KnownWorkOutstanding};
+    const MINUTES_30: i64 = 30 * 60_000;
+    let quiet = Some(MINUTES_30 as u128);
+    let waiting = Some(&KnownWorkOutstanding);
+    for status in [SessionStatus::Running, SessionStatus::Ready] {
+        assert!(background_work_overdue(status, waiting, MINUTES_30, quiet));
+        assert!(!background_work_overdue(
+            status,
+            waiting,
+            MINUTES_30 - 1,
+            quiet
+        ));
+        assert!(!background_work_overdue(
+            status,
+            waiting,
+            MINUTES_30,
+            Some(MINUTES_30 as u128 - 1)
+        ));
+        assert!(!background_work_overdue(status, waiting, MINUTES_30, None));
+        assert!(!background_work_overdue(status, None, MINUTES_30, quiet));
+        assert!(!background_work_overdue(
+            status,
+            Some(&HumanResponseRequired),
+            MINUTES_30,
+            quiet
+        ));
+    }
+    assert!(!background_work_overdue(
+        SessionStatus::AwaitingInput,
+        waiting,
+        MINUTES_30,
+        quiet
+    ));
+}
+
+#[test]
+fn a_held_prompt_waits_out_a_permission_request_and_then_goes() {
+    let mut run = owed_prompt(StepStatus::Running);
+    let mut drafted = live_source(SessionStatus::Ready);
+    drafted.prompt_blocker = Some(CircuitObservationBlocker::InputDraft);
+    for event in observe_with(&run, &mut drafted) {
+        crate::circuit::stepper::advance(&mut run, &event);
+    }
+    let mut asking = live_source(SessionStatus::AwaitingInput);
+    asking.prompt_blocker = Some(CircuitObservationBlocker::HumanResponseRequired);
+    let events = observe_with(&run, &mut asking);
+    assert!(!is_ready(&events), "{events:?}");
+    for event in events {
+        crate::circuit::stepper::advance(&mut run, &event);
+    }
+    assert_eq!(
+        run.steps[0].error,
+        Some(CircuitObservationBlocker::HumanResponseRequired.message())
+    );
+    assert!(is_ready(&observe_with(
+        &run,
+        &mut live_source(SessionStatus::Ready)
+    )));
 }

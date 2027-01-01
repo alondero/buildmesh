@@ -3,6 +3,7 @@
 use super::admission::observe_capacity;
 use super::turn_classify::ClassifiedTurn;
 use super::*;
+use crate::circuit::observation::CircuitObservationBlocker;
 use crate::preferences::PreferencesStore;
 
 /// Resolve the agent node id the per-tick observer should check existence
@@ -316,6 +317,20 @@ pub(super) fn observe_with(view: &RunView, source: &mut impl Observations) -> Ve
                         }
                         Ok(false) => {}
                     }
+                    match source.prompt_undispatched(view, step) {
+                        Ok(true) => {
+                            events.push(CircuitEvent::PromptReleased {
+                                node_id: step.node_id.clone(),
+                                attempt: step.attempt,
+                            });
+                            continue;
+                        }
+                        Err(error) => {
+                            tracing::warn!("circuits: prompt dispatch lookup failed: {error}");
+                            continue;
+                        }
+                        Ok(false) => {}
+                    }
                     events.push(CircuitEvent::EffectUncertain {
                         node_id: step.node_id.clone(), attempt: step.attempt,
                         reason: "Prompt dispatch has no durable acknowledgement. Inspect the agent before recording an outcome; the prompt will not be replayed.".into(),
@@ -324,13 +339,14 @@ pub(super) fn observe_with(view: &RunView, source: &mut impl Observations) -> Ve
                 }
                 if let Some(agent_node_id) = view.resolve_target_agent(&step.node_id) {
                     if source.alive(agent_node_id) {
-                        events.push(CircuitEvent::AgentReady {
-                            node_id: step.node_id.clone(),
-                        });
+                        push_prompt_readiness(step, agent_node_id, source, &mut events);
                     }
                 }
             }
         }
+    }
+    if view.state == RunState::Running {
+        observe_parked_prompts(view, source, &mut events);
     }
 
     // Milestone-2 gate observation (#1207). Skipped while paused — a
@@ -383,6 +399,65 @@ pub(super) fn observe_with(view: &RunView, source: &mut impl Observations) -> Ve
         });
     }
     events
+}
+
+fn push_prompt_readiness(
+    step: &StepView,
+    agent_node_id: i64,
+    source: &mut dyn Observations,
+    events: &mut Vec<CircuitEvent>,
+) {
+    events.push(match source.prompt_blocker(agent_node_id) {
+        Some(blocker) => CircuitEvent::ObservationDeferred {
+            node_id: step.node_id.clone(),
+            attempt: step.attempt,
+            agent_node_id,
+            blocker,
+        },
+        None => CircuitEvent::AgentReady {
+            node_id: step.node_id.clone(),
+        },
+    });
+}
+
+fn observe_parked_prompts(
+    view: &RunView,
+    source: &mut dyn Observations,
+    events: &mut Vec<CircuitEvent>,
+) {
+    for step in &view.steps {
+        if step.status != StepStatus::Unverified
+            || !matches!(
+                view.graph.node(&step.node_id).map(|node| &node.kind),
+                Some(CircuitNodeKind::InjectPty { .. })
+            )
+        {
+            continue;
+        }
+        if let Some(number) = source.merged_pull_request(view, step) {
+            events.push(CircuitEvent::PullRequestMerged {
+                node_id: step.node_id.clone(),
+                attempt: step.attempt,
+                number,
+            });
+            continue;
+        }
+        if !view.held_by_input(&step.node_id) {
+            continue;
+        }
+        let Some(agent_node_id) = view.resolve_target_agent(&step.node_id) else {
+            continue;
+        };
+        let idle = source.agent(agent_node_id).is_ok_and(|agent| {
+            matches!(
+                agent.status,
+                SessionStatus::AwaitingInput | SessionStatus::Ready | SessionStatus::Completed
+            )
+        });
+        if idle && source.alive(agent_node_id) {
+            push_prompt_readiness(step, agent_node_id, source, events);
+        }
+    }
 }
 
 pub(super) const YIELDED_WAIT_MS: i64 = 15 * 60_000;
@@ -537,7 +612,9 @@ pub(super) fn observe_waits_with(
             let Some(fence) = fence else {
                 continue;
             };
-            let input_stamp = crate::agent::process::PROCESS_REGISTRY.input_stamp(agent_id);
+            let input_stamp = crate::agent::process::PROCESS_REGISTRY
+                .claim_handover_input(agent_id)
+                .ok();
             // Without a real input-ownership stamp the nudge cannot be
             // delivered safely: a terminal whose input is ambiguous (a staged
             // draft, a pending key sequence, no live process) must not be
@@ -636,6 +713,9 @@ pub(super) trait Observations {
     fn error_tail(&mut self, id: i64) -> String;
     fn has_github_target(&mut self, view: &RunView, step: &StepView) -> bool;
     fn prompt_acknowledged(&mut self, view: &RunView, step: &StepView) -> db::SqlResult<bool>;
+    fn prompt_undispatched(&mut self, view: &RunView, step: &StepView) -> db::SqlResult<bool>;
+    fn prompt_blocker(&mut self, id: i64) -> Option<CircuitObservationBlocker>;
+    fn merged_pull_request(&mut self, view: &RunView, step: &StepView) -> Option<i64>;
     fn alive(&mut self, id: i64) -> bool;
     fn classify(&mut self, view: &RunView, step: &StepView) -> Option<ClassifiedTurn>;
     fn verify(
@@ -709,6 +789,20 @@ impl Observations for LiveObservations<'_> {
             &step.node_id,
             step.attempt,
         )
+    }
+
+    fn prompt_undispatched(&mut self, view: &RunView, step: &StepView) -> db::SqlResult<bool> {
+        db::circuit::evidence::prompt_undispatched(view.run_id, &step.node_id, step.attempt)
+    }
+
+    fn prompt_blocker(&mut self, id: i64) -> Option<CircuitObservationBlocker> {
+        readiness::prompt_blocker(id)
+    }
+
+    fn merged_pull_request(&mut self, view: &RunView, step: &StepView) -> Option<i64> {
+        view.awaits_source_merge(&step.node_id)
+            .then(|| jobs::merged_pull_request(self.active, view, step))
+            .flatten()
     }
 
     fn alive(&mut self, id: i64) -> bool {
@@ -840,6 +934,20 @@ pub(super) fn turn_fence(
 /// failure (unknown harness, missing transcript, unparsable record, no task
 /// store) yields `None`: an unreadable session is not evidence of a stall.
 pub(super) fn stalled_background_task(node: &crate::models::AgentNode) -> Option<String> {
+    finished_background_task(node).or_else(|| {
+        let blocker = db::agent_node::circuit_lifecycle_blocker(node.id).ok()?;
+        let changed_ms = node.status_changed_at?.timestamp_millis();
+        background_work_overdue(
+            node.status,
+            blocker.as_ref(),
+            chrono::Utc::now().timestamp_millis() - changed_ms,
+            crate::circuit::evaluator::millis_since_last_output(node.id),
+        )
+        .then(|| crate::circuit::stepper::OVERDUE_BACKGROUND_WORK.to_owned())
+    })
+}
+
+fn finished_background_task(node: &crate::models::AgentNode) -> Option<String> {
     let harness = crate::circuit::strategy::selector_for_agent(node)
         .provider()
         .map(|provider| provider.adapter().id())?;
@@ -856,4 +964,20 @@ pub(super) fn background_wake_status(status: SessionStatus, quiet_ms: Option<u12
     matches!(status, SessionStatus::Ready | SessionStatus::Completed)
         || (status == SessionStatus::Running
             && quiet_ms.is_some_and(|quiet| quiet >= turn_classify::LOST_TURN_QUIET_MS))
+}
+
+const BACKGROUND_WORK_OVERDUE_MS: i64 = 30 * 60_000;
+
+pub(super) fn background_work_overdue(
+    status: SessionStatus,
+    blocker: Option<&CircuitObservationBlocker>,
+    unchanged_ms: i64,
+    quiet_ms: Option<u128>,
+) -> bool {
+    matches!(
+        status,
+        SessionStatus::Running | SessionStatus::Ready | SessionStatus::Completed
+    ) && blocker == Some(&CircuitObservationBlocker::KnownWorkOutstanding)
+        && unchanged_ms >= BACKGROUND_WORK_OVERDUE_MS
+        && quiet_ms.is_some_and(|quiet| quiet >= BACKGROUND_WORK_OVERDUE_MS as u128)
 }

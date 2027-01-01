@@ -231,6 +231,23 @@ impl AgentProcessRegistry {
             .map(InputStamp::encode)
     }
 
+    pub(crate) fn claim_report_input(&self, session_id: i64) -> Result<String, InputUnavailable> {
+        self.get(&session_id)
+            .ok_or(InputUnavailable::MissingProcess)?
+            .claim_report_input()
+            .map(InputStamp::encode)
+    }
+
+    pub(crate) fn commit_observed_report(
+        &self,
+        session_id: i64,
+        expected: &str,
+        observed_at_ms: i64,
+        commit: impl FnOnce() -> Result<bool, String>,
+    ) -> Result<bool, String> {
+        self.commit_while_input_current(session_id, expected, observed_at_ms, true, commit)
+    }
+
     /// Commit a recovered lifecycle fact while input cannot change. The
     /// caller must acquire SQLite before entering this per-agent guard, so
     /// database contention holds no PTY locks. The callback only performs the
@@ -242,6 +259,17 @@ impl AgentProcessRegistry {
         completed_at_ms: i64,
         commit: impl FnOnce() -> Result<bool, String>,
     ) -> Result<bool, String> {
+        self.commit_while_input_current(session_id, expected, completed_at_ms, false, commit)
+    }
+
+    fn commit_while_input_current(
+        &self,
+        session_id: i64,
+        expected: &str,
+        completed_at_ms: i64,
+        allow_draft: bool,
+        commit: impl FnOnce() -> Result<bool, String>,
+    ) -> Result<bool, String> {
         let Some(expected) = InputStamp::decode(expected) else {
             return Ok(false);
         };
@@ -250,7 +278,7 @@ impl AgentProcessRegistry {
         };
         let _guard = agent.writer_tx.lock().unwrap();
         if !agent.owns_staged_draft(&expected)
-            || !agent.input_decoder.lock().unwrap().empty_prompt()
+            || !(allow_draft || agent.input_decoder.lock().unwrap().empty_prompt())
             || agent.last_submit_ms.load(Ordering::Relaxed) >= completed_at_ms
             || !agent.reader_alive.load(Ordering::SeqCst)
         {

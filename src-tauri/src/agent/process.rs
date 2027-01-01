@@ -237,12 +237,20 @@ impl AgentProcess {
     }
 
     fn claim_handover_input(&self) -> Result<InputStamp, InputUnavailable> {
+        self.claim_input(false)
+    }
+
+    fn claim_report_input(&self) -> Result<InputStamp, InputUnavailable> {
+        self.claim_input(true)
+    }
+
+    fn claim_input(&self, allow_text: bool) -> Result<InputStamp, InputUnavailable> {
         let _guard = self.writer_tx.lock().unwrap();
         let mut input = self.input_decoder.lock().unwrap();
         if input.bracketed_paste {
             return Err(InputUnavailable::Paste);
         }
-        if input.may_hold_text {
+        if input.may_hold_text && !allow_text {
             return Err(InputUnavailable::Draft);
         }
         if input.settle_escape() {

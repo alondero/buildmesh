@@ -1049,6 +1049,60 @@ fn handover_refuses_to_add_to_possible_unsent_text_and_says_so() {
 }
 
 #[test]
+fn a_report_can_be_read_over_a_draft_but_not_across_newer_input() {
+    let id = -930_026;
+    for keys in [
+        [b"draft".as_slice(), b"s"],
+        [b"\x1b[A", b"\x1b[D"],
+        [b"\x1b", b"\x1b[O"],
+    ] {
+        let (registry, writes) = testing::capturing_registry(id);
+        for key in keys {
+            registry.write_input(id, key).unwrap();
+            writes.recv().unwrap();
+        }
+        assert!(registry.input_stamp(id).is_none(), "{keys:?}");
+        let stamp = registry
+            .claim_report_input(id)
+            .expect("reading sends nothing");
+        assert!(registry
+            .commit_observed_report(id, &stamp, i64::MAX, || Ok(true))
+            .unwrap());
+        assert!(!registry
+            .commit_recovered_turn(id, &stamp, i64::MAX, || panic!("not an empty prompt"))
+            .unwrap());
+        registry.write_input(id, b"more").unwrap();
+        assert!(!registry
+            .commit_observed_report(id, &stamp, i64::MAX, || panic!("input moved on"))
+            .unwrap());
+        registry.kill_session(id);
+    }
+}
+
+#[test]
+fn a_report_is_not_read_while_a_paste_is_open_or_after_a_newer_submit() {
+    let id = -930_027;
+    let (registry, writes) = testing::capturing_registry(id);
+    registry.write_input(id, b"\x1b[200~half").unwrap();
+    writes.recv().unwrap();
+    assert_eq!(
+        registry.claim_report_input(id),
+        Err(InputUnavailable::Paste)
+    );
+    registry.write_input(id, b"\x1b[201~\r").unwrap();
+    writes.recv().unwrap();
+    let stamp = registry.claim_report_input(id).unwrap();
+    assert!(!registry
+        .commit_observed_report(id, &stamp, 1, || panic!("a newer prompt was submitted"))
+        .unwrap());
+    registry.kill_session(id);
+    assert_eq!(
+        registry.claim_report_input(id),
+        Err(InputUnavailable::MissingProcess)
+    );
+}
+
+#[test]
 fn claiming_input_after_escape_invalidates_earlier_automatic_stamps() {
     let id = -930_025;
     let (registry, writes) = testing::capturing_registry(id);

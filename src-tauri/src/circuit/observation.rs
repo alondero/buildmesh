@@ -63,6 +63,17 @@ impl CircuitObservationBlocker {
         }
     }
 
+    pub fn holds_prompt(&self) -> bool {
+        matches!(
+            self,
+            Self::InputDraft
+                | Self::InputUncertain
+                | Self::InputPaste
+                | Self::HumanResponseRequired
+                | Self::LifecycleEvidenceUnavailable
+        )
+    }
+
     /// What an expired evidence window was still waiting for, without the
     /// "will recheck automatically" promise the live message makes.
     pub fn expired_wait_detail(&self) -> String {
@@ -85,7 +96,7 @@ impl CircuitObservationBlocker {
         match self {
             Self::SessionIdentityUnavailable => "Waiting for the harness session identity. Buildmesh will retry discovery automatically.".into(),
             Self::ProcessUnavailable => "The agent process is unavailable. Inspect or resume the agent; process reconciliation remains active.".into(),
-            Self::InputDraft => "The terminal contains an unsubmitted draft. Submit or clear it; Buildmesh will recheck the finished report without sending a prompt.".into(),
+            Self::InputDraft => "The terminal contains an unsubmitted draft. Submit or clear it; Buildmesh is holding its next prompt until then.".into(),
             Self::InputUncertain => "Terminal input tracking is uncertain. Submit or clear the prompt to re-establish its input boundary; Buildmesh will recheck automatically.".into(),
             Self::InputPaste => "A terminal paste is still open. Finish or cancel the paste; Buildmesh will recheck automatically.".into(),
             Self::ReportUnavailable { reason } => format!("Waiting for a usable harness report: {reason}. Buildmesh will recheck automatically; no classifier call is needed yet."),

@@ -189,6 +189,8 @@ pub(super) fn classify_step_turn_from(
     classify_step_turn_with(active, view, node_id, Some(store))
 }
 
+const HELD_CONTINUATION_RECHECK_MS: u128 = 5 * 60_000;
+
 /// The classification itself, over an optional store.
 ///
 /// Without a store there is no profile to read the result marker or the
@@ -230,7 +232,7 @@ fn classify_step_turn_with(
         }
     }
     let stamp = db::agent_turn_stamp(agent_node_id).ok().flatten();
-    let input = crate::agent::process::PROCESS_REGISTRY.input_stamp_result(agent_node_id);
+    let input = crate::agent::process::PROCESS_REGISTRY.claim_report_input(agent_node_id);
     let snapshot = crate::coordinator::enrichment::circuit_report_snapshot(&agent);
     let lifecycle_blocker = db::agent_node::circuit_lifecycle_blocker(agent_node_id).unwrap_or(
         Some(crate::circuit::observation::CircuitObservationBlocker::LifecycleEvidenceUnavailable),
@@ -304,7 +306,8 @@ fn classify_step_turn_with(
     let superseded = || {
         stamp != db::agent_turn_stamp(agent_node_id).ok().flatten()
             || crate::agent::process::PROCESS_REGISTRY
-                .input_stamp(agent_node_id)
+                .claim_report_input(agent_node_id)
+                .ok()
                 .as_deref()
                 != Some(binding.input_guard.input_stamp.as_str())
             || binding
@@ -332,6 +335,9 @@ fn classify_step_turn_with(
         if superseded() {
             return None;
         }
+        if let Some(blocker) = readiness::prompt_blocker(agent_node_id) {
+            return Some(ClassifiedTurn::deferred(agent_node_id, blocker));
+        }
         return Some(ClassifiedTurn {
             classifier_error: None,
             observation_blocker: None,
@@ -356,6 +362,13 @@ fn classify_step_turn_with(
         .is_some_and(|previous| previous != binding.report_revision);
     if !changed_revision
         && !should_classify_report(view, node_id, status, output, since_evaluation_ms)
+    {
+        return None;
+    }
+    if view.held_by_input(node_id)
+        && !report_contract::declares_completion(view, node_id, output)
+        && since_evaluation_ms.is_some_and(|elapsed| elapsed < HELD_CONTINUATION_RECHECK_MS)
+        && readiness::prompt_blocker(agent_node_id).is_some()
     {
         return None;
     }
@@ -413,6 +426,11 @@ fn classify_step_turn_with(
     };
     if superseded() {
         return None;
+    }
+    if classification == Some(evaluator::Classification::Continue) {
+        if let Some(blocker) = readiness::prompt_blocker(agent_node_id) {
+            return Some(ClassifiedTurn::deferred(agent_node_id, blocker));
+        }
     }
     let mut classified =
         candidate.into_classified_turn(view, node_id, classification, readiness, stamp, || {
@@ -1089,9 +1107,9 @@ fn watchdog_over(
             {
                 evaluator::note_circuit_probe(agent_node_id, &native_key, generation);
                 let stamp = db::agent_turn_stamp(agent_node_id).ok().flatten();
-                let input = crate::agent::process::PROCESS_REGISTRY.input_stamp(agent_node_id);
-                // A draft/paste is not an unchanged empty prompt. Native
-                // recovery waits until it has a usable input ownership stamp.
+                let input = crate::agent::process::PROCESS_REGISTRY
+                    .claim_report_input(agent_node_id)
+                    .ok();
                 let (Some(stamp), Some(input)) = (stamp, input) else {
                     continue;
                 };
@@ -1119,7 +1137,8 @@ fn watchdog_over(
                                 == db::agent_turn_stamp(agent_node_id).ok().flatten().as_ref()
                             && Some(&input)
                                 == crate::agent::process::PROCESS_REGISTRY
-                                    .input_stamp(agent_node_id)
+                                    .claim_report_input(agent_node_id)
+                                    .ok()
                                     .as_ref()
                             && current.cli_session_id == node.cli_session_id
                             && snapshot
@@ -1293,7 +1312,9 @@ fn recover_result_turn(
         return false;
     };
     let stamp = db::agent_turn_stamp(agent_node_id).ok().flatten();
-    let input = crate::agent::process::PROCESS_REGISTRY.input_stamp(agent_node_id);
+    let input = crate::agent::process::PROCESS_REGISTRY
+        .claim_report_input(agent_node_id)
+        .ok();
     let (Some(stamp), Some(input)) = (stamp, input) else {
         return false;
     };

@@ -249,3 +249,59 @@ fn a_file_only_continuation_is_judged_against_the_callers_profile() {
     );
     crate::agent::process::PROCESS_REGISTRY.kill_session(agent_id);
 }
+
+#[test]
+fn a_valid_result_file_settles_an_agent_awaiting_input_without_a_transcript() {
+    let directory = tempfile::tempdir().unwrap();
+    let result = directory.path().join("finish-attempt1.result.md");
+    let view = report_gate_view();
+    let agent = crate::models::AgentNode {
+        status: SessionStatus::AwaitingInput,
+        ..file_only_implementer()
+    };
+    assert!(file_only_candidate(&view, &agent, &result)
+        .unwrap()
+        .is_none());
+    std::fs::write(&result, "Which option do you want?").unwrap();
+    assert!(
+        file_only_candidate(&view, &agent, &result)
+            .unwrap()
+            .is_none(),
+        "an agent that asked a question has not handed off"
+    );
+    std::fs::write(&result, "Published.\nBUILDMESH_HANDOFF_V1: READY").unwrap();
+    let (candidate, missing) = file_only_candidate(&view, &agent, &result)
+        .unwrap()
+        .expect("the owed file says the turn is finished");
+    assert!(!missing);
+    assert_eq!(candidate.status, SessionStatus::Ready);
+}
+
+#[test]
+fn a_finished_report_is_read_over_a_draft_but_no_prompt_is_sent_over_it() {
+    let type_draft = |fixture: &ResultReadFixture| {
+        crate::agent::process::PROCESS_REGISTRY
+            .write_input(fixture.agent_id, b"half a thought")
+            .unwrap();
+    };
+    let mut finished = ResultReadFixture::new();
+    std::fs::write(&finished.result, "Done.\nBUILDMESH_HANDOFF_V1: READY\n").unwrap();
+    type_draft(&finished);
+    finished.probe();
+    assert_eq!(finished.view.steps[1].status, StepStatus::Completed);
+
+    let mut owing = ResultReadFixture::new();
+    type_draft(&owing);
+    let (events, effects, _) = owing.probe();
+    assert!(effects.is_empty(), "{effects:?}");
+    assert!(
+        matches!(
+            events.as_slice(),
+            [CircuitEvent::ObservationDeferred {
+                blocker: crate::circuit::observation::CircuitObservationBlocker::InputDraft,
+                ..
+            }]
+        ),
+        "{events:?}"
+    );
+}

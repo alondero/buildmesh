@@ -62,7 +62,9 @@ pub(crate) fn receive(
     turn_fenced: bool,
     explicit_turn_mismatch: bool,
 ) -> Result<(), String> {
-    let input_stamp = crate::agent::process::PROCESS_REGISTRY.input_stamp(agent_node_id);
+    let input_stamp = crate::agent::process::PROCESS_REGISTRY
+        .claim_report_input(agent_node_id)
+        .ok();
     let session_incarnation = crate::db::agent_turn_stamp(agent_node_id)
         .map_err(|e| e.to_string())?
         .and_then(|stamp| {
@@ -105,7 +107,9 @@ pub(super) fn pending(view: &super::RunView) -> Result<Vec<super::CircuitEvent>,
     {
         events.push(resolve_receipt(view.run_id, entry, |agent_node_id| {
             let node = crate::db::get_agent_node_by_id(agent_node_id)?;
-            let input = crate::agent::process::PROCESS_REGISTRY.input_stamp(node.id);
+            let input = crate::agent::process::PROCESS_REGISTRY
+                .claim_report_input(node.id)
+                .ok();
             let incarnation = crate::db::agent_turn_stamp(node.id)?.and_then(|stamp| {
                 stamp
                     .split_once(':')

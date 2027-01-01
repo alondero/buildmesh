@@ -437,9 +437,26 @@ impl GitHubClient {
         repo: &str,
         head: &str,
     ) -> Result<Option<PullRequest>, GitHubError> {
+        self.find_pr_for_branch(owner, repo, head, "open")
+    }
+
+    pub(crate) fn find_latest_pr_for_branch(
+        &self,
+        owner: &str,
+        repo: &str,
+        head: &str,
+    ) -> Result<Option<PullRequest>, GitHubError> {
+        self.find_pr_for_branch(owner, repo, head, "all")
+    }
+
+    fn find_pr_for_branch(
+        &self,
+        owner: &str,
+        repo: &str,
+        head: &str,
+        state: &str,
+    ) -> Result<Option<PullRequest>, GitHubError> {
         // GitHub's `head=OWNER:BRANCH` filter matches the head ref of a PR.
-        // The `state=open` filter is the only thing we care about; `per_page=1`
-        // is the invariant: one branch → at most one open PR.
         //
         // The `head` value is passed through `RequestBuilder::query`, which
         // percent-encodes `:` / `/` / `&` / `?` / `#` via `serde_urlencoded`
@@ -459,7 +476,7 @@ impl GitHubClient {
             .get(&url)
             .query(&[
                 ("head", head_value.as_str()),
-                ("state", "open"),
+                ("state", state),
                 ("per_page", "1"),
             ])
             .header(AUTHORIZATION, format!("Bearer {}", self.token))
@@ -538,19 +555,6 @@ impl GitHubClient {
             return Err(rest_failure(status, response.text().unwrap_or_default()));
         }
         Ok(response.json()?)
-    }
-
-    pub(crate) fn open_pull_request_head(
-        &self,
-        owner: &str,
-        repo: &str,
-        pr_number: i64,
-    ) -> Result<Option<String>, GitHubError> {
-        let pr = self.pull_request(owner, repo, pr_number)?;
-        Ok(
-            (pr.number == pr_number && pr.state == "open" && !pr.head_sha.is_empty())
-                .then_some(pr.head_sha),
-        )
     }
 
     /// Whether a pull request has actually been merged
@@ -2953,6 +2957,26 @@ pub(crate) mod tests {
             .expect("merge must succeed");
 
         assert!(msg.contains("Merged (squash)"), "got: {msg}");
+        handle.join().expect("server");
+    }
+
+    #[test]
+    fn the_latest_pull_request_of_a_branch_is_found_after_it_closes() {
+        let (base, _, handle) = fake_server(vec![Scripted::ListPulls {
+            body: serde_json::json!([{
+                "number": 44,
+                "html_url": "https://github.com/acme/demo/pull/44",
+                "state": "closed",
+                "head": { "ref": "work", "sha": "abc" },
+            }]),
+            expected_head: "acme%3Awork&state=all&per_page=1".into(),
+        }]);
+        let client = GitHubClient::for_test(&base, "fake-token").expect("client");
+        let latest = client
+            .find_latest_pr_for_branch("acme", "demo", "work")
+            .expect("latest")
+            .expect("a closed pull request");
+        assert_eq!((latest.number, latest.state.as_str()), (44, "closed"));
         handle.join().expect("server");
     }
 

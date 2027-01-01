@@ -331,3 +331,92 @@ fn determine_github_target_routes_correctly() {
         determine_github_target(&view, "post_label", GithubActionKind::CloseIssue).unwrap();
     assert_eq!(close_target, ("issue", 42));
 }
+
+fn pull_request(number: i64, state: &str) -> crate::services::github::PullRequest {
+    serde_json::from_value(serde_json::json!({
+        "number": number,
+        "html_url": format!("https://github.com/acme/demo/pull/{number}"),
+        "state": state,
+        "head": { "ref": "work", "sha": "a".repeat(40) },
+    }))
+    .unwrap()
+}
+
+#[test]
+fn a_review_of_a_pull_request_merged_meanwhile_still_has_a_head_to_check() {
+    let head = "a".repeat(40);
+    assert_eq!(
+        reviewable_head(pull_request(7, "open"), 7, || panic!("already open")),
+        Ok(head.clone())
+    );
+    assert_eq!(
+        reviewable_head(pull_request(7, "closed"), 7, || Ok(true)),
+        Ok(head)
+    );
+    assert!(reviewable_head(pull_request(7, "closed"), 7, || Ok(false))
+        .unwrap_err()
+        .contains("closed without being merged"));
+    assert!(reviewable_head(pull_request(8, "open"), 7, || Ok(true)).is_err());
+}
+
+#[test]
+fn only_a_merge_made_during_the_run_settles_its_hand_off() {
+    use crate::services::github::PullRequestMergeState;
+    let head = "a".repeat(40);
+    let lookup_at = |source_head: &str, merged: bool, merged_at: &str| {
+        merged_since(
+            Some(pull_request(44, "closed")),
+            source_head,
+            "2027-01-01 14:30:00",
+            |number| {
+                assert_eq!(number, 44);
+                Ok(PullRequestMergeState {
+                    merged,
+                    state: "closed".into(),
+                    merged_at: Some(merged_at.into()),
+                })
+            },
+        )
+    };
+    let lookup = |merged: bool, merged_at: &str| lookup_at(&head, merged, merged_at);
+    assert_eq!(lookup(true, "2027-01-01T15:05:27Z"), Ok(Some(44)));
+    assert_eq!(
+        lookup_at(&"b".repeat(40), true, "2027-01-01T15:05:27Z"),
+        Ok(None),
+        "commits made after the merge are not merged"
+    );
+    assert_eq!(lookup(true, "2027-01-01T14:29:59Z"), Ok(None));
+    assert_eq!(lookup(false, "2027-01-01T15:05:27Z"), Ok(None));
+    assert_eq!(
+        merged_since(None, &head, "2027-01-01 14:30:00", |_| panic!(
+            "nothing to read"
+        )),
+        Ok(None)
+    );
+    assert_eq!(
+        merged_since(
+            Some(pull_request(44, "open")),
+            &head,
+            "2027-01-01 14:30:00",
+            |_| panic!("an open pull request is not merged")
+        ),
+        Ok(None)
+    );
+}
+
+#[test]
+fn a_merge_lookup_is_claimed_once_a_minute_for_each_step() {
+    use super::jobs::{merge_lookup_due, MERGE_LOOKUP_INTERVAL};
+    let mut lookups = std::collections::HashMap::new();
+    let start = std::time::Instant::now();
+    assert!(merge_lookup_due(&mut lookups, &1, start));
+    assert!(merge_lookup_due(&mut lookups, &2, start));
+    let early = start + MERGE_LOOKUP_INTERVAL - std::time::Duration::from_millis(1);
+    assert!(!merge_lookup_due(&mut lookups, &1, early));
+    assert!(merge_lookup_due(
+        &mut lookups,
+        &1,
+        start + MERGE_LOOKUP_INTERVAL
+    ));
+    assert_eq!(lookups.len(), 1);
+}

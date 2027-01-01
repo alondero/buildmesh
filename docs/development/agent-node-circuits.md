@@ -233,7 +233,11 @@ the agent must diagnose and correct mechanical or behavior-preserving failures
 without weakening the check. The rebase rewrites the approved commits, so a
 branch protection rule that dismisses a stale approval can still prevent the
 merge, and the agent reports it. The run completes once that prompt is
-delivered: it does not wait for the merge.
+delivered: it does not wait for the merge. If delivery is unverified, the
+worker asks GitHub once a minute about the newest pull request on the source
+worktree's branch and completes the run when it was merged after the run
+started and its head is the source worktree's current commit. Issue-driven runs
+are not settled this way: they verify the merge in their own step.
 
 The issue-driven blueprint then verifies the merge instead of trusting the
 report: `merge_wait` classifies the implementer's turn and `merge_verify`

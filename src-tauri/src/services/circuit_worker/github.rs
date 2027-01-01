@@ -56,10 +56,77 @@ pub(super) fn verify_pr_review_checkout(
     let checkout = crate::env::node_worktree_path(agent)
         .ok_or_else(|| "the reviewer has no assigned worktree".to_string())?;
     verify_reviewed_head(&checkout.host_path, reviewed_commit, || {
-        crate::services::github::GitHubClient::new()
-            .and_then(|client| client.open_pull_request_head(&owner, &repo, number))
-            .map_err(|error| format!("could not read PR #{number} from GitHub: {error}"))?
-            .ok_or_else(|| format!("GitHub did not return a head for open PR #{number}"))
+        let unreadable = |error: crate::services::github::GitHubError| {
+            format!("could not read PR #{number} from GitHub: {error}")
+        };
+        let client = crate::services::github::GitHubClient::new().map_err(unreadable)?;
+        let pr = client
+            .pull_request(&owner, &repo, number)
+            .map_err(unreadable)?;
+        reviewable_head(pr, number, || {
+            client
+                .pull_request_merge_state(&owner, &repo, number)
+                .map(|state| state.merged)
+                .map_err(unreadable)
+        })
+    })
+}
+
+pub(super) fn reviewable_head(
+    pr: crate::services::github::PullRequest,
+    number: i64,
+    merged: impl FnOnce() -> Result<bool, String>,
+) -> Result<String, String> {
+    if pr.number != number || pr.head_sha.is_empty() {
+        return Err(format!("GitHub did not return a head for PR #{number}"));
+    }
+    if pr.state != "open" && !merged()? {
+        return Err(format!("PR #{number} was closed without being merged"));
+    }
+    Ok(pr.head_sha)
+}
+
+pub(super) fn merged_since(
+    pr: Option<crate::services::github::PullRequest>,
+    source_head: &str,
+    run_created_at: &str,
+    state: impl FnOnce(i64) -> Result<crate::services::github::PullRequestMergeState, String>,
+) -> Result<Option<i64>, String> {
+    use crate::services::mesh_room_activity::ledger_timestamp_ms;
+    let Some(pr) =
+        pr.filter(|pr| pr.state == "closed" && pr.head_sha.eq_ignore_ascii_case(source_head))
+    else {
+        return Ok(None);
+    };
+    let state = state(pr.number)?;
+    let merged_ms = state.merged_at.as_deref().and_then(ledger_timestamp_ms);
+    Ok(merged_ms
+        .zip(ledger_timestamp_ms(run_created_at))
+        .filter(|(merged, created)| state.merged && merged >= created)
+        .map(|_| pr.number))
+}
+
+pub(super) fn merged_source_pull_request(
+    source_agent_id: i64,
+    run_created_at: &str,
+) -> Result<Option<i64>, String> {
+    let agent = db::get_agent_node_by_id(source_agent_id).map_err(|error| error.to_string())?;
+    let checkout = crate::env::node_worktree_path(&agent)
+        .ok_or_else(|| "the source agent has no worktree".to_string())?;
+    let info = crate::services::github::repository::repo_info(&checkout.host_path)?;
+    let (owner, repo) = info
+        .owner_repo
+        .ok_or_else(|| "the source worktree has no GitHub origin".to_string())?;
+    let client = crate::services::github::GitHubClient::new().map_err(|error| error.to_string())?;
+    let latest = client
+        .find_latest_pr_for_branch(&owner, &repo, &info.branch)
+        .map_err(|error| error.to_string())?;
+    let (source_head, _) = crate::git::state::checkout_identity_at(&checkout.host_path, true)
+        .ok_or_else(|| "the source worktree has no readable commit".to_string())?;
+    merged_since(latest, &source_head, run_created_at, |number| {
+        client
+            .pull_request_merge_state(&owner, &repo, number)
+            .map_err(|error| error.to_string())
     })
 }
 

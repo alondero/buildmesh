@@ -1509,3 +1509,185 @@ fn inject_pty_types_nothing_into_freebuff() {
     );
     assert!(host.prompts.borrow().is_empty());
 }
+
+#[test]
+fn a_prompt_with_no_free_input_box_stays_owed_and_is_sent_on_a_later_pass() {
+    let scratch = Scratch::new();
+    let agent = scratch.agent();
+    db::update_agent_node_status(agent.id, SessionStatus::Ready).unwrap();
+    let mut context = CircuitContext::new();
+    context.set("source.agent_id", agent.id.to_string());
+    let mut world = scratch.start(
+        one_node(
+            "inject",
+            CircuitNodeKind::InjectPty {
+                prompt: "merge it".into(),
+                target_node_id: Some("$source".into()),
+            },
+        ),
+        vec![running_step("inject", None)],
+        &[intent("inject", EffectKind::Prompt)],
+        context,
+        None,
+    );
+    let effects = [Effect::InjectPty {
+        node_id: "inject".into(),
+        prompt: "merge it".into(),
+        target_node_id: Some("$source".into()),
+    }];
+    let host = FakeHost::default();
+    let undispatched =
+        |run_id| db::circuit::evidence::prompt_undispatched(run_id, "inject", 1).unwrap();
+    let held = dispatch(&mut world, &host, &effects);
+    assert!(held.outcomes.is_empty(), "{:?}", held.outcomes);
+    assert!(host.prompts.borrow().is_empty());
+    assert!(undispatched(world.run_id));
+    assert!(!history_kinds(world.run_id).contains(&"prompt_submitted".to_string()));
+
+    *host.input_stamp_value.borrow_mut() = Some("stamp-1".into());
+    let sent = dispatch(&mut world, &host, &effects);
+    assert!(matches!(
+        &sent.outcomes[..],
+        [CircuitEvent::PromptDelivered { .. }]
+    ));
+    assert!(!undispatched(world.run_id));
+}
+
+#[test]
+fn a_result_reminder_reaches_a_borrowed_source_but_a_plain_continuation_does_not() {
+    for (reminder, delivered) in [(true, 1), (false, 0)] {
+        let scratch = Scratch::new();
+        let agent = scratch.agent();
+        let mut context = claimed_delivery(agent.id, "continuation", None);
+        context.set("source.agent_id", agent.id.to_string());
+        if reminder {
+            for field in ["stamp", "revision"] {
+                let value = context
+                    .get(&format!("node.spawn.continuation.{field}"))
+                    .unwrap()
+                    .to_string();
+                context.set(&format!("node.spawn.result_reminder_{field}"), value);
+            }
+        }
+        let mut world = scratch.start(
+            one_node("spawn", spawn_kind()),
+            vec![running_step("spawn", Some(agent.id))],
+            &[],
+            context,
+            None,
+        );
+        let host = ready_host();
+        dispatch(
+            &mut world,
+            &host,
+            &[Effect::ContinueAgentTurn {
+                node_id: "spawn".into(),
+                target_agent_id: agent.id,
+                prompt: "save the result".into(),
+            }],
+        );
+        assert_eq!(host.prompts.borrow().len(), delivered, "{reminder}");
+    }
+}
+
+fn registered_agent(scratch: &Scratch, status: &str, id: i64) -> i64 {
+    let agent = scratch.agent();
+    db::write_conn()
+        .execute(
+            "UPDATE agent_nodes SET id=?1,cli_session_id='held-session',session_started_at=1,status=?3 WHERE id=?2",
+            rusqlite::params![id, agent.id, status],
+        )
+        .unwrap();
+    crate::agent::process::testing::insert_standin(&crate::agent::process::PROCESS_REGISTRY, id);
+    id
+}
+
+#[test]
+fn a_prompt_is_held_while_the_agent_is_asking_a_person() {
+    use crate::agent::session_lifecycle::{
+        HookSignalDetail, LifecycleChangedPayload, LifecycleKind,
+    };
+    use crate::circuit::observation::CircuitObservationBlocker;
+    let scratch = Scratch::new();
+    let agent = registered_agent(&scratch, "awaiting_input", -731_001);
+    assert_eq!(super::super::readiness::prompt_blocker(agent), None);
+    let request = LifecycleChangedPayload::new(
+        agent,
+        LifecycleKind::PermissionRequested,
+        SessionStatus::AwaitingInput,
+        &HookSignalDetail::default(),
+        "approve the command",
+    );
+    db::write_conn()
+        .execute(
+            "UPDATE agent_nodes SET lifecycle_snapshot=?2 WHERE id=?1",
+            rusqlite::params![agent, serde_json::to_string(&request).unwrap()],
+        )
+        .unwrap();
+    assert_eq!(
+        super::super::readiness::prompt_blocker(agent),
+        Some(CircuitObservationBlocker::HumanResponseRequired)
+    );
+}
+
+#[test]
+fn a_lost_turn_end_is_recovered_over_a_draft_but_not_after_newer_input() {
+    use crate::agent::process::PROCESS_REGISTRY;
+    use crate::agent::session_lifecycle::{
+        recover_turn_completed, testing::RecordingSink, CircuitTurnRecovery, HookSignalDetail,
+    };
+    let scratch = Scratch::new();
+    let agent = registered_agent(&scratch, "running", -731_002);
+    let graph = one_node(
+        "gate",
+        CircuitNodeKind::AwaitAgentTurn {
+            target_node_id: Some("$source".into()),
+        },
+    );
+    let mut context = CircuitContext::new();
+    context.set("source.agent_id", agent.to_string());
+    let world = scratch.start(
+        graph.clone(),
+        vec![running_step("gate", None)],
+        &[],
+        context,
+        None,
+    );
+    let fence = db::agent_node::CircuitRecoveryFence {
+        run_id: world.run_id,
+        step_id: "gate".into(),
+        attempt: 1,
+        agent_node_id: agent,
+        graph,
+    };
+    let stamp = db::agent_turn_stamp(agent).unwrap().unwrap();
+    let recover = |input: &str| {
+        recover_turn_completed(
+            &RecordingSink::default(),
+            agent,
+            &HookSignalDetail::default(),
+            &CircuitTurnRecovery {
+                stamp: &stamp,
+                input,
+                observed_at_ms: chrono::Utc::now().timestamp_millis(),
+                fence: &fence,
+                cancelled: &std::sync::atomic::AtomicBool::new(false),
+            },
+        )
+        .unwrap()
+    };
+    PROCESS_REGISTRY.write_input(agent, b"half a thou").unwrap();
+    let earlier = PROCESS_REGISTRY.claim_report_input(agent).unwrap();
+    PROCESS_REGISTRY.write_input(agent, b"ght").unwrap();
+    assert!(
+        !recover(&earlier),
+        "newer typing invalidates the observation"
+    );
+    assert!(recover(
+        &PROCESS_REGISTRY.claim_report_input(agent).unwrap()
+    ));
+    assert_eq!(
+        db::get_agent_node_by_id(agent).unwrap().status,
+        SessionStatus::Ready
+    );
+}

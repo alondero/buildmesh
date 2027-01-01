@@ -1567,7 +1567,7 @@ fn recover_circuit_turn(
         // Acquire SQLite before the per-agent input guard. Waiting for the
         // writer must never freeze registry access or terminal keystrokes.
         let mut conn = db::write_conn();
-        crate::agent::process::PROCESS_REGISTRY.commit_recovered_turn(
+        crate::agent::process::PROCESS_REGISTRY.commit_observed_report(
             node_id,
             recovery.input,
             recovery.observed_at_ms,

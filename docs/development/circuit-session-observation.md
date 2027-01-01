@@ -120,6 +120,16 @@ responses do not change the input generation or invent a draft, including when
 packets span writes. Real text, edits, paste and submission retain their fences.
 Unknown input cannot be silently converted into permission to automate.
 
+Reading a finished report and typing a prompt use separate input claims.
+`claim_report_input` accepts a draft, because a read sends nothing, and returns
+a stamp that any newer input invalidates; `commit_observed_report` checks that
+stamp again when the evidence commits. `claim_handover_input` is required before
+any prompt, reminder, continuation or wake-up and refuses a box that holds text.
+`readiness::prompt_blocker` adds the other reason not to type: an unanswered
+permission request or question, whose dialog would receive the prompt. A step
+whose next action is a prompt is parked with that blocker until it clears, then
+resumes on its own.
+
 A pending Escape or incomplete CSI keyboard sequence must not consume a later,
 separate Enter or Ctrl+C event as its final byte. Desktop IPC and mobile
 WebSocket input preserve complete xterm `onData` events; raw/programmatic byte
@@ -166,7 +176,9 @@ splits the typed blockers (exhaustively, so a new one must choose):
 - **Needs a person:** a missing process after launch, terminal input draft,
   paste or uncertainty, a human question, an unreadable result file, unavailable
   lifecycle evidence, an evidence conflict, an unobservable turn end. These park
-  the step Unverified as before.
+  the step Unverified as before. The input blockers only hold a prompt: a
+  finished report is still read, and a held prompt is sent once the box is clear
+  and the agent is idle.
 
 A self-clearing blocker also releases a step that an earlier observation blocker
 had parked (its error starts with that blocker's message), for example a draft
@@ -363,7 +375,7 @@ the harnesses that have nothing else.
 |---|---|---|
 | Prompt | A file-only harness owes a result file for every non-empty Circuit prompt, spawn or injected, contract or not; the instruction mentions the result line only where the gate requires one | `spawn.rs`, `dispatch.rs`, `circuit::handoff` |
 | Turn end | The lost-turn watchdog publishes Ready through the fenced `recover_ready` path once the owed file holds text, has been unchanged for `RESULT_SETTLE_MS` (5 s) and postdates the turn's lifecycle stamp | `result_handoff::finishes_turn`, `turn_classify::recover_result_turn` |
-| Report | A Ready agent whose harness has no readable report binds the result file as its report; the binding fingerprints the file and carries the session, incarnation and input fences | `readiness::prepare_result_handoff`, `with_result_file` |
+| Report | A Ready agent whose harness has no readable report binds the result file as its report, as does one awaiting input whose file is written (with a valid result line where the gate requires one); the binding fingerprints the file and carries the session, incarnation and input fences | `readiness::prepare_result_handoff`, `with_result_file` |
 | Repair | A missing, blank or contract-violating file on a finished turn takes the ordinary bounded reminder path | Existing result-file repair |
 | Continuation | A file-only turn's revision is named by the file it owes, so classification and continuation delivery compare like with like | `result_handoff::current_turn_revision`, `result_handoff::current_turn_revision_from` |
 

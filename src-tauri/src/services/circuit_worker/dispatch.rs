@@ -129,7 +129,12 @@ impl EffectHost for AppEffectHost<'_> {
     }
 
     fn input_stamp(&self, agent_id: i64) -> Option<String> {
-        crate::agent::process::PROCESS_REGISTRY.input_stamp(agent_id)
+        if super::readiness::prompt_blocker(agent_id).is_some() {
+            return None;
+        }
+        crate::agent::process::PROCESS_REGISTRY
+            .claim_handover_input(agent_id)
+            .ok()
     }
 
     fn write_prompt(
@@ -138,6 +143,11 @@ impl EffectHost for AppEffectHost<'_> {
         expected_input: Option<&str>,
         still_current: &dyn Fn() -> Result<bool, String>,
     ) -> Result<bool, String> {
+        if expected_input.is_some()
+            && self.input_stamp(prepared.node_id()).as_deref() != expected_input
+        {
+            return Ok(false);
+        }
         let node = crate::db::get_agent_node_by_id(prepared.node_id())
             .map_err(|error| error.to_string())?;
         let provider = crate::preferences::resolve_harness_provider(&node.provider);
@@ -596,6 +606,9 @@ fn dispatch_effects_with(
                                 continue;
                             }
                         }
+                        let Some(input) = host.input_stamp(target) else {
+                            continue;
+                        };
                         let kind = effect
                             .journal_kind()
                             .expect("prompt injection claims a journal row");
@@ -661,9 +674,6 @@ fn dispatch_effects_with(
                         crate::circuit::evaluator::note_turn_start(target);
                         let delivered = dispatch_prompt_and_acknowledge(
                             || {
-                                let input = host.input_stamp(target).ok_or(
-                                    "Terminal input is already owned; prompt was not sent",
-                                )?;
                                 host.write_prompt(&prepared, Some(&input), &|| {
                                     if effect_batch.is_cancelled() {
                                         return Ok(false);

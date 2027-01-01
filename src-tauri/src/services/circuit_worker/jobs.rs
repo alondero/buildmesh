@@ -219,6 +219,7 @@ enum ResultValue {
     Classification(Option<Box<ClassifiedTurn>>, Option<AgentFence>),
     Verification(Option<Box<VerificationReport>>),
     Watchdog(Vec<super::turn_classify::QuietClassifierFailure>),
+    MergedPullRequest(Option<i64>),
 }
 static JOBS: once_cell::sync::Lazy<Pool<ResultValue>> =
     once_cell::sync::Lazy::new(|| Pool::new(4, super::wake::WAKE.clone()));
@@ -623,6 +624,59 @@ fn classify_with(
         }
         _ => None,
     }
+}
+
+pub(super) const MERGE_LOOKUP_INTERVAL: std::time::Duration = std::time::Duration::from_secs(60);
+static MERGE_LOOKUPS: once_cell::sync::Lazy<Mutex<HashMap<Key, std::time::Instant>>> =
+    once_cell::sync::Lazy::new(Default::default);
+
+pub(super) fn merge_lookup_due<K: Clone + Eq + std::hash::Hash>(
+    lookups: &mut HashMap<K, std::time::Instant>,
+    key: &K,
+    now: std::time::Instant,
+) -> bool {
+    lookups.retain(|_, at| now.duration_since(*at) < MERGE_LOOKUP_INTERVAL);
+    if lookups.contains_key(key) {
+        return false;
+    }
+    lookups.insert(key.clone(), now);
+    true
+}
+
+pub(super) fn merged_pull_request(
+    active: &db::ActiveCircuitRun,
+    view: &RunView,
+    step: &StepView,
+) -> Option<i64> {
+    let key = key(view, step, false, "merged-pull-request".into());
+    if let Some(ResultValue::MergedPullRequest(number)) = JOBS.collect_completed(&key) {
+        return number;
+    }
+    let source = view.context.source_agent_id()?;
+    let due = merge_lookup_due(
+        &mut MERGE_LOOKUPS.lock().unwrap_or_else(|e| e.into_inner()),
+        &key,
+        std::time::Instant::now(),
+    );
+    if !due || JOBS.holds(&key) {
+        return None;
+    }
+    let created_at = active.run.created_at.clone();
+    let job_key = key.clone();
+    JOBS.poll(key, None, move |cancelled| {
+        if cancelled.load(Ordering::Acquire) || !current(&job_key) {
+            return ResultValue::MergedPullRequest(None);
+        }
+        ResultValue::MergedPullRequest(
+            super::github::merged_source_pull_request(source, &created_at).unwrap_or_else(
+                |error| {
+                    tracing::debug!(run_id = job_key.run, %error, "merge lookup unavailable");
+                    None
+                },
+            ),
+        )
+    });
+    None
 }
 
 pub(super) fn verify(
