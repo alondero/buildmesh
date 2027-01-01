@@ -352,7 +352,13 @@ fn runtime_file_exclude_covers_a_mesh_in_a_repository_subfolder() {
         .map(|(folder, _)| format!("{folder}/f.txt"))
         .collect();
     let files: Vec<_> = files.iter().map(|file| (file.as_str(), "v1\n")).collect();
-    init_repo_with_commit(&main, &files);
+    let personal_ignores = td.path().join("no-personal-ignores");
+    std::fs::write(&personal_ignores, "").unwrap();
+    init_repo_with_commit(&main, &files)
+        .config()
+        .unwrap()
+        .set_str("core.excludesFile", personal_ignores.to_str().unwrap())
+        .unwrap();
     let linked = td.path().join("linked");
     create_git_worktree(
         main.to_str().unwrap(),
