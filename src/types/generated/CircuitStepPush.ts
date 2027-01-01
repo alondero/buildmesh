@@ -14,8 +14,7 @@ outcomes: Array<StepPushOutcome>,
  * The evidence the push would set aside, in plain words. `None` when
  * nothing is holding the step and the push only saves waiting.
  */
-overrides: string | null, 
-held_by: CircuitObservationBlocker | null, 
+overrides: string | null, held_by: CircuitObservationBlocker | null, 
 /**
  * Choosing completed starts another review pass.
  */
