@@ -177,17 +177,20 @@ fn is_agy_reply(record: &serde_json::Value) -> bool {
     record.get("type").and_then(|kind| kind.as_str()) == Some("PLANNER_RESPONSE")
 }
 
-/// The prompt inside Antigravity's `<USER_REQUEST>...</USER_REQUEST>` wrapper,
-/// excluding the trailing `<ADDITIONAL_METADATA>` block. Unwrapped content
-/// passes through so older transcripts and synthetic injections stay readable.
 pub(crate) fn agy_user_request(content: &str) -> &str {
-    let Some(rest) = content.trim_start().strip_prefix("<USER_REQUEST>") else {
+    let Some(rest) = content
+        .strip_prefix("<USER_REQUEST>\r\n")
+        .or_else(|| content.strip_prefix("<USER_REQUEST>\n"))
+    else {
         return content;
     };
-    let Some((request, _)) = rest.split_once("</USER_REQUEST>") else {
+    let Some((request, _)) = rest
+        .split_once("\r\n</USER_REQUEST>")
+        .or_else(|| rest.split_once("\n</USER_REQUEST>"))
+    else {
         return content;
     };
-    request.trim()
+    request
 }
 
 /// Synthetic AgY user injections — the AGY equivalent of Claude Code's
@@ -355,23 +358,6 @@ mod contract_tests {
     }
 
     #[test]
-    fn agy_user_request_envelope_and_metadata_are_unwrapped() {
-        let content = "<USER_REQUEST>\npost comment to pr\n</USER_REQUEST>\n<ADDITIONAL_METADATA>\nThe current local time is: 2027-01-02T11:09:53Z.\n</ADDITIONAL_METADATA>";
-        let line = serde_json::json!({
-            "source": "USER_EXPLICIT",
-            "type": "USER_INPUT",
-            "status": "DONE",
-            "content": content,
-        })
-        .to_string();
-        let parsed = parse_agy_turns(std::iter::once(line), 10);
-        assert_eq!(parsed.turns.len(), 1);
-        assert_eq!(parsed.turns[0].role, "user");
-        assert_eq!(parsed.turns[0].text, "post comment to pr");
-        assert!(!parsed.saw_malformed);
-    }
-
-    #[test]
     fn agy_thinking_only_turn_is_skipped() {
         let lines = vec![
             r#"{"source":"USER_EXPLICIT","type":"USER_INPUT","status":"DONE","content":"hi","tool_calls":[]}"#.to_string(),
@@ -448,6 +434,10 @@ mod agy_locator_tests;
 #[cfg(test)]
 #[path = "agy_tool_result_tests.rs"]
 mod agy_tool_result_tests;
+
+#[cfg(test)]
+#[path = "agy_user_request_tests.rs"]
+mod agy_user_request_tests;
 
 #[cfg(test)]
 mod file_contract_tests {
