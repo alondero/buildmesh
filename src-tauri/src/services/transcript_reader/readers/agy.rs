@@ -118,10 +118,11 @@ pub(crate) fn parse_agy_turns_with_text_limit(
         // are notifications degrades as `Empty`, not `ShapeChanged`.
         match val.get("source").and_then(|s| s.as_str()) {
             Some("USER_EXPLICIT") => {
-                let Some(text) = val.get("content").and_then(|c| c.as_str()) else {
+                let Some(content) = val.get("content").and_then(|c| c.as_str()) else {
                     saw_malformed = true;
                     continue;
                 };
+                let text = agy_user_request(content);
                 if is_agy_synthetic(text) || text.trim().is_empty() {
                     continue;
                 }
@@ -174,6 +175,19 @@ pub(crate) fn parse_agy_turns_with_text_limit(
 
 fn is_agy_reply(record: &serde_json::Value) -> bool {
     record.get("type").and_then(|kind| kind.as_str()) == Some("PLANNER_RESPONSE")
+}
+
+/// The prompt inside Antigravity's `<USER_REQUEST>...</USER_REQUEST>` wrapper,
+/// excluding the trailing `<ADDITIONAL_METADATA>` block. Unwrapped content
+/// passes through so older transcripts and synthetic injections stay readable.
+pub(crate) fn agy_user_request(content: &str) -> &str {
+    let Some(rest) = content.trim_start().strip_prefix("<USER_REQUEST>") else {
+        return content;
+    };
+    let Some((request, _)) = rest.split_once("</USER_REQUEST>") else {
+        return content;
+    };
+    request.trim()
 }
 
 /// Synthetic AgY user injections — the AGY equivalent of Claude Code's
@@ -338,6 +352,23 @@ mod contract_tests {
             empty_or_shape_changed(parsed.saw_malformed),
             UnavailableReason::ShapeChanged
         );
+    }
+
+    #[test]
+    fn agy_user_request_envelope_and_metadata_are_unwrapped() {
+        let content = "<USER_REQUEST>\npost comment to pr\n</USER_REQUEST>\n<ADDITIONAL_METADATA>\nThe current local time is: 2027-01-02T11:09:53Z.\n</ADDITIONAL_METADATA>";
+        let line = serde_json::json!({
+            "source": "USER_EXPLICIT",
+            "type": "USER_INPUT",
+            "status": "DONE",
+            "content": content,
+        })
+        .to_string();
+        let parsed = parse_agy_turns(std::iter::once(line), 10);
+        assert_eq!(parsed.turns.len(), 1);
+        assert_eq!(parsed.turns[0].role, "user");
+        assert_eq!(parsed.turns[0].text, "post comment to pr");
+        assert!(!parsed.saw_malformed);
     }
 
     #[test]

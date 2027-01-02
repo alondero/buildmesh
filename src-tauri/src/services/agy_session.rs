@@ -287,13 +287,7 @@ fn canonical_prompt_text(text: &str) -> String {
 }
 
 fn agy_user_input_accepts_prompt(content: &str, canonical_prompt: &str) -> bool {
-    let request = content
-        .strip_prefix("<USER_REQUEST>\n")
-        .and_then(|rest| {
-            rest.split_once("\n</USER_REQUEST>")
-                .map(|(request, _)| request)
-        })
-        .unwrap_or(content);
+    let request = crate::services::transcript_reader::adapters::agy::agy_user_request(content);
     canonical_prompt_text(request) == canonical_prompt
 }
 
