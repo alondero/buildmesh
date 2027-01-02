@@ -11,6 +11,7 @@ export interface UseAriaMenuOptions {
   closeOnTab?: boolean;
   enabled?: boolean;
   focusOnMount?: boolean;
+  mountWithoutScroll?: boolean;
   itemSelector?: string;
   skipDisabled?: boolean;
   submenuContainsFocus?: () => boolean;
@@ -26,6 +27,7 @@ export function useAriaMenu({
   closeOnTab = true,
   enabled = true,
   focusOnMount = true,
+  mountWithoutScroll = false,
   itemSelector = '[role="menuitem"]',
   skipDisabled = false,
   submenuContainsFocus,
@@ -112,12 +114,12 @@ export function useAriaMenu({
       seed !== undefined && seed >= 0 && seed < (itemCountRef.current ?? root.querySelectorAll<HTMLElement>(itemSelector).length)
         ? seed
         : 0;
-    const first = focusMenuItem(root, start, itemSelector, skipDisabled, 1);
+    const first = focusMenuItem(root, start, itemSelector, skipDisabled, 1, mountWithoutScroll);
     if (first !== null) setActiveIndex(first);
-  }, [enabled, focusOnMount, rootRef, setActiveIndex, itemSelector, skipDisabled]);
+  }, [enabled, focusOnMount, mountWithoutScroll, rootRef, setActiveIndex, itemSelector, skipDisabled]);
 }
 
-function focusMenuItem(root: HTMLElement, index: number, itemSelector: string, skipDisabled: boolean, direction: 1 | -1): number | null {
+function focusMenuItem(root: HTMLElement, index: number, itemSelector: string, skipDisabled: boolean, direction: 1 | -1, preventScroll = false): number | null {
   const all = root.querySelectorAll<HTMLElement>(itemSelector);
   if (all.length === 0) return null;
   for (let step = 0; step < all.length; step += 1) {
@@ -125,7 +127,7 @@ function focusMenuItem(root: HTMLElement, index: number, itemSelector: string, s
     const candidate = all[candidateIndex];
     const disabled = candidate instanceof HTMLButtonElement && candidate.disabled;
     if (skipDisabled && (disabled || candidate.getAttribute('aria-disabled') === 'true')) continue;
-    candidate.focus();
+    candidate.focus({ preventScroll });
     return candidateIndex;
   }
   return null;

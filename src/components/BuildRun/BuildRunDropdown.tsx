@@ -1,14 +1,15 @@
-import { useState, useRef, useId } from 'react';
+import { Fragment, useState, useRef, useId } from 'react';
 import { createPortal } from 'react-dom';
 import { useClickOutside } from '../../hooks/useClickOutside';
 import { useAriaMenu } from '../../hooks/useAriaMenu';
 import { useAnchoredPosition } from '../../hooks/useAnchoredPosition';
 import { dropdownId } from '../../lib/dropdownId';
+import { buildRunActions, type BuildRunMode } from '../../lib/buildRunActions';
 import type { AgentNode } from '../../types/generated/AgentNode';
 
 interface BuildRunDropdownProps {
   node: AgentNode;
-  onBuildRun: (nodeId: number, mode: 'build' | 'run' | 'terminal') => void;
+  onBuildRun: (nodeId: number, mode: BuildRunMode) => void;
   onOpenBrowser?: (nodeId: number) => void;
 }
 
@@ -56,21 +57,6 @@ export function BuildRunDropdown({ node, onBuildRun, onOpenBrowser }: BuildRunDr
   });
 
   useAnchoredPosition(triggerRef, menuRef, isOpen, { align: 'end' });
-
-  const handleBuild = async () => {
-    setIsOpen(false);
-    onBuildRun(node.id, 'build');
-  };
-
-  const handleRun = async () => {
-    setIsOpen(false);
-    onBuildRun(node.id, 'run');
-  };
-
-  const handleTerminal = async () => {
-    setIsOpen(false);
-    onBuildRun(node.id, 'terminal');
-  };
 
   // Issue #814 — stable id for the menu-button disclosure pattern.
   // `useId` gives each `BuildRunDropdown` instance (one per agent node
@@ -141,31 +127,19 @@ export function BuildRunDropdown({ node, onBuildRun, onOpenBrowser }: BuildRunDr
           className="fixed overflow-y-auto bg-bg-overlay border border-border-default rounded-md shadow-md z-[100] animate-scale-in origin-top-right py-1 min-w-[176px]"
           style={{ top: 0, left: 0 }}
         >
-          <button
-            role="menuitem"
-            tabIndex={activeIndex === 0 ? 0 : -1}
-            onClick={handleBuild}
-            className="w-full px-3 py-1.5 text-left text-micro text-text-primary hover:bg-bg-card-hover transition-colors"
-          >
-            {node.use_worktree ? 'Build from worktree' : 'Build'}
-          </button>
-          <button
-            role="menuitem"
-            tabIndex={activeIndex === 1 ? 0 : -1}
-            onClick={handleRun}
-            className="w-full px-3 py-1.5 text-left text-micro text-text-primary hover:bg-bg-card-hover transition-colors"
-          >
-            {node.use_worktree ? 'Run from worktree' : 'Run'}
-          </button>
-          <div className="my-1 border-t border-border-default" />
-          <button
-            role="menuitem"
-            tabIndex={activeIndex === 2 ? 0 : -1}
-            onClick={handleTerminal}
-            className="w-full px-3 py-1.5 text-left text-micro text-text-primary hover:bg-bg-card-hover transition-colors"
-          >
-            {node.use_worktree ? 'Terminal in worktree' : 'Terminal'}
-          </button>
+          {buildRunActions(node).map(({ mode, label }, index) => (
+            <Fragment key={mode}>
+              {mode === 'terminal' && <div className="my-1 border-t border-border-default" />}
+              <button
+                role="menuitem"
+                tabIndex={activeIndex === index ? 0 : -1}
+                onClick={() => { setIsOpen(false); onBuildRun(node.id, mode); }}
+                className="w-full px-3 py-1.5 text-left text-micro text-text-primary hover:bg-bg-card-hover transition-colors"
+              >
+                {label}
+              </button>
+            </Fragment>
+          ))}
           <button
             role="menuitem"
             tabIndex={activeIndex === 3 ? 0 : -1}

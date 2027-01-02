@@ -30,6 +30,7 @@ function Harness({
   initialActiveIndex,
   disabledIndices = [],
   skipDisabled = false,
+  mountWithoutScroll,
 }: {
   onClose: () => void;
   enabled?: boolean;
@@ -37,6 +38,7 @@ function Harness({
   initialActiveIndex?: number;
   disabledIndices?: number[];
   skipDisabled?: boolean;
+  mountWithoutScroll?: boolean;
 }) {
   const rootRef = useRef<HTMLDivElement>(null);
   const [activeIndex, setActiveIndex] = useState(0);
@@ -49,6 +51,7 @@ function Harness({
     onClose,
     enabled,
     skipDisabled,
+    mountWithoutScroll,
     ...(initialActiveIndex === undefined ? {} : { initialActiveIndex }),
   });
   return (
@@ -95,6 +98,16 @@ describe('useAriaMenu — WAI-ARIA keyboard contract', () => {
   it('falls back to the first item when initialActiveIndex is out of range', () => {
     render(<Harness onClose={() => {}} itemCount={3} initialActiveIndex={7} />);
     expect(document.activeElement).toBe(screen.getByTestId('item-0'));
+  });
+
+  it('a menu that is not placed yet takes the focus without scrolling the menu it opens from', () => {
+    const focus = vi.spyOn(HTMLElement.prototype, 'focus');
+    render(<Harness onClose={vi.fn()} mountWithoutScroll />);
+    expect(document.activeElement).toBe(screen.getByTestId('item-0'));
+    expect(focus).toHaveBeenLastCalledWith({ preventScroll: true });
+    fireEvent.keyDown(document.activeElement!, { key: 'ArrowDown' });
+    expect(focus).toHaveBeenLastCalledWith({ preventScroll: false });
+    focus.mockRestore();
   });
 
   it('skips native-disabled items for initial focus and keyboard navigation', () => {

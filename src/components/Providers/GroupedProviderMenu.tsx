@@ -152,6 +152,7 @@ export function GroupedProviderMenu({
     onClose: () => onClose?.(),
     closeOnTab,
     focusOnMount: searchRef === undefined && initialQuery === '',
+    mountWithoutScroll: true,
   });
 
   const appliedInitialConfigurationRef = useRef<string | undefined>(undefined);

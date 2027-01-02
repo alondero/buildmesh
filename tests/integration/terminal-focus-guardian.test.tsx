@@ -704,7 +704,7 @@ describe('keyboard focus after closing the active node', () => {
 
   it.each([
     ['its close button', () => within(card(2)!).getByRole('button', { name: 'Close agent node' })],
-    ['another control of its card', () => within(card(2)!).getByRole('button', { name: 'Maximize agent node' })],
+    ['another control of its card', () => within(card(2)!).getByRole('button', { name: 'Agent node actions' })],
     ['its sidebar row', () => document.querySelector<HTMLElement>('[data-session-id="2"]')!],
   ])('moves from %s to the terminal of the neighbour', async (_name, focused) => {
     await clickClose(2);

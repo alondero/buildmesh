@@ -29,6 +29,13 @@ the font instead of the glyphs around it. The design rule is in
 [DESIGN.md node card chrome](../../DESIGN.md#node-card-chrome); this is the
 implementation contract behind it.
 
+The title bar has one DOM structure at every width: the identity, the status
+group and the actions. `HEADER_TIER_BREAKPOINTS` decides whether the status group
+wraps to a second line and which actions are in the `⋮` menu. Remounting the
+status group would close the pull request menu and drop its merge error, so only
+its classes change. `AgentReviewButton` stays mounted while its button is in the
+menu, because its dialog outlives the menu; the menu opens it through a `ref`.
+
 The Review glyph reuses the Probe's `CircuitsIcon`
 ([`probeIcons`](../../src/components/Probe/probeIcons.tsx)), which the
 Probe rail renders at 16px. The family stroke of 1.75 viewBox units paints

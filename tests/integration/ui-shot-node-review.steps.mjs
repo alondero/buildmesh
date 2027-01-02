@@ -61,8 +61,10 @@ export default async function ({ page, mock }) {
   await mock.emit('circuit-run-updated', { run_id: 91, state: 'paused' });
   await expect(overviewTab).toHaveText('Paused · 2/5');
   // At a narrow card, the review button drops its text and the tab strip stays inside the card.
-  await card.evaluate(el => { el.style.width = '260px'; el.style.flex = 'none'; });
+  await card.evaluate(el => { el.style.width = '400px'; el.style.flex = 'none'; });
   await expect(review).toHaveText('');
+  await card.evaluate(el => { el.style.width = '260px'; });
+  await expect(review).toHaveCount(0);
   const longName = 'ParserReview'.repeat(10);
   await mock.on('list_circuit_agent_ownerships', [{ ...ownership, circuit_name: longName, state: 'paused' }]);
   await mock.on('circuit_run_overview', { ...overview, circuit_name: longName, run: { ...overview.run, state: 'paused' } });

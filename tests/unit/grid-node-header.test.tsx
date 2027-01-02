@@ -773,7 +773,7 @@ describe('GridNodeHeader resume affordance', () => {
     expect(glyph?.getAttribute('width')).toBe('12');
     expect(glyph?.getAttribute('height')).toBe('12');
     expect(glyph?.getAttribute('aria-hidden')).toBe('true');
-    expect(control.textContent).toBe('');
+    expect(control.textContent).toBe('Resume');
     expect(screen.getByRole('button', { name: 'Resume agent' })).toBeTruthy();
   });
 

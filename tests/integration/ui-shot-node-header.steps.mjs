@@ -6,6 +6,16 @@ import { ELEMENT_VISIBLE_TIMEOUT_MS } from '../../scripts/ui-shot-budgets.mjs';
 
 const TITLE_BAR_GLYPH_SIZE = 12;
 
+async function resizeCard(header, width) {
+  await header.evaluate((el, size) => {
+    const card = el.parentElement;
+    if (!card) throw new Error('header has no parent card');
+    card.style.width = `${size}px`;
+    card.style.maxWidth = `${size}px`;
+    card.style.minWidth = `${size}px`;
+  }, width);
+}
+
 async function measureTitleBarGlyphs(header) {
   const boxes = await header.evaluate((el) => {
     const boxOf = (selector) => {
@@ -45,13 +55,7 @@ export default async function ({ page }) {
   await page.locator('#mesh-item-name-1').click();
   const header = page.getByTestId('grid-node-header').first();
   await header.waitFor({ state: 'visible' });
-  await header.evaluate((el) => {
-    const card = el.parentElement;
-    if (!card) throw new Error('header has no parent card');
-    card.style.width = '700px';
-    card.style.maxWidth = '700px';
-    card.style.minWidth = '700px';
-  });
+  await resizeCard(header, 700);
   await page.waitForFunction(() => {
     const root = document.querySelector('[data-testid="grid-node-header"]');
     const review = root?.querySelector('[aria-label="Start review or circuit"]');
@@ -59,18 +63,19 @@ export default async function ({ page }) {
   }, null, { timeout: ELEMENT_VISIBLE_TIMEOUT_MS });
   const labelledGlyphs = await measureTitleBarGlyphs(header);
   console.log(`[node-header] labelled tier glyphs: ${JSON.stringify(labelledGlyphs)}`);
-  await header.evaluate((el) => {
-    const card = el.parentElement;
-    if (!card) throw new Error('header has no parent card');
-    card.style.width = '240px';
-    card.style.maxWidth = '240px';
-    card.style.minWidth = '240px';
-  });
+  await resizeCard(header, 400);
   await page.waitForFunction(() => {
     const root = document.querySelector('[data-testid="grid-node-header"]');
-    const pr = root?.querySelector('[data-testid="pr-pill-trigger"]');
-    return Boolean(pr) && !pr.textContent.includes('PR #');
-  });
+    const review = root?.querySelector('[aria-label="Start review or circuit"]');
+    return Boolean(review) && !review.textContent;
+  }, null, { timeout: ELEMENT_VISIBLE_TIMEOUT_MS });
+  const compactGlyphs = await measureTitleBarGlyphs(header);
+  console.log(`[node-header] icon-only tier glyphs: ${JSON.stringify(compactGlyphs)}`);
+  await resizeCard(header, 240);
+  await page.waitForFunction(() => {
+    const root = document.querySelector('[data-testid="grid-node-header"]');
+    return Boolean(root) && !root.querySelector('[aria-label="Maximize agent node"]');
+  }, null, { timeout: ELEMENT_VISIBLE_TIMEOUT_MS });
 
   const metrics = await header.evaluate((el) => {
     const card = el.parentElement;
@@ -100,7 +105,7 @@ export default async function ({ page }) {
   if (metrics.headerWidth > metrics.cardWidth) {
     throw new Error(`header ${metrics.headerWidth}px is wider than the 240px card`);
   }
-  if (metrics.titleWidth <= 8) {
+  if (metrics.titleWidth < 60) {
     throw new Error(`node title crushed to ${metrics.titleWidth}px at 240px`);
   }
   if (metrics.overflowing) {
@@ -109,13 +114,10 @@ export default async function ({ page }) {
   if (metrics.lastLabel !== 'Close agent node') {
     throw new Error(`trailing control is ${metrics.lastLabel}, expected Close agent node`);
   }
-  if (metrics.prText.includes('PR #')) {
-    throw new Error(`full PR number label still rendered at 240px: ${metrics.prText}`);
+  if (!metrics.prText.includes('PR #')) {
+    throw new Error(`the second line at 240px names no PR: ${metrics.prText}`);
   }
   if (!metrics.closeIsSvg) {
     throw new Error('close control is not an SVG icon');
   }
-
-  const compactGlyphs = await measureTitleBarGlyphs(header);
-  console.log(`[node-header] icon-only tier glyphs: ${JSON.stringify(compactGlyphs)}`);
 }

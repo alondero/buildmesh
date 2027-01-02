@@ -1,4 +1,4 @@
-import { useEffect, useId, useMemo, useRef, useState } from 'react';
+import { useEffect, useId, useImperativeHandle, useMemo, useRef, useState, type Ref } from 'react';
 import { useAgentNodeStore } from '../../stores/agentNodeStore';
 import { enterMesh, revealRun } from '../../lib/navigation';
 import { cancelCircuitRun, isAgentRunning, listCircuits, triggerCircuitFromNode } from '../../lib/tauri';
@@ -22,8 +22,20 @@ const reviewOption = (provider: SpawnOption): SpawnOption => blocksReviewCircuit
 
 const reviewFieldClass = 'mt-1 block min-h-8 rounded-md border border-border-default bg-bg-input px-3 py-1.5 text-label text-text-primary focus:border-accent-cyan focus:outline-none';
 
+export interface AgentReviewHandle {
+  open: () => void;
+}
+
+interface AgentReviewButtonProps {
+  node: AgentNode;
+  providerList: SpawnOption[];
+  label?: string;
+  inMenu?: boolean;
+  ref?: Ref<AgentReviewHandle>;
+}
+
 /** `label` is visible text beside the icon; the accessible name stays fixed. */
-export function AgentReviewButton({ node, providerList, label }: { node: AgentNode; providerList: SpawnOption[]; label?: string }) {
+export function AgentReviewButton({ node, providerList, label, inMenu = false, ref }: AgentReviewButtonProps) {
   const [openMode, setOpenMode] = useState<'form' | 'unavailable' | null>(null);
   const [rounds, setRounds] = useState(3);
   const [busy, setBusy] = useState(false);
@@ -155,28 +167,32 @@ export function AgentReviewButton({ node, providerList, label }: { node: AgentNo
     }
   }
 
+  function openDialog() {
+    if (unavailable) {
+      setOpenMode('unavailable');
+      return;
+    }
+    setReviewerProvider('');
+    setReviewerLoginId(undefined);
+    setOpenMode('form');
+  }
+
+  useImperativeHandle(ref, () => ({ open: openDialog }));
+
   return <>
     {/* The violet text step is the text-safe one (issue #2737): the label
         lands on a Mesh-tinted node header, where the graphic accent measures
         3.94:1 on the audited Mesh and 3.45:1 at worst. The icon inherits the
         same colour, so the control still reads as the violet agent action. */}
-    <button type="button"
+    {!inMenu && <button type="button"
       aria-label={unavailable ? 'Review unavailable — explain why' : 'Start review or circuit'}
       title={unavailable ? unavailableReason : 'Start review or circuit'}
       aria-disabled={unavailable || undefined}
       aria-describedby={unavailable ? reasonId : undefined}
-      onClick={() => {
-        if (unavailable) {
-          setOpenMode('unavailable');
-          return;
-        }
-        setReviewerProvider('');
-        setReviewerLoginId(undefined);
-        setOpenMode('form');
-      }}
+      onClick={openDialog}
       className={`inline-flex h-6 min-w-6 items-center justify-center gap-1 rounded-md text-accent-violet-strong hover:bg-accent-violet/15 aria-disabled:opacity-40 ${label ? 'px-1.5 text-label font-medium' : 'p-1'}`}
-    ><CircuitsIcon className="h-3 w-3 shrink-0" strokeWidth={2} />{label}</button>
-    {unavailable && openMode === null && <span id={reasonId} className="sr-only">{unavailableReason}</span>}
+    ><CircuitsIcon className="h-3 w-3 shrink-0" strokeWidth={2} />{label}</button>}
+    {!inMenu && unavailable && openMode === null && <span id={reasonId} className="sr-only">{unavailableReason}</span>}
     {open && (
       <Modal onClose={close} defaultFocusRef={openMode === 'unavailable' ? changesRef : workflowRef} labelledBy={titleId}
         describedBy={openMode === 'unavailable' ? reasonId : undefined} maxWidth="max-w-2xl"

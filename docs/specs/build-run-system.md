@@ -77,7 +77,7 @@ The Build/Run system allows users to execute build and run commands directly fro
 ### Frontend (`src/components/BuildRun/`, `src/components/Terminal/BuildRunTerminal.tsx`)
 
 **BuildRunDropdown:**
-- Single dropdown button in `GridNodeHeader` (before close button)
+- Single dropdown button in `GridNodeHeader` (before close button); below 380px the same actions are in the header's `⋮` menu
 - Options: "Build from worktree", "Run from worktree"
 - Calls `onBuildRun(nodeId, mode)` callback on Build/Run selection
 
