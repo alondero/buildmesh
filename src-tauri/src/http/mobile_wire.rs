@@ -539,6 +539,36 @@ fn node_uplinks() -> [crate::services::node_uplink::NodeUplink; 2] {
     [working, none]
 }
 
+fn uplink_commands() -> crate::agent::command_catalog::HarnessCommands {
+    use crate::agent::command_catalog::{
+        HarnessCommand, HarnessCommandKind, HarnessCommandOrigin, HarnessCommands,
+    };
+    HarnessCommands {
+        commands: vec![
+            HarnessCommand {
+                name: "ship".to_string(),
+                insert: "/ship".to_string(),
+                description: Some("Ship it".to_string()),
+                arguments: Some("<env>".to_string()),
+                aliases: vec!["release".to_string()],
+                kind: HarnessCommandKind::Skill,
+                origin: HarnessCommandOrigin::Project,
+            },
+            HarnessCommand {
+                name: "compact".to_string(),
+                insert: "/compact".to_string(),
+                description: None,
+                arguments: None,
+                aliases: Vec::new(),
+                kind: HarnessCommandKind::Command,
+                origin: HarnessCommandOrigin::BuiltIn,
+            },
+        ],
+        reported: true,
+        menu_keys: "/".to_string(),
+    }
+}
+
 fn room_messages() -> Vec<crate::models::RoomMessage> {
     use crate::models::{
         RoomEvent, RoomMessage, RoomMessageKind, RoomPullRequest, RoomPullRequestState,
@@ -899,6 +929,7 @@ fn fixtures() -> Vec<Fixture> {
         fixture("node_glance_unsupported", &node_glances()[1]),
         fixture("node_uplink", &node_uplinks()[0]),
         fixture("node_uplink_none", &node_uplinks()[1]),
+        fixture("uplink_commands", &uplink_commands()),
         fixture("issues_feed", &issues_feed()),
         fixture("pulls_feed", &pulls_feed()),
         fixture("pulls_feed_empty", &pulls_feed_empty()),

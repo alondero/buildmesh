@@ -26,6 +26,11 @@ export default async function ({ page }) {
     const replies = {
       '/api/meshes': [mesh], '/api/nodes': [node, kimi], '/api/providers': [provider('claude', 'projected'), provider('kimi', 'none')],
       '/api/circuit-runs': [], '/api/nodes/7/uplink/files': ['src/auth/redirect.ts', 'src/auth/redirect.test.ts'],
+      '/api/nodes/7/uplink/commands': { reported: true, menu_keys: '/', commands: [
+        { name: 'ship', insert: '/ship', description: 'Build, tag and publish this repository', arguments: '<env>', aliases: [], kind: 'skill', origin: 'project' },
+        { name: 'docs', insert: '/docs', description: 'Write or update a document', arguments: null, aliases: [], kind: 'skill', origin: 'personal' },
+        { name: 'compact', insert: '/compact', description: 'Shorten the conversation', arguments: null, aliases: [], kind: 'command', origin: 'built_in' },
+      ] },
     };
     if (path === '/api/session' || path === '/api/ws-ticket') return route.fulfill({ status: 204 });
     if (path === '/api/nodes/7/uplink') return route.fulfill({ json: {
@@ -77,6 +82,25 @@ export default async function ({ page }) {
   await page.getByRole('button', { name: /^Stop/ }).click();
   await expect.poll(() => keys).toEqual(['\x1b']);
 
+  await page.getByRole('button', { name: 'Commands and skills' }).click();
+  await expect(page.getByText('This project')).toBeVisible();
+  for (const button of await page.getByRole('list', { name: 'Commands and skills' }).getByRole('button').all()) {
+    expect((await button.boundingBox()).height).toBeGreaterThanOrEqual(44);
+  }
+  await page.screenshot({ path: '.tmp/mobile-uplink-commands.png' });
+  await page.getByRole('button', { name: /^\/ship/ }).click();
+  await expect(message).toHaveValue('/ship ');
+  await message.fill('/model');
+  await page.getByRole('button', { name: 'Send', exact: true }).click();
+  const close = page.getByRole('button', { name: 'Close the terminal panel' });
+  await expect(close).toBeVisible();
+  await expect(page.locator('.uplink-terminal .xterm')).toBeVisible();
+  await expect(page.getByTestId('quick-keys')).toBeVisible();
+  expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
+  await page.screenshot({ path: '.tmp/mobile-uplink-terminal.png' });
+  await close.click();
+  await expect(page.locator('.uplink-terminal')).toHaveCount(0);
+
   sync = 'behind';
   node.status = 'awaiting_input';
   node.lifecycle = { session_id: 7, provider: 'claude', kind: 'permission_requested', status: 'awaiting_input', message: 'Run npm install?', provider_event: null, provider_session_id: null, completion_reason: null, transcript_path: null, timestamp: new Date().toISOString(), signal_health: 'ok', semantic_turn: null };
@@ -109,6 +133,6 @@ export default async function ({ page }) {
   await expect(message).toHaveCount(0);
   await page.getByRole('button', { name: 'Back' }).click();
   await expect(message).toHaveValue('');
-  expect(sent.map(prompt => prompt.text)).toEqual(['Check @src/auth/redirect.ts', 'Postgres']);
+  expect(sent.map(prompt => prompt.text)).toEqual(['Check @src/auth/redirect.ts', '/model', 'Postgres']);
   console.log('PASS: a projected agent opens in the Uplink, a terminal-only agent does not, and Terminal is one tap away.');
 }

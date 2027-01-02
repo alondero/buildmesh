@@ -1,5 +1,6 @@
 import { lazy, memo, Suspense, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { useNodeUplink } from '../../hooks/useNodeUplink';
+import { useUplinkPanel } from '../../hooks/useUplinkPanel';
 import { formatError } from '../../lib/errorUtils';
 import { focusNode } from '../../lib/navigation';
 import { getNodeWorkingPath } from '../../lib/paths';
@@ -91,6 +92,15 @@ export default function UplinkPane({ node, visible, takeFocus, focusRequest, onT
     if (waiting.length === 0 && pending.length > 0) updateComposer(node.id, { pending: [] });
   });
 
+  const panelOpen = useUplinkPanel(node.id, entries, uplink !== null) !== undefined;
+  const panelWasOpen = useRef(false);
+  useEffect(() => {
+    const focused = document.activeElement;
+    const free = !focused || focused === document.body || focused.closest('.xterm') !== null;
+    if (panelWasOpen.current && !panelOpen && takeFocus && free) composer.current?.focus();
+    panelWasOpen.current = panelOpen;
+  }, [panelOpen, takeFocus]);
+
   const request = nodeInputRequest(node);
   const path = getNodeWorkingPath(node);
   const source = useMemo(() => ({ id: node.id, meshId: node.mesh_id, path }), [node.id, node.mesh_id, path]);
@@ -135,7 +145,7 @@ export default function UplinkPane({ node, visible, takeFocus, focusRequest, onT
   const empty = entries.length === 0 && waiting.length === 0;
 
   return <section aria-label={`Uplink to ${node.name}`} data-node-id={node.id} data-testid="uplink-pane"
-    className="absolute inset-0 z-0 flex min-h-0 flex-col bg-bg-base">
+    className={`${panelOpen ? 'relative order-first flex-1' : 'absolute inset-0'} z-0 flex min-h-0 flex-col bg-bg-base`}>
     {notice && <div role="status" className="flex shrink-0 flex-wrap items-center gap-2 border-b border-status-warning/30 bg-status-warning/15 px-3 py-1 text-meta text-text-primary">
       <span className="min-w-0 flex-1">{notice}</span>
       <button type="button" onClick={onTerminal} className="min-h-6 rounded-md border border-status-warning/40 bg-bg-card px-2 font-medium hover:bg-bg-card-hover">Switch to Terminal</button>

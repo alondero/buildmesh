@@ -320,6 +320,41 @@ fn rank_files(files: Vec<String>, query: &str) -> Vec<String> {
         .collect()
 }
 
+pub fn commands_blocking(
+    node_id: i64,
+) -> Result<crate::agent::command_catalog::HarnessCommands, Unavailable> {
+    let node = ReadOutcome::absent_or_unavailable(crate::db::get_agent_node_by_id(node_id))
+        .into_result()?;
+    let mesh = ReadOutcome::absent_or_unavailable(crate::db::get_mesh_by_id(node.mesh_id))
+        .into_result()?;
+    let adapter = crate::agent::provider::resolve_node_provider(&node).adapter();
+    let plan = node
+        .launch_configuration
+        .as_ref()
+        .and_then(|configuration| configuration.resolved.as_ref());
+    let profile = plan
+        .map(|plan| plan.harness.clone())
+        .or_else(|| crate::preferences::resolved_harness_profile(&node.provider));
+    let folder = crate::env::node_working_path(&node).host_path;
+    Ok(crate::agent::command_catalog::discover(
+        adapter,
+        &crate::agent::command_catalog::CommandTarget {
+            folder: std::path::Path::new(&folder),
+            executable: profile
+                .as_ref()
+                .and_then(|profile| profile.executable.as_deref()),
+            runtime: node.env,
+            wsl_distro: profile
+                .as_ref()
+                .and_then(|profile| profile.wsl_distro.as_deref()),
+            login_home: plan
+                .and_then(|plan| plan.harness_login.as_ref())
+                .map(|login| login.home.as_str()),
+            may_run_harness: !mesh.sandbox,
+        },
+    ))
+}
+
 #[derive(Debug, PartialEq, Eq)]
 pub enum SendError {
     Invalid(String),

@@ -1,7 +1,7 @@
 import { useCallback } from 'react';
 import { formatError } from '../lib/errorUtils';
-import { lastPromptKey } from '../lib/uplink';
-import { readUplinkComposer, useUplinkStore } from '../stores/uplinkStore';
+import { PANEL_WARNING, holdsUnsentText, lastPromptKey, showsInTerminal } from '../lib/uplink';
+import { newPanel, readUplinkComposer, useUplinkStore } from '../stores/uplinkStore';
 import type { UplinkDelivery } from '../types/generated/UplinkDelivery';
 import type { UplinkEntry } from '../types/generated/UplinkEntry';
 
@@ -22,20 +22,33 @@ export function useUplinkSend(
     const now = readUplinkComposer(nodeId);
     const text = now.draft.trim();
     if (!text || now.sending) return;
+    const { panels, commands, showPanel, warnPanel, hidePanel } = useUplinkStore.getState();
+    const panel = panels[nodeId];
+    if (panel && !panel.warned) {
+      warnPanel(nodeId);
+      update(nodeId, { error: PANEL_WARNING });
+      return;
+    }
+    const inTerminal = showsInTerminal(text, commands[nodeId]?.commands ?? []);
     const key = now.key ?? newKey();
     const others = () => readUplinkComposer(nodeId).pending.filter(prompt => prompt.key !== key);
     const sent = { key, text, state: 'sending' as const, after: lastPromptKey(entries), sentAt: Date.now() };
-    update(nodeId, { sending: true, error: '', key, pending: [...others(), sent] });
+    update(nodeId, { sending: true, error: '', key, pending: inTerminal ? others() : [...others(), sent] });
+    if (inTerminal) showPanel(nodeId, newPanel(nodeId, text, entries));
     try {
       const state = await deliver(nodeId, key, text);
       const draft = readUplinkComposer(nodeId).draft;
       update(nodeId, {
         sending: false, key: null, draft: draft.trim() === text ? '' : draft,
-        pending: [...others(), { ...sent, state, sentAt: Date.now() }],
+        pending: inTerminal ? others() : [...others(), { ...sent, state, sentAt: Date.now() }],
       });
+      if (panel && !inTerminal) hidePanel(nodeId);
       onSent();
     } catch (error) {
-      update(nodeId, { sending: false, error: formatError(error), pending: others() });
+      const reason = formatError(error);
+      update(nodeId, { sending: false, error: reason, pending: others() });
+      if (holdsUnsentText(reason)) showPanel(nodeId, { ...newPanel(nodeId, null, entries), warned: true });
+      else if (inTerminal && !panel) hidePanel(nodeId);
       onError?.(error);
     }
   }, [nodeId, entries, deliver, onSent, onError]);

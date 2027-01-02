@@ -54,7 +54,8 @@
         "--ignore-user-config",
         "--ephemeral",
         "--skip-git-repo-check",
-        "--color"
+        "--color",
+        "app-server"
       ]
     },
     "opencode2": {

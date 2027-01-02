@@ -1,3 +1,5 @@
+import type { HarnessCommand } from '../types/generated/HarnessCommand';
+import type { HarnessCommandOrigin } from '../types/generated/HarnessCommandOrigin';
 import type { NodeUplink } from '../types/generated/NodeUplink';
 import type { UplinkDelivery } from '../types/generated/UplinkDelivery';
 import type { UplinkEntry } from '../types/generated/UplinkEntry';
@@ -207,3 +209,68 @@ export function insertAt(text: string, start: number, end: number, insert: strin
   const head = text.slice(0, start) + insert + gap;
   return { text: head + after, caret: head.length + (gap ? 0 : 1) };
 }
+
+export interface CommandMention { start: number; query: string; skillsOnly: boolean; opening: boolean }
+
+export function commandMentionAt(text: string, caret: number): CommandMention | null {
+  const match = /(?:^|\s)([/$])([^\s/$]*)$/.exec(text.slice(0, caret));
+  if (!match || (match[1] === '$' && /^\d/.test(match[2]))) return null;
+  const start = caret - match[2].length - 1;
+  const opening = text.slice(0, start).trim() === '';
+  return { start, query: match[2], skillsOnly: match[1] === '$' || !opening, opening };
+}
+
+export const ORIGIN_LABEL: Record<HarnessCommandOrigin, string> = {
+  project: 'This project', personal: 'Yours', built_in: 'Built in',
+};
+
+function matchRank(command: HarnessCommand, query: string): number {
+  const names = [command.name, ...command.aliases].map(name => name.toLowerCase());
+  if (names.includes(query)) return 0;
+  if (names.some(name => name.startsWith(query))) return 1;
+  if (names.some(name => name.split(/[-_:.]/).some(word => word.startsWith(query)))) return 2;
+  if (names.some(name => name.includes(query))) return 3;
+  return query.length > 2 && command.description?.toLowerCase().includes(query) ? 4 : -1;
+}
+
+export function matchingCommands(commands: readonly HarnessCommand[], mention: CommandMention): HarnessCommand[] {
+  const offered = mention.skillsOnly ? commands.filter(command => command.kind === 'skill') : commands;
+  const query = mention.query.toLowerCase();
+  if (!query) return [...offered];
+  return offered.map(command => ({ command, rank: matchRank(command, query) }))
+    .filter(({ rank }) => rank >= 0)
+    .sort((a, b) => a.rank - b.rank)
+    .map(({ command }) => command);
+}
+
+export function isCloseMatch(command: HarnessCommand, mention: CommandMention): boolean {
+  return matchRank(command, mention.query.toLowerCase()) <= 2;
+}
+
+function openingCommand(text: string, commands: readonly HarnessCommand[]): { word: string; command: HarnessCommand | null } | null {
+  const word = /^\s*([/$][A-Za-z][\w:.-]*)(?=\s|$)/.exec(text)?.[1];
+  if (!word) return null;
+  const command = commands.find(({ insert, aliases }) => insert === word || aliases.some(alias => word === insert[0] + alias)) ?? null;
+  return { word, command };
+}
+
+export function showsInTerminal(text: string, commands: readonly HarnessCommand[]): boolean {
+  const opening = openingCommand(text, commands);
+  if (!opening?.word.startsWith('/')) return false;
+  return opening.command === null || opening.command.origin === 'built_in';
+}
+
+export function commandHint(text: string, commands: readonly HarnessCommand[]): string | null {
+  const opening = openingCommand(text, commands);
+  if (!opening?.command?.arguments || text.trim() !== opening.word || !/\s$/.test(text)) return null;
+  return `${opening.word} ${opening.command.arguments}`;
+}
+
+export function promptsSince(entries: readonly UplinkEntry[], after: string | null): number {
+  const at = after === null ? -1 : entries.findIndex(entry => entry.key === after);
+  return entries.slice(at + 1).filter(entry => entry.type === 'prompt').length;
+}
+
+export const holdsUnsentText = (error: string) => error.includes('may hold unsent text');
+
+export const PANEL_WARNING = 'The terminal may be waiting for a choice. Send again to send this anyway.';

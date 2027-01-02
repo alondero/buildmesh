@@ -313,6 +313,16 @@ pub async fn find_uplink_files(node_id: i64, query: String) -> Result<Vec<String
 }
 
 #[command]
+pub async fn get_uplink_commands(
+    node_id: i64,
+) -> Result<crate::agent::command_catalog::HarnessCommands, String> {
+    crate::commands::run_blocking("get_uplink_commands", move || {
+        crate::services::node_uplink::commands_blocking(node_id).map_err(|error| error.to_string())
+    })
+    .await
+}
+
+#[command]
 pub async fn send_uplink_prompt(
     node_id: i64,
     key: String,

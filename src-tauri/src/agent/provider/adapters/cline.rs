@@ -428,6 +428,17 @@ impl AgentProvider for ClineAdapter {
         }
     }
 
+    fn command_folders(&self) -> &'static [crate::agent::command_catalog::CommandFolder] {
+        use crate::agent::command_catalog::CommandFolder;
+        &[
+            CommandFolder::ProjectSkills(".cline/skills"),
+            CommandFolder::ProjectSkills(".claude/skills"),
+            CommandFolder::ProjectSkills(".agents/skills"),
+            CommandFolder::HomeSkills(".cline/skills"),
+            CommandFolder::HomeSkills(".agents/skills"),
+        ]
+    }
+
     fn spawn_recipe(&self, platform: Platform, _env_type: EnvType) -> SpawnRecipe {
         SpawnRecipe {
             binary: "cline",

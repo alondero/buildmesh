@@ -293,6 +293,7 @@ pub fn run() {
             commands::agent_node::get_node_glance,
             commands::agent_node::get_node_uplink,
             commands::agent_node::find_uplink_files,
+            commands::agent_node::get_uplink_commands,
             commands::agent_node::send_uplink_prompt,
             commands::agent_node::get_node_run_record,
             commands::agent_node::reopen_agent_node,

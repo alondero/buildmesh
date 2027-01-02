@@ -124,3 +124,5 @@ Use the next numeric filename and include:
 - [0088: Agent windows open on a second Windows desktop](0088-agent-windows-open-on-a-second-desktop.md)
 
 - [0089: The Uplink projects the transcript and never replaces the terminal](0089-uplink-projects-the-transcript.md)
+
+- [0090: Uplink commands come from the agent's CLI](0090-uplink-commands-come-from-the-cli.md)

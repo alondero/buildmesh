@@ -28,6 +28,8 @@ import { useCircuitRunOverview } from '../Circuits/useCircuitRunOverview';
 import { overviewNeedsYou } from '../Circuits/runOverviewModel';
 import { overviewTabStatus } from './overviewTabStatus';
 import { openAgentNode } from '../../lib/focusAgentNode';
+import { useUplinkStore } from '../../stores/uplinkStore';
+import { UplinkTerminalBar } from '../Uplink/UplinkTerminalBar';
 import { nodeIdentity } from '../../lib/nodeIdentity';
 
 // Keep the utility terminal's second xterm registry out of the initial bundle.
@@ -170,6 +172,8 @@ function NodeCardView({ nodeId, memberIds: memberIdsProp, isActive, onActivate, 
   const nodeError = useAgentNodeStore((s) => s.nodeErrors[selectedId]);
   const nodeView = useNodeView(node);
   const showingUplink = nodeView.view === 'uplink' && !taskRequested;
+  const openPanel = useUplinkStore(s => s.panels[node?.id ?? selectedId]);
+  const uplinkPanel = showingUplink ? openPanel : undefined;
   const pendingSetupChanges = usePendingMeshSetupChanges(node?.mesh_id, selectedId);
   useEffect(() => {
     if (dismissedOverlayKey !== null && (!node || !isOverlayStatus(node.status))) {
@@ -337,9 +341,10 @@ function NodeCardView({ nodeId, memberIds: memberIdsProp, isActive, onActivate, 
           </Suspense>
         ) : (
           <>
-            <div className={showingUplink ? 'invisible contents' : 'contents'}>
-              <AgentTerminal key={node.id} nodeId={node.id} provider={node.provider} focusOnAttach={focusOnAttach && !showingUplink}
-                focusRequest={showingUplink ? 0 : focusRequest?.sequence ?? 0} focusRequestTarget={focusRequest?.target ?? null} terminalVisible={terminalVisible && !showingUplink} />
+            <div style={uplinkPanel && { height: '45%' }} className={uplinkPanel ? 'flex shrink-0 flex-col overflow-hidden border-t border-border-default' : showingUplink ? 'invisible contents' : 'contents'}>
+              {uplinkPanel && <UplinkTerminalBar nodeId={node.id} panel={uplinkPanel} />}
+              <div className={uplinkPanel ? 'relative min-h-0 flex-1' : 'contents'}><AgentTerminal key={node.id} nodeId={node.id} provider={node.provider} focusOnAttach={focusOnAttach && !showingUplink}
+                focusRequest={showingUplink ? 0 : focusRequest?.sequence ?? 0} focusRequestTarget={focusRequest?.target ?? null} terminalVisible={terminalVisible && (!showingUplink || uplinkPanel !== undefined)} /></div>
             </div>
             {showingUplink && (
               <Suspense fallback={<span className="absolute inset-0 z-0 bg-bg-base p-3 text-meta text-text-muted">Opening…</span>}>

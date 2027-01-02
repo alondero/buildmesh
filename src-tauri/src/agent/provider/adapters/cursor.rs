@@ -258,6 +258,20 @@ impl AgentProvider for CursorAdapter {
         }
     }
 
+    fn command_folders(&self) -> &'static [crate::agent::command_catalog::CommandFolder] {
+        use crate::agent::command_catalog::CommandFolder;
+        &[
+            CommandFolder::ProjectCommands(".cursor/commands"),
+            CommandFolder::ProjectSkills(".cursor/skills"),
+            CommandFolder::ProjectSkills(".agents/skills"),
+            CommandFolder::ProjectSkills(".claude/skills"),
+            CommandFolder::HomeCommands(".cursor/commands"),
+            CommandFolder::HomeSkills(".cursor/skills"),
+            CommandFolder::HomeSkills(".agents/skills"),
+            CommandFolder::HomeSkills(".claude/skills"),
+        ]
+    }
+
     fn spawn_recipe(&self, platform: Platform, _env_type: EnvType) -> SpawnRecipe {
         // Issue #2151: bare — no approval flags. The effective permission
         // mode contributes `--force` via `permission_args` in

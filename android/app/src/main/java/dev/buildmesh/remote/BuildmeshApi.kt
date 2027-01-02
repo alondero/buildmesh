@@ -275,6 +275,9 @@ class BuildmeshApi(
     override suspend fun uplinkFiles(nodeId: Long, query: String): List<String> =
         uplinkFiles(get("/api/nodes/$nodeId/uplink/files${query("q" to query)}"))
 
+    override suspend fun uplinkCommands(nodeId: Long): HarnessCommands =
+        harnessCommands(get("/api/nodes/$nodeId/uplink/commands"))
+
     fun close() {
         http.dispatcher.cancelAll()
         // Conscrypt can write TLS close_notify while evicting pooled sockets.

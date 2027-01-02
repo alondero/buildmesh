@@ -55,6 +55,19 @@ pub async fn files(req: &ParsedRequest) -> Response {
     }
 }
 
+pub async fn commands(req: &ParsedRequest) -> Response {
+    let node_id = req.id0();
+    match crate::commands::run_blocking_typed::<_, Unavailable, _>(
+        "http_uplink_commands",
+        move || node_uplink::commands_blocking(node_id),
+    )
+    .await
+    {
+        Ok(commands) => serialized_or_500("200 OK", &commands),
+        Err(failure) => read_response(&failure, "Node not found"),
+    }
+}
+
 pub async fn prompt(req: &ParsedRequest) -> Response {
     let request: UplinkPrompt = match serde_json::from_slice(&req.body) {
         Ok(request) => request,

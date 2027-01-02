@@ -212,6 +212,7 @@ enum Handler {
     NodeUplink,
     NodeUplinkPrompt,
     NodeUplinkFiles,
+    NodeUplinkCommands,
     PrCreate,
     PrSource,
     PrMerge,
@@ -523,6 +524,16 @@ const ROUTES: &[Route] = &[
         scope: RouteScope::Admin,
         body: BodyPolicy::None,
         handler: Handler::NodeUplinkFiles,
+    },
+    Route {
+        method: "GET",
+        m: RouteMatch::OneId {
+            prefix: "/api/nodes/",
+            suffix: "/uplink/commands",
+        },
+        scope: RouteScope::Admin,
+        body: BodyPolicy::None,
+        handler: Handler::NodeUplinkCommands,
     },
     Route {
         method: "POST",
@@ -1175,6 +1186,7 @@ async fn run_handler(
         Handler::NodeUplink => Http(routes::uplink::read(req).await),
         Handler::NodeUplinkPrompt => Http(routes::uplink::prompt(req).await),
         Handler::NodeUplinkFiles => Http(routes::uplink::files(req).await),
+        Handler::NodeUplinkCommands => Http(routes::uplink::commands(req).await),
         Handler::PrCreate => Http(routes::pr::create(req).await),
         Handler::PrSource => Http(routes::pr::pr_source(req).await),
         Handler::PrMerge => Http(routes::pr::merge(req).await),

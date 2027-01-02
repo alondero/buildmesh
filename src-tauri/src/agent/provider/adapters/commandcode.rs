@@ -227,6 +227,18 @@ impl AgentProvider for CommandCodeAdapter {
         }
     }
 
+    fn command_folders(&self) -> &'static [crate::agent::command_catalog::CommandFolder] {
+        use crate::agent::command_catalog::CommandFolder;
+        &[
+            CommandFolder::ProjectCommands(".commandcode/commands"),
+            CommandFolder::ProjectSkills(".commandcode/skills"),
+            CommandFolder::ProjectSkills(".agents/skills"),
+            CommandFolder::HomeCommands(".commandcode/commands"),
+            CommandFolder::HomeSkills(".commandcode/skills"),
+            CommandFolder::HomeSkills(".agents/skills"),
+        ]
+    }
+
     fn spawn_recipe(&self, platform: Platform, env_type: EnvType) -> SpawnRecipe {
         // Issue #2151: bare — no approval flags. The effective permission
         // mode contributes `--yolo` via `permission_args` in

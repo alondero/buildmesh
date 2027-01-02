@@ -1,4 +1,5 @@
 import { _invoke } from './_invoke';
+import type { HarnessCommands } from '../../types/generated/HarnessCommands';
 import type { AgentNode } from '../../types/generated/AgentNode';
 import type { ArchivedAgentNode } from '../../types/generated/ArchivedAgentNode';
 import type { NodeGlance } from '../../types/generated/NodeGlance';
@@ -38,6 +39,9 @@ export const sendUplinkPrompt = (nodeId: number, key: string, text: string) =>
 
 export const findUplinkFiles = (nodeId: number, query: string) =>
   _invoke<string[]>('find_uplink_files', { nodeId, query });
+
+export const getUplinkCommands = (nodeId: number) =>
+  _invoke<HarnessCommands>('get_uplink_commands', { nodeId });
 
 export const getNodeRunRecord = (nodeId: number) =>
   _invoke<NodeRunRecord>('get_node_run_record', { nodeId });

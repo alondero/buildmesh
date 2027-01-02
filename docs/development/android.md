@@ -732,6 +732,10 @@ without its glance card, request and reply box, which the Uplink replaces.
   the same text goes out again under the same key (`operationKey`). The text
   being sent is stored too, so it returns to the draft if the app is killed first.
   The draft is the same `reply-<id>` slot the plain reply box uses.
+- **Commands.** `/` or the **/** button lists `GET
+  /api/nodes/{id}/uplink/commands`. A desktop without that route leaves the menu
+  empty. A command the agent owns opens `TerminalPane(embedded = true)` under the
+  feed; see [the terminal panel](uplink.md#the-terminal-panel).
 - **Requests.** `SemanticTurnBand` above the composer answers a permission with
   the desktop's keys. Here a question's choices fill the composer, and a request
   Buildmesh cannot classify offers the terminal.

@@ -1028,6 +1028,12 @@ phone, with the same agent as a conversation. See
   Placement: it is the way to act on this agent (act-now and moment), it is an
   action and not a mark (base rate), nothing else on the card switches views (one
   carrier), and without it the terminal is the only way in (subtraction).
+- **The `/` menu opens above the message box** and holds only what the agent
+  reported, grouped by where it comes from. Its last row opens the agent's own
+  menu. It is on demand: the placeholder names it, and only a phone has a button.
+- **The terminal panel takes the lower 45% of the card**, on one bar with the
+  command and **Close**. It appears for a command that may need it and leaves
+  with the next prompt, so it is never resting chrome.
 - **The tier is on demand.** The node's menu says when a harness is terminal
   only. Nothing at rest marks it.
 - **On a phone** the message box stays pinned, every control is 44px (48dp on

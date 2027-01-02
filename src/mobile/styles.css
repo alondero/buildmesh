@@ -1945,3 +1945,13 @@ button:disabled {
 .uplink-files { max-height: 30vh; margin: 0; padding: 0; overflow-y: auto; list-style: none; border: 1px solid var(--border); border-radius: var(--radius-control); background: var(--surface-2); }
 .uplink-files button { width: 100%; min-height: 44px; padding: 8px 12px; border: 0; background: transparent; color: var(--text); text-align: left; overflow-wrap: anywhere; }
 .uplink-files button:active { background: var(--surface-3); }
+.uplink-files small { display: -webkit-box; overflow: hidden; color: var(--text-dim); font-size: calc(var(--mobile-type-metadata-small) * var(--mobile-text-scale, 1)); -webkit-box-orient: vertical; -webkit-line-clamp: 2; }
+.uplink-files span { color: var(--text-dim); }
+.uplink-origin { padding: 8px 12px 0; color: var(--text-dim); font-size: calc(var(--mobile-type-metadata-small) * var(--mobile-text-scale, 1)); font-weight: 600; }
+li.uplink-origin { padding-bottom: 8px; }
+.uplink-foot .uplink-slash { flex-shrink: 0; width: 44px; min-height: 44px; padding: 0; }
+.uplink-terminal { display: flex; flex: 0 0 45%; flex-direction: column; min-height: 0; border-top: 1px solid var(--border-strong); background: var(--bg); }
+.uplink-terminal-bar { display: flex; flex-shrink: 0; align-items: center; gap: 8px; padding: 0 4px 0 12px; background: var(--surface); }
+.uplink-terminal-bar h2 { margin: 0; font-size: calc(var(--mobile-type-body) * var(--mobile-text-scale, 1)); font-weight: 600; }
+.uplink-terminal-bar span { flex: 1; font-size: calc(var(--mobile-type-metadata) * var(--mobile-text-scale, 1)); min-width: 0; overflow: hidden; color: var(--text-dim); text-overflow: ellipsis; white-space: nowrap; }
+.uplink-terminal-body { position: relative; display: flex; flex: 1; flex-direction: column; min-height: 0; }

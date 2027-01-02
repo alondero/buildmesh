@@ -552,6 +552,16 @@ impl AgentProvider for MuseAdapter {
             icon: "M".into(),
         }
     }
+    fn command_folders(&self) -> &'static [crate::agent::command_catalog::CommandFolder] {
+        use crate::agent::command_catalog::CommandFolder;
+        &[
+            CommandFolder::ProjectSkills(".agents/skills"),
+            CommandFolder::ProjectSkills(".claude/skills"),
+            CommandFolder::HomeSkills(".agents/skills"),
+            CommandFolder::HomeSkills(".claude/skills"),
+        ]
+    }
+
     fn spawn_recipe(&self, platform: Platform, _env_type: EnvType) -> SpawnRecipe {
         // Issue #2151: bare — no approval flags. The effective permission
         // mode contributes `--disable-approval --disable-sandbox` via

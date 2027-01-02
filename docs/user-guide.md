@@ -1325,6 +1325,15 @@ agents open in the Uplink, with **Terminal** and **Details** at the top.
   the project, or drop files on the card. A message sent while the agent works is
   marked **Queued** until the agent takes it. **Not confirmed** means it was typed
   into the terminal but may not have been sent: look there.
+- **Commands and skills**: type `/` to see what this agent offers in this project:
+  your skills, the project's and its built-in commands. On a phone, tap **/**.
+  Typing `/` later in a message offers skills. The text inserted is the agent's
+  own, so a Codex skill starts with `$`. A command that is not listed still
+  works: type it and send it.
+- **The terminal panel** opens under the conversation when a command may show
+  something there, such as `/model`. Choose in it as you would in the terminal.
+  It goes away with your next message, or when you close it. **All commands**
+  opens the agent's own menu there.
 - **Stop** interrupts the agent, as Esc does in its terminal.
 - **A permission request** has **Allow** and **Deny**. Choosing an answer to a
   question puts it in the message box for you to send. **Answer in Terminal** is

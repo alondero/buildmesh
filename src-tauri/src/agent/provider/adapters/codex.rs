@@ -13,6 +13,9 @@ use trust::*;
 
 use super::hook_contract;
 use crate::agent::capabilities::{EffortControlKind, CODEX_EFFORT_ALLOWED, CODEX_EFFORT_KEY};
+use crate::agent::command_catalog::{
+    CommandFolder, CommandProbe, HarnessCommand, HarnessCommandKind, HarnessCommandOrigin,
+};
 use crate::agent::managed_config;
 use crate::agent::provider::{
     AgentProvider, LaunchRuntime, Platform, SpawnRecipe, UiMeta, WindowsShell,
@@ -325,6 +328,74 @@ impl AgentProvider for CodexAdapter {
         stdout: &str,
     ) -> Result<Vec<crate::agent::model_catalog::HarnessCatalogModel>, String> {
         parse_codex_model_catalog(stdout)
+    }
+
+    fn command_probe(&self) -> Option<CommandProbe> {
+        Some(CommandProbe {
+            args: vec!["app-server".into()],
+            stdin: concat!(
+                r#"{"id":1,"method":"initialize","params":{"clientInfo":{"name":"buildmesh","version":"1"}}}"#,
+                "\n",
+                r#"{"method":"initialized"}"#,
+                "\n",
+                r#"{"id":2,"method":"skills/list","params":{}}"#,
+                "\n"
+            ),
+            login_home_env: Some("CODEX_HOME"),
+            env_remove: CODEX_INHERITED_CREDENTIAL_ENV_VARS,
+        })
+    }
+
+    fn parse_command_report(&self, line: &str) -> Option<Result<Vec<HarnessCommand>, String>> {
+        let answer: serde_json::Value = serde_json::from_str(line).ok()?;
+        if answer["id"] != 2 {
+            return None;
+        }
+        let Some(folders) = answer["result"]["data"].as_array() else {
+            return Some(Err("the answer names no skills".into()));
+        };
+        let skills = folders
+            .iter()
+            .filter_map(|folder| folder["skills"].as_array())
+            .flatten()
+            .filter(|skill| skill["enabled"] != false)
+            .filter_map(|skill| {
+                let name = skill["name"].as_str()?.to_string();
+                let described = skill["interface"]["shortDescription"]
+                    .as_str()
+                    .or_else(|| skill["shortDescription"].as_str())
+                    .or_else(|| skill["description"].as_str());
+                Some(HarnessCommand {
+                    insert: self.command_text(&name, HarnessCommandKind::Skill),
+                    name,
+                    description: described.map(str::to_owned),
+                    arguments: None,
+                    aliases: Vec::new(),
+                    kind: HarnessCommandKind::Skill,
+                    origin: match skill["scope"].as_str() {
+                        Some("repo") => HarnessCommandOrigin::Project,
+                        Some("system") => HarnessCommandOrigin::BuiltIn,
+                        _ => HarnessCommandOrigin::Personal,
+                    },
+                })
+            })
+            .collect();
+        Some(Ok(skills))
+    }
+
+    fn command_folders(&self) -> &'static [CommandFolder] {
+        &[
+            CommandFolder::ProjectSkills(".agents/skills"),
+            CommandFolder::HomeSkills(".agents/skills"),
+            CommandFolder::HomeSkills(".codex/skills"),
+        ]
+    }
+
+    fn command_text(&self, name: &str, kind: HarnessCommandKind) -> String {
+        match kind {
+            HarnessCommandKind::Skill => format!("${name}"),
+            HarnessCommandKind::Command => format!("/{name}"),
+        }
     }
 
     fn permission_args(&self, mode_id: &str) -> Vec<String> {

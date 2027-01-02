@@ -20,6 +20,7 @@ interface UplinkBackend {
 
     suspend fun sendUplinkPrompt(nodeId: Long, text: String, key: String): PromptState
     suspend fun uplinkFiles(nodeId: Long, query: String): List<String>
+    suspend fun uplinkCommands(nodeId: Long): HarnessCommands
 }
 
 interface UplinkDrafts {
@@ -41,12 +42,16 @@ data class UplinkReading(
     val canLoadEarlier get() = uplink?.meta?.hasEarlier == true && (loadingEarlier || turns < UPLINK_MAX_TURNS)
 }
 
+data class TerminalPanel(val command: String?, val after: String?, val anchored: Boolean = true, val waiting: Int = 0, val warned: Boolean = false)
+
 data class UplinkOutbox(
     val draft: String = "",
     val draftRevision: Int = 0,
     val sending: Boolean = false,
     val error: String = "",
     val pending: List<PendingPrompt> = emptyList(),
+    val commands: HarnessCommands? = null,
+    val panel: TerminalPanel? = null,
 )
 
 private const val WORKING_MS = 1_500L
@@ -123,6 +128,10 @@ class UplinkController(
             val next = client.nodeUplink(nodeId, uplinkRequest(before.uplink, before.turns, whole))
             val uplink = mergeUplink(before.uplink, next, before.turns)
             mutableReading.update { if (it.nodeId == nodeId) it.copy(uplink = uplink, readAt = clock(), error = "") else it }
+            val panel = outbox(nodeId).panel
+            if (panel != null && !panel.anchored) {
+                updateOutbox(nodeId) { it.copy(panel = it.panel?.copy(after = lastPromptKey(uplink.entries), anchored = true)) }
+            } else if (panel != null && promptsSince(uplink.entries, panel.after) > panel.waiting) hidePanel(nodeId)
             val pending = outbox(nodeId).pending
             if (pending.isNotEmpty() && unsettledPrompts(pending, uplink.entries, uplink.meta.working, clock()).isEmpty()) {
                 updateOutbox(nodeId) { it.copy(pending = emptyList()) }
@@ -155,13 +164,20 @@ class UplinkController(
         val text = box.draft.trim()
         val client = backend() ?: return
         if (text.isEmpty() || box.sending) return
+        val panel = box.panel
+        if (panel != null && !panel.warned) {
+            updateOutbox(nodeId) { it.copy(error = PANEL_WARNING, panel = panel.copy(warned = true)) }
+            return
+        }
+        val inTerminal = showsInTerminal(text, box.commands?.commands.orEmpty())
         val submission = uplinkSubmission(nodeId, text)
         val key = drafts.operationKey(submission)
-        val after = lastPromptKey(reading.value.takeIf { it.nodeId == nodeId }?.uplink?.entries.orEmpty())
+        val after = lastPromptKey(held(nodeId)?.entries.orEmpty())
         drafts.saveDraft(sendingKey(nodeId), text)
         replaceDraft(nodeId, "")
         updateOutbox(nodeId) {
-            it.copy(sending = true, error = "", pending = it.pending + PendingPrompt(key, text, PromptState.Sending, after, clock()))
+            if (inTerminal) it.copy(sending = true, error = "", panel = newPanel(nodeId, text))
+            else it.copy(sending = true, error = "", pending = it.pending + PendingPrompt(key, text, PromptState.Sending, after, clock()))
         }
         work.launch {
             try {
@@ -173,6 +189,7 @@ class UplinkController(
                         if (it.key == key) it.copy(state = state, sentAt = clock()) else it
                     })
                 }
+                if (panel != null && !inTerminal) hidePanel(nodeId)
                 if (reading.value.nodeId == nodeId) refresh()
             } catch (e: CancellationException) {
                 throw e
@@ -182,9 +199,37 @@ class UplinkController(
                 updateOutbox(nodeId) { current ->
                     current.copy(sending = false, error = friendlyError(e), pending = current.pending.filterNot { it.key == key })
                 }
+                if (holdsUnsentText(friendlyError(e))) updateOutbox(nodeId) { it.copy(panel = newPanel(nodeId, null).copy(warned = true)) }
+                else if (inTerminal && panel == null) hidePanel(nodeId)
                 if (e is ApiException && e.sessionRejected) onRejected()
             }
         }
+    }
+
+    private fun held(nodeId: Long) = reading.value.takeIf { it.nodeId == nodeId }?.uplink
+
+    private fun newPanel(nodeId: Long, command: String?): TerminalPanel {
+        val held = held(nodeId)
+        val entries = held?.entries.orEmpty()
+        val waiting = unsettledPrompts(outbox(nodeId).pending, entries, working = true, now = clock()).size
+        return TerminalPanel(command, lastPromptKey(entries), anchored = held != null, waiting = waiting)
+    }
+
+    fun openPanel(nodeId: Long) = updateOutbox(nodeId) { it.copy(panel = newPanel(nodeId, null)) }
+
+    fun hidePanel(nodeId: Long) = updateOutbox(nodeId) {
+        it.copy(panel = null, error = if (it.error == PANEL_WARNING) "" else it.error)
+    }
+
+    suspend fun loadCommands(nodeId: Long) {
+        val commands = try {
+            backend()?.uplinkCommands(nodeId) ?: return
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            outbox(nodeId).commands ?: HarnessCommands()
+        }
+        updateOutbox(nodeId) { it.copy(commands = commands) }
     }
 
     suspend fun files(nodeId: Long, query: String): List<String> = try {

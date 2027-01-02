@@ -56,6 +56,7 @@ class UplinkScreenTest {
                         path == "/api/providers" -> MockResponse().setBody(MobileWireFixtures.raw("providers"))
                         path.startsWith("/api/nodes/7/uplink?") -> MockResponse().setBody(uplink)
                         path.startsWith("/api/nodes/7/uplink/files") -> MockResponse().setBody("""["src/auth/redirect.ts"]""")
+                        path == "/api/nodes/7/uplink/commands" -> MockResponse().setBody(MobileWireFixtures.raw("uplink_commands"))
                         path == "/api/nodes/7/uplink/prompts" -> send()
                         path == "/api/nodes/7/input" -> MockResponse().setResponseCode(204)
                         else -> MockResponse().setResponseCode(404)
@@ -128,6 +129,23 @@ class UplinkScreenTest {
             awaitText("src/auth/redirect.ts")
             compose.onNode(hasText("src/auth/redirect.ts") and hasClickAction()).performClick()
             compose.onNodeWithTag("uplink-composer").assertTextContains("See @src/auth/redirect.ts ")
+        }
+    }
+
+    @Test fun theSlashButtonOffersTheAgentsCommandsAndShowsTheTerminalForItsOwn() {
+        withNode(row("ready")) { posts ->
+            awaitText("Fix the login redirect")
+            compose.onNodeWithContentDescription("Commands and skills").performClick()
+            awaitText("This project")
+            compose.onNodeWithText("/ship <env>").performClick()
+            compose.onNodeWithTag("uplink-composer").assertTextContains("/ship ")
+            compose.onNodeWithText("/ship <env>").assertExists()
+            compose.onNodeWithTag("uplink-composer").performTextReplacement("/compact")
+            compose.onNodeWithText("Send").performClick()
+            compose.waitUntil(10000) { posts.isNotEmpty() }
+            compose.onNodeWithTag("uplink-terminal").assertExists()
+            compose.onNodeWithContentDescription("Close the terminal panel").performClick()
+            compose.onNodeWithTag("uplink-terminal").assertDoesNotExist()
         }
     }
 

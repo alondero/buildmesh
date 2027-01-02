@@ -323,6 +323,16 @@ impl AgentProvider for GrokAdapter {
         }
     }
 
+    fn command_folders(&self) -> &'static [crate::agent::command_catalog::CommandFolder] {
+        use crate::agent::command_catalog::CommandFolder;
+        &[
+            CommandFolder::ProjectSkills(".grok/skills"),
+            CommandFolder::ProjectSkills(".claude/skills"),
+            CommandFolder::HomeSkills(".grok/skills"),
+            CommandFolder::HomeSkills(".claude/skills"),
+        ]
+    }
+
     fn spawn_recipe(&self, _platform: Platform, _env_type: EnvType) -> SpawnRecipe {
         SpawnRecipe {
             binary: "grok",

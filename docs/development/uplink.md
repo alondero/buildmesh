@@ -91,6 +91,7 @@ deliver it twice. The answer (`UplinkDelivery`) says what is known:
 - `@` completes a path from `find_uplink_files`
   (`GET /api/nodes/{id}/uplink/files?q=`): changed files first, then tracked
   ones. Ignored files are not offered.
+- `/` lists the agent's commands and skills, and `$` its skills (below).
 - Files dropped on the card go into the message while the Uplink is open.
 - **Hand over** sends the task, the last reply (up to 4,000 characters) and the
   changed files to a new or an existing node.
@@ -99,6 +100,53 @@ deliver it twice. The answer (`UplinkDelivery`) says what is known:
 - **Allow** and **Deny** send the same keys as the terminal's banner. An answer
   to a question is only added to the message box, because harnesses differ in how
   they take one.
+
+## Commands and skills
+
+Buildmesh holds no list of commands. `get_uplink_commands`
+(`GET /api/nodes/{id}/uplink/commands`, Admin scope) asks the node's own CLI, in
+the node's own folder. `agent::command_catalog` answers from the first of these
+that works:
+
+| Source | Harnesses | `reported` |
+|---|---|---|
+| The CLI's own report (`command_probe`, `parse_command_report`) | Claude Code: an `initialize` request in print mode. Codex: `skills/list` from `app-server` | `true` |
+| The folders it reads (`command_folders`), from the working folder up to the repository root, then the home folder | OpenCode, Grok, MiniMax, Command Code, Cline, Cursor, Antigravity, Muse, Devin; the two above when their report fails | `false` |
+| Neither: only **All commands** is offered | Perch | `false` |
+
+A report starts no model call, session or hook. A sandboxed Mesh uses the folders
+only, because the question would run outside its sandbox. So does a Windows
+`.cmd` CLI on a network path, and a Windows CLI run from a Linux host, because
+either could open in another folder. Folders are
+read one level deep, so a nested project command needs the report. Reports are held for 60
+seconds and folder readings for 15, per harness, login and folder.
+
+Each entry carries `insert`, the text that CLI takes (`/name`, or `$name` for a
+Codex skill), so clients never build a command themselves. Skills that a harness
+has turned off, or marks `user-invocable: false`, are left out. So is an entry
+whose text holds a space or a control character.
+
+- At the start of a message `/` offers everything, grouped as **This project**,
+  **Yours** and **Built in**. Inside a message it offers skills only.
+- Enter takes the highlighted entry. An entry typed in full is sent. Nothing is
+  highlighted when only the middle of a name or a description matches, so a
+  command the list does not know (`/model`) is sent as typed.
+- **All commands** types the CLI's own menu key (`command_menu_keys`) into its
+  terminal and shows it.
+
+### The terminal panel
+
+Many of a CLI's own commands draw a picker or print a report that no transcript
+records. The Uplink therefore shows the live terminal under the conversation when
+a message starts with a `/` command that is built in or unknown. It is the same
+terminal, not a copy. It goes away when a prompt sent after it opened is recorded, or the
+person closes it. A message still on its way when it opened does not close it. A skill or project command the list knows runs as an ordinary prompt
+and opens nothing.
+
+While the panel is open the terminal may be waiting for a choice, and a message
+would be typed into it. The first Send says so and the second one sends. Closing
+the panel sends nothing to the CLI, so text can be left in its input box. The next
+message is then refused, and the panel comes back to let the person clear it.
 
 ## Out of sync
 
@@ -151,3 +199,6 @@ decisions and the order of the work to be written down.
   step shows its own edit and **Changes** shows the working tree.
 - No adapter uses the `native` tier.
 - Tool results and exit codes are not shown.
+- What a command prints only in the terminal is not added to the conversation.
+- Built-in commands are listed for Claude Code only, and only those it accepts
+  in print mode. The others are behind **All commands**.

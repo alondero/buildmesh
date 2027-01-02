@@ -1,0 +1,26 @@
+{
+  "commands": [
+    {
+      "aliases": [
+        "release"
+      ],
+      "arguments": "<env>",
+      "description": "Ship it",
+      "insert": "/ship",
+      "kind": "skill",
+      "name": "ship",
+      "origin": "project"
+    },
+    {
+      "aliases": [],
+      "arguments": null,
+      "description": null,
+      "insert": "/compact",
+      "kind": "command",
+      "name": "compact",
+      "origin": "built_in"
+    }
+  ],
+  "menu_keys": "/",
+  "reported": true
+}

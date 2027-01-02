@@ -52,7 +52,8 @@ An agent whose harness has an [Uplink](uplink.md) opens in it on both clients.
 **Terminal** and **Details** are in the bar above it, and Back from either returns
 there. Other agents open on the node detail screen as before.
 `src/mobile/screens/UplinkScreen.tsx` is a lazy chunk that shares
-`useNodeUplink`, `useUplinkSend` and `src/lib/uplink.ts` with the desktop.
+`useNodeUplink`, `useUplinkSend`, `useCommandMenu` and `src/lib/uplink.ts` with
+the desktop. Its terminal panel is `TerminalScreen` with `embedded`.
 
 ## Create PR is node-scoped
 

@@ -51,6 +51,7 @@ type Props = {
   onBack: () => void;
   onOpenChanges?: () => void;
   onAuthFailed?: () => void;
+  embedded?: boolean;
 };
 
 export default function TerminalScreen({
@@ -60,6 +61,7 @@ export default function TerminalScreen({
   onBack,
   onOpenChanges,
   onAuthFailed,
+  embedded = false,
 }: Props) {
   const termHostRef = useRef<HTMLDivElement>(null);
   const termRef = useRef<XTerm | null>(null);
@@ -741,10 +743,10 @@ export default function TerminalScreen({
   );
 
   return (
-    <div data-testid="terminal-screen" className="screen">
+    <div data-testid="terminal-screen" className={embedded ? "uplink-terminal-body" : "screen"}>
       {/* Swipe-down on the app bar dismisses back to the list (issue #1377).
           The wrapper owns the gesture so AppBar itself stays generic chrome. */}
-      <div
+      {!embedded && <div
         ref={swipeWrapperRef}
         data-testid="terminal-appbar"
         className="appbar-swipe"
@@ -790,7 +792,7 @@ export default function TerminalScreen({
             </button>
           )}
         </AppBar>
-      </div>
+      </div>}
 
       {rateLimited && (
         <div data-testid="rate-limited-toast" className="banner warn">

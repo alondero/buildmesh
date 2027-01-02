@@ -27,6 +27,7 @@
 pub(crate) mod attention_hooks;
 pub mod background;
 pub mod capabilities;
+pub mod command_catalog;
 pub mod detection;
 pub(crate) mod handover;
 pub mod harness_catalog;

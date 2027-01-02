@@ -204,6 +204,98 @@ fun fileMentionAt(text: String, caret: Int): FileMention? {
     return FileMention(caret - query.length - 1, query)
 }
 
+enum class CommandOrigin(val wire: String, val label: String) {
+    Project("project", "This project"),
+    Personal("personal", "Yours"),
+    BuiltIn("built_in", "Built in"),
+}
+
+data class HarnessCommand(
+    val name: String, val insert: String, val description: String?, val arguments: String?,
+    val aliases: List<String>, val skill: Boolean, val origin: CommandOrigin,
+)
+
+data class HarnessCommands(val commands: List<HarnessCommand> = emptyList(), val menuKeys: String = "")
+
+fun harnessCommands(response: JsonElement): HarnessCommands {
+    val body = response.obj()
+    if (body["commands"] !is JsonArray) unexpectedResponse("command")
+    return HarnessCommands(
+        commands = body.arrayAt("commands").map { row ->
+            HarnessCommand(
+                name = row.text("name"),
+                insert = row.text("insert"),
+                description = row.optionalText("description"),
+                arguments = row.optionalText("arguments"),
+                aliases = (row["aliases"] as? JsonArray).orEmpty().mapNotNull { (it as? JsonPrimitive)?.contentOrNull },
+                skill = row.text("kind") == "skill",
+                origin = CommandOrigin.entries.firstOrNull { it.wire == row.text("origin") } ?: CommandOrigin.Personal,
+            )
+        },
+        menuKeys = body.text("menu_keys"),
+    )
+}
+
+data class CommandMention(val start: Int, val query: String, val skillsOnly: Boolean, val opening: Boolean)
+
+private val COMMAND_MENTION = Regex("""(?:^|\s)([/$])([^\s/$]*)\z""")
+
+fun commandMentionAt(text: String, caret: Int): CommandMention? {
+    val (mark, query) = COMMAND_MENTION.find(text.take(caret))?.destructured ?: return null
+    if (mark == "$" && query.firstOrNull() in '0'..'9') return null
+    val start = caret - query.length - 1
+    val opening = text.take(start).isBlank()
+    return CommandMention(start, query, skillsOnly = mark == "$" || !opening, opening = opening)
+}
+
+private val WORD_BREAK = Regex("[-_:.]")
+
+private fun matchRank(command: HarnessCommand, query: String): Int {
+    val names = (listOf(command.name) + command.aliases).map { it.lowercase() }
+    return when {
+        query in names -> 0
+        names.any { it.startsWith(query) } -> 1
+        names.any { name -> name.split(WORD_BREAK).any { it.startsWith(query) } } -> 2
+        names.any { query in it } -> 3
+        query.length > 2 && command.description?.lowercase()?.contains(query) == true -> 4
+        else -> -1
+    }
+}
+
+fun matchingCommands(commands: List<HarnessCommand>, mention: CommandMention): List<HarnessCommand> {
+    val offered = if (mention.skillsOnly) commands.filter { it.skill } else commands
+    val query = mention.query.lowercase()
+    if (query.isEmpty()) return offered
+    return offered.map { it to matchRank(it, query) }.filter { it.second >= 0 }.sortedBy { it.second }.map { it.first }
+}
+
+private val OPENING_COMMAND = Regex("""^\s*([/$][A-Za-z][\w:.-]*)(?=\s|$)""")
+
+private fun openingCommand(text: String, commands: List<HarnessCommand>): Pair<String, HarnessCommand?>? {
+    val word = OPENING_COMMAND.find(text)?.groupValues?.get(1) ?: return null
+    return word to commands.firstOrNull { it.insert == word || it.aliases.any { alias -> word == "${it.insert.first()}$alias" } }
+}
+
+fun showsInTerminal(text: String, commands: List<HarnessCommand>): Boolean {
+    val (word, command) = openingCommand(text, commands) ?: return false
+    return word.startsWith("/") && (command == null || command.origin == CommandOrigin.BuiltIn)
+}
+
+fun commandHint(text: String, commands: List<HarnessCommand>): String? {
+    val (word, command) = openingCommand(text, commands) ?: return null
+    val arguments = command?.arguments ?: return null
+    return if (text.trim() == word && text.last().isWhitespace()) "$word $arguments" else null
+}
+
+fun promptsSince(entries: List<UplinkEntry>, after: String?): Int {
+    val at = if (after == null) -1 else entries.indexOfFirst { it.key == after }
+    return entries.drop(at + 1).count { it is UplinkEntry.Prompt }
+}
+
+fun holdsUnsentText(error: String): Boolean = "may hold unsent text" in error
+
+const val PANEL_WARNING = "The terminal may be waiting for a choice. Send again to send this anyway."
+
 fun withAnswer(draft: String, answer: String, choices: List<String>): String {
     val typed = draft.trim()
     return if (typed.isEmpty() || typed == answer || typed in choices) answer else "${draft.trimEnd()}\n$answer"

@@ -193,7 +193,7 @@ fn is_batch_shim(executable: &str) -> bool {
 /// asking whether a Windows path exists would query the wrong filesystem and
 /// silently decline — which is what an earlier revision of this fix did, and
 /// why it never fired on the route that needed it.
-fn needs_unc_pushd(executable: &str, spawn_path: &str) -> bool {
+pub(crate) fn needs_unc_pushd(executable: &str, spawn_path: &str) -> bool {
     is_unc_path(spawn_path) && is_batch_shim(executable)
 }
 

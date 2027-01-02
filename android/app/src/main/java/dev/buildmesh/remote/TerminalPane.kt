@@ -74,7 +74,7 @@ internal suspend fun awaitTerminalOpeningStall(ready: () -> Boolean, status: () 
 @SuppressLint("SetJavaScriptEnabled")
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-fun TerminalPane(api: BuildmeshApi, nodeId: Long, vm: BuildmeshViewModel, tools: TerminalTools = remember { TerminalTools() }) {
+fun TerminalPane(api: BuildmeshApi, nodeId: Long, vm: BuildmeshViewModel, tools: TerminalTools = remember { TerminalTools() }, embedded: Boolean = false) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope { Dispatchers.Main.immediate }
     val lifecycle = LocalLifecycleOwner.current.lifecycle
@@ -245,7 +245,7 @@ fun TerminalPane(api: BuildmeshApi, nodeId: Long, vm: BuildmeshViewModel, tools:
     var paneHeight by remember { mutableIntStateOf(0) }
     val bandMaxHeight = if (paneHeight == 0) 240.dp else with(LocalDensity.current) { (paneHeight / 2).toDp() }
     Column(Modifier.fillMaxSize().imePadding().onSizeChanged { paneHeight = it.height }) {
-        SemanticTurnBand(request, reply, maxHeight = bandMaxHeight)
+        if (!embedded) SemanticTurnBand(request, reply, maxHeight = bandMaxHeight)
         processNotice("")
         if (connected) {
             AndroidView(factory = { surface }, modifier = Modifier.fillMaxWidth().weight(1f)

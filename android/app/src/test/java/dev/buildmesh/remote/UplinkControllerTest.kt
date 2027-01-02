@@ -36,6 +36,8 @@ class UplinkControllerTest {
             return delivery
         }
         override suspend fun uplinkFiles(nodeId: Long, query: String): List<String> = throw IOException("offline")
+        var commands: HarnessCommands? = null
+        override suspend fun uplinkCommands(nodeId: Long): HarnessCommands = commands ?: throw IOException("offline")
     }
 
     private class MemoryDrafts : UplinkDrafts {
@@ -73,6 +75,89 @@ class UplinkControllerTest {
         screen.cancel()
         advanceTimeBy(20_000)
         assertEquals(4, backend.asked.size)
+    }
+
+    @Test fun aCommandTheAgentOwnsShowsItsTerminalUntilTheConversationMovesOn() = runTest {
+        val uplinks = controller()
+        val screen = launch { uplinks.follow(7) }
+        runCurrent()
+        uplinks.typed(7, "/model")
+        uplinks.send(7)
+        runCurrent()
+        assertEquals(TerminalPanel("/model", "a"), uplinks.box().panel)
+        assertEquals(emptyList<PendingPrompt>(), uplinks.box().pending)
+        uplinks.typed(7, "Go on")
+        uplinks.send(7)
+        runCurrent()
+        assertEquals(PANEL_WARNING, uplinks.box().error)
+        assertEquals(1, backend.sent.size)
+        uplinks.send(7)
+        runCurrent()
+        assertEquals("Go on", backend.sent.last().first)
+        assertNull(uplinks.box().panel)
+        uplinks.openPanel(7)
+        backend.entries += UplinkEntry.Prompt("b", "Go on")
+        uplinks.refresh()
+        runCurrent()
+        assertEquals("A prompt sent before the panel opened does not close it", 1, uplinks.box().panel?.waiting)
+        backend.entries += UplinkEntry.Prompt("c", "Typed in the terminal")
+        uplinks.refresh()
+        runCurrent()
+        assertNull(uplinks.box().panel)
+        screen.cancel()
+    }
+
+    @Test fun aDesktopWithoutTheCommandRouteLeavesTheMenuEmpty() = runTest {
+        val uplinks = controller()
+        uplinks.loadCommands(7)
+        assertEquals(HarnessCommands(), uplinks.box().commands)
+        backend.commands = HarnessCommands(listOf(HarnessCommand("ship", "/ship", null, null, emptyList(), true, CommandOrigin.Project)), "/")
+        uplinks.loadCommands(7)
+        backend.commands = null
+        uplinks.loadCommands(7)
+        assertEquals("/", uplinks.box().commands?.menuKeys)
+    }
+
+    @Test fun aPanelOpenedBeforeTheFirstReadingWaitsForTheNextPrompt() = runTest {
+        val uplinks = controller()
+        uplinks.openPanel(7)
+        val screen = launch { uplinks.follow(7) }
+        runCurrent()
+        assertEquals(TerminalPanel(null, "a"), uplinks.box().panel)
+        screen.cancel()
+    }
+
+    @Test fun theFirstPromptOfAnEmptyConversationPutsTheTerminalAway() = runTest {
+        backend.entries = emptyList()
+        val uplinks = controller()
+        val screen = launch { uplinks.follow(7) }
+        runCurrent()
+        uplinks.typed(7, "/init")
+        uplinks.send(7)
+        backend.entries = listOf(UplinkEntry.Prompt("a", "/init"))
+        runCurrent()
+        assertNull(uplinks.box().panel)
+        screen.cancel()
+    }
+
+    @Test fun textLeftInTheTerminalBringsTheTerminalBack() = runTest {
+        backend.sendFailure = ApiException(503, "The node's input box may hold unsent text.")
+        val uplinks = controller()
+        uplinks.typed(7, "Go on")
+        uplinks.send(7)
+        runCurrent()
+        assertEquals(true, uplinks.box().panel?.warned)
+        assertEquals("Go on", uplinks.box().draft)
+    }
+
+    @Test fun aRefusedCommandPutsItsTerminalAway() = runTest {
+        backend.sendFailure = IOException("offline")
+        val uplinks = controller()
+        uplinks.typed(7, "/model")
+        uplinks.send(7)
+        runCurrent()
+        assertNull(uplinks.box().panel)
+        assertEquals("/model", uplinks.box().draft)
     }
 
     @Test fun aTurnBoundaryReadsTheWholeWindowAtOnce() = runTest {

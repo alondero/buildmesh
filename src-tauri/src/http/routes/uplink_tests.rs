@@ -95,3 +95,30 @@ async fn a_prompt_is_refused_before_anything_is_written() {
         .unwrap()
         .contains("not running"));
 }
+
+#[tokio::test]
+async fn commands_come_from_the_folder_of_the_node_that_is_asked() {
+    let _db = db::test_support::isolated();
+    let id = node("opencode");
+    let path = db::get_agent_node_by_id(id).unwrap().path;
+    let skill = std::path::Path::new(&path).join(".opencode/skills/check-it");
+    std::fs::create_dir_all(&skill).unwrap();
+    std::fs::write(skill.join("SKILL.md"), "---\ndescription: Checks it\n---\n").unwrap();
+
+    let found = json(&commands(&get(id, "/commands")).await);
+    std::fs::remove_dir_all(&path).unwrap();
+
+    assert_eq!(found["reported"], false);
+    assert_eq!(found["menu_keys"], "/");
+    let listed = found["commands"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|command| command["name"] == "check-it")
+        .unwrap();
+    assert_eq!(listed["insert"], "/check-it");
+    assert_eq!(listed["origin"], "project");
+
+    let missing = commands(&get(4242, "/commands")).await;
+    assert_eq!(missing.status_code(), 404);
+}

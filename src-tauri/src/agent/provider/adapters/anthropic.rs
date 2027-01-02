@@ -3,6 +3,9 @@ use crate::agent::capabilities::{
     DisplayModeOption, EffortControlKind, PermissionModeOption, CLAUDE_EFFORT_ALLOWED,
     DISPLAY_MODE_FULLSCREEN, DISPLAY_MODE_INLINE, PERMISSION_MODE_UNATTENDED,
 };
+use crate::agent::command_catalog::{
+    CommandFolder, CommandProbe, HarnessCommand, HarnessCommandKind, HarnessCommandOrigin,
+};
 use crate::agent::model_catalog::{
     HarnessCatalogEffort, HarnessCatalogModel, ModelCatalogProbe, ModelEffortStorage,
 };
@@ -40,6 +43,46 @@ fn background_args(format: &[&str], isolated: bool) -> Vec<String> {
         ]);
     }
     args.into_iter().map(str::to_owned).collect()
+}
+
+impl AnthropicAdapter {
+    fn reported_command(&self, row: &serde_json::Value) -> Option<HarnessCommand> {
+        let text = |key: &str| {
+            row[key]
+                .as_str()
+                .filter(|value| !value.trim().is_empty())
+                .map(str::to_owned)
+        };
+        let name = text("name")?;
+        let (kind, origin) = if row["builtin"] == true {
+            (HarnessCommandKind::Command, HarnessCommandOrigin::BuiltIn)
+        } else if matches!(row["source"].as_str(), Some("project" | "local")) {
+            (HarnessCommandKind::Skill, HarnessCommandOrigin::Project)
+        } else {
+            (HarnessCommandKind::Skill, HarnessCommandOrigin::Personal)
+        };
+        let described = text("description").map(|description| match text("descriptionEnding") {
+            Some(ending) => description
+                .strip_suffix(ending.as_str())
+                .unwrap_or(&description)
+                .to_string(),
+            None => description,
+        });
+        Some(HarnessCommand {
+            insert: self.command_text(&name, kind),
+            name,
+            description: text("menuDescription").or(described),
+            arguments: text("argumentHint"),
+            aliases: row["aliases"]
+                .as_array()
+                .into_iter()
+                .flatten()
+                .filter_map(|alias| alias.as_str().map(str::to_owned))
+                .collect(),
+            kind,
+            origin,
+        })
+    }
 }
 
 impl AgentProvider for AnthropicAdapter {
@@ -237,6 +280,57 @@ impl AgentProvider for AnthropicAdapter {
                 })
             })
             .collect())
+    }
+
+    fn command_probe(&self) -> Option<CommandProbe> {
+        Some(CommandProbe {
+            args: [
+                "--print",
+                "--input-format",
+                "stream-json",
+                "--output-format",
+                "stream-json",
+                "--verbose",
+                "--no-session-persistence",
+                "--tools=",
+                "--strict-mcp-config",
+                "--mcp-config",
+                r#"{"mcpServers":{}}"#,
+                "--settings",
+                r#"{"disableAllHooks":true}"#,
+            ]
+            .map(str::to_owned)
+            .to_vec(),
+            stdin: concat!(
+                r#"{"type":"control_request","request_id":"commands","request":{"subtype":"initialize"}}"#,
+                "\n"
+            ),
+            login_home_env: None,
+            env_remove: crate::agent::provider::CLAUDE_BACKEND_ENV_VARS,
+        })
+    }
+
+    fn parse_command_report(&self, line: &str) -> Option<Result<Vec<HarnessCommand>, String>> {
+        let event: serde_json::Value = serde_json::from_str(line).ok()?;
+        if event["type"] != "control_response" {
+            return None;
+        }
+        let Some(rows) = event["response"]["response"]["commands"].as_array() else {
+            return Some(Err("the answer names no commands".into()));
+        };
+        Some(Ok(rows
+            .iter()
+            .filter_map(|row| self.reported_command(row))
+            .collect()))
+    }
+
+    fn command_folders(&self) -> &'static [CommandFolder] {
+        &[
+            CommandFolder::ProjectSkills(".claude/skills"),
+            CommandFolder::ProjectCommands(".claude/commands"),
+            CommandFolder::HomeSkills(".claude/skills"),
+            CommandFolder::HomeCommands(".claude/commands"),
+        ]
     }
 
     fn background_recipe(

@@ -158,6 +158,31 @@ pub(crate) fn parse_turns(lines: impl Iterator<Item = String>, keep: usize) -> P
     parse_turns_with_text_limit(lines, keep, super::super::types::MAX_TURN_TEXT)
 }
 
+fn is_hidden(record: &serde_json::Value) -> bool {
+    record.get("isMeta").and_then(|meta| meta.as_bool()) == Some(true)
+}
+
+fn typed_command(text: &str) -> Option<String> {
+    let text = text.trim_start();
+    if !text.starts_with("<command-message>") && !text.starts_with("<command-name>") {
+        return None;
+    }
+    let inside = |tag: &str| {
+        let (_, rest) = text.split_once(&format!("<{tag}>"))?;
+        Some(rest.split_once(&format!("</{tag}>"))?.0.trim())
+    };
+    let name = inside("command-name").filter(|name| !name.is_empty())?;
+    let slash = if name.starts_with('/') { "" } else { "/" };
+    Some(
+        format!(
+            "{slash}{name} {}",
+            inside("command-args").unwrap_or_default()
+        )
+        .trim_end()
+        .to_string(),
+    )
+}
+
 pub(crate) fn parse_turns_with_text_limit(
     lines: impl Iterator<Item = String>,
     keep: usize,
@@ -202,14 +227,14 @@ pub(crate) fn parse_turns_with_text_limit(
             // A user turn always opens a new turn slot — close the open
             // assistant coalescing window.
             open_assistant_id = None;
-            if is_synthetic_message(&text) || text.trim().is_empty() {
+            if is_hidden(&value) || is_synthetic_message(&text) || text.trim().is_empty() {
                 continue;
             }
             push_bounded(
                 &mut turns,
                 Turn {
                     role: "user".to_string(),
-                    text: truncate(&text, max_text),
+                    text: truncate(&typed_command(&text).unwrap_or(text), max_text),
                     tool_calls: Vec::new(),
                 },
                 keep,
@@ -304,8 +329,8 @@ fn consume_run_record_line(line: &str, builder: &mut RunRecordBuilder, saw_malfo
     let text = concat_text_blocks(raw_content);
     if role == "user" {
         consume_tool_results(raw_content, builder);
-        if !is_synthetic_message(&text) && !text.trim().is_empty() {
-            builder.prompt(&text);
+        if !is_hidden(&value) && !is_synthetic_message(&text) && !text.trim().is_empty() {
+            builder.prompt(&typed_command(&text).unwrap_or(text));
         }
         return;
     }
@@ -641,6 +666,10 @@ pub(crate) fn pending_background_task_ids(lines: impl Iterator<Item = String>) -
     launched.retain(|id| !terminated.contains(id));
     launched
 }
+
+#[cfg(test)]
+#[path = "claude_code_command_tests.rs"]
+mod command_tests;
 
 #[cfg(test)]
 mod interrupt_tests {

@@ -27,6 +27,14 @@ export default async function ({ page, mock }) {
   await mock.on('get_node_uplink', uplink());
   await mock.on('find_uplink_files', ['src/auth/redirect.ts', 'src/auth/redirect.test.ts', 'docs/auth.md']);
   await mock.on('send_uplink_prompt', 'queued');
+  const command = (name, description, origin, patch = {}) => ({ name, insert: `/${name}`, description, arguments: null, aliases: [], kind: origin === 'built_in' ? 'command' : 'skill', origin, ...patch });
+  await mock.on('get_uplink_commands', { reported: true, menu_keys: '/', commands: [
+    command('ship', 'Build, tag and publish this repository', 'project', { arguments: '<env>' }),
+    command('verify-ui', 'Check a visible change in the running app and keep a picture of it', 'project'),
+    command('docs', 'Write or update a document', 'personal'),
+    command('compact', 'Shorten the conversation and keep a summary', 'built_in'),
+    command('init', 'Describe this repository for the agent', 'built_in'),
+  ] });
   await page.locator('#mesh-item-name-1').click();
   const card = page.locator('[data-node-card-id="1"]');
   await expect(card.locator('.xterm')).toBeVisible();
@@ -70,6 +78,30 @@ export default async function ({ page, mock }) {
   await expect(page.getByRole('menu', { name: 'Hand over to' })).toBeVisible();
   await page.screenshot({ path: '.tmp/uplink-handover.png' });
   await page.keyboard.press('Escape');
+  await expect(pane.getByRole('button', { name: 'Hand over' })).toBeFocused();
+
+  await message.fill('/');
+  const menu = pane.getByRole('listbox', { name: 'Commands and skills' });
+  await expect(menu.getByText('This project')).toBeVisible();
+  await page.screenshot({ path: '.tmp/uplink-commands.png' });
+  await message.pressSequentially('shi');
+  await message.press('Enter');
+  await expect(message).toHaveValue('/ship ');
+  await expect(pane.getByText('/ship <env>')).toBeVisible();
+  await message.fill('/model');
+  await message.press('Enter');
+  const close = card.getByRole('button', { name: 'Close the terminal panel' });
+  await expect(close).toBeVisible();
+  await expect(card.locator('.xterm')).toBeVisible();
+  await expect(card.locator('.xterm-helper-textarea')).toBeFocused();
+  const [above, below] = [await pane.boundingBox(), await card.locator('.xterm').boundingBox()];
+  expect(below.y).toBeGreaterThanOrEqual(above.y + above.height);
+  expect(below.height).toBeGreaterThan(80);
+  expect(await terminal.evaluate(el => el.isConnected)).toBe(true);
+  await page.screenshot({ path: '.tmp/uplink-terminal-panel.png' });
+  await close.click();
+  await expect(close).toHaveCount(0);
+  await expect(message).toBeFocused();
 
   await mock.on('get_node_uplink', uplink({ sync: 'behind', revision: 'r2' }));
   await expect(pane.getByRole('button', { name: 'Switch to Terminal' })).toBeVisible({ timeout: 8_000 });

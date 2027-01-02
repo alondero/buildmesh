@@ -206,11 +206,45 @@ class UplinkTest {
         assertEquals(listOf("a", "b", "a#1", "a#2"), rowKeys(listOf(prompt("a"), reply("b"), prompt("a"), prompt("a"))))
     }
 
+    private fun command(name: String, skill: Boolean = true, origin: CommandOrigin = CommandOrigin.Project, description: String? = null, arguments: String? = null) =
+        HarnessCommand(name, "/$name", description, arguments, emptyList(), skill, origin)
+
+    @Test fun theCommandsReadFromTheWire() {
+        val read = harnessCommands(MobileWireFixtures.obj("uplink_commands"))
+        assertEquals("/", read.menuKeys)
+        assertEquals(HarnessCommand("ship", "/ship", "Ship it", "<env>", listOf("release"), true, CommandOrigin.Project), read.commands[0])
+        assertEquals(CommandOrigin.BuiltIn, read.commands[1].origin)
+        assertFalse(read.commands[1].skill)
+    }
+
+    @Test fun aSlashOpensTheMenuAndOnlySkillsAreOfferedInsideAMessage() {
+        assertEquals(CommandMention(0, "sh", skillsOnly = false, opening = true), commandMentionAt("/sh", 3))
+        assertEquals(CommandMention(4, "", skillsOnly = true, opening = false), commandMentionAt("use /", 5))
+        assertEquals(CommandMention(0, "sh", skillsOnly = true, opening = true), commandMentionAt("\$sh", 3))
+        listOf("/src/main", "a/b", "costs $5", "/ship it").forEach { assertNull(it, commandMentionAt(it, it.length)) }
+        val all = listOf(command("verify-ui"), command("compact", skill = false, origin = CommandOrigin.BuiltIn), command("ui"), command("x", description = "For the ui kit"))
+        fun names(text: String) = matchingCommands(all, commandMentionAt(text, text.length)!!).map { it.name }
+        assertEquals(listOf("verify-ui", "compact", "ui", "x"), names("/"))
+        assertEquals(listOf("verify-ui", "ui", "x"), names("use /"))
+        assertEquals(listOf("ui", "verify-ui"), names("/ui"))
+    }
+
+    @Test fun commandsTheAgentOwnsShowTheTerminalAndKnownSkillsDoNot() {
+        val all = listOf(command("ship", arguments = "<env>"), command("compact", skill = false, origin = CommandOrigin.BuiltIn))
+        assertEquals(
+            listOf(false, true, true, false, false, false),
+            listOf("/ship prod", "/compact", "/model", "/src/main is broken", "\$ship", "Fix it").map { showsInTerminal(it, all) },
+        )
+        assertEquals("/ship <env>", commandHint("/ship ", all))
+        assertNull(commandHint("/ship prod", all))
+    }
+
     @Test fun theRoutesCarryTheirFieldsEscaped() = runBlocking {
         MockWebServer().use { server ->
             server.enqueue(MockResponse().setBody(MobileWireFixtures.raw("node_uplink")))
             server.enqueue(MockResponse().setBody("""{"delivery":"queued"}"""))
             server.enqueue(MockResponse().setBody("""["src/a b.ts"]"""))
+            server.enqueue(MockResponse().setBody(MobileWireFixtures.raw("uplink_commands")))
             server.enqueue(MockResponse().setResponseCode(409).setBody("""{"error":"This agent is not running."}"""))
             val api = BuildmeshApi(server.url("/").toString())
             try {
@@ -222,6 +256,8 @@ class UplinkTest {
                 assertEquals("""{"text":"Fix\nit","key":"key-1"}""", sent.body.readUtf8())
                 assertEquals(listOf("src/a b.ts"), api.uplinkFiles(7, "a b&?"))
                 assertEquals("/api/nodes/7/uplink/files?q=a+b%26%3F", server.takeRequest().path)
+                assertEquals("ship", api.uplinkCommands(7).commands.first().name)
+                assertEquals("/api/nodes/7/uplink/commands", server.takeRequest().path)
                 val refusal = runCatching { api.sendUplinkPrompt(7, "x", "k") }.exceptionOrNull() as Exception
                 assertEquals("This agent is not running.", friendlyError(refusal))
             } finally { api.close() }

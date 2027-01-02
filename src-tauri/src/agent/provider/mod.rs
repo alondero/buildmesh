@@ -625,6 +625,33 @@ pub trait AgentProvider: Send + Sync {
         Err("Harness does not support model and effort discovery".into())
     }
 
+    fn command_probe(&self) -> Option<crate::agent::command_catalog::CommandProbe> {
+        None
+    }
+
+    fn parse_command_report(
+        &self,
+        _line: &str,
+    ) -> Option<Result<Vec<crate::agent::command_catalog::HarnessCommand>, String>> {
+        None
+    }
+
+    fn command_folders(&self) -> &'static [crate::agent::command_catalog::CommandFolder] {
+        &[]
+    }
+
+    fn command_text(
+        &self,
+        name: &str,
+        _kind: crate::agent::command_catalog::HarnessCommandKind,
+    ) -> String {
+        format!("/{name}")
+    }
+
+    fn command_menu_keys(&self) -> &'static str {
+        "/"
+    }
+
     /// Whether the harness's attention integration reports a prompt that
     /// starts a turn (`UserPromptSubmit`, OpenCode's `session.busy`). Only then can
     /// a submitted keystroke that no observation follows be read as "started

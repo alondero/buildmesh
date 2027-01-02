@@ -3,12 +3,13 @@ import userEvent from '@testing-library/user-event';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 const ipc = vi.hoisted(() => ({
-  getNodeUplink: vi.fn(), sendUplinkPrompt: vi.fn(), findUplinkFiles: vi.fn(), focusNode: vi.fn(),
+  getNodeUplink: vi.fn(), sendUplinkPrompt: vi.fn(), findUplinkFiles: vi.fn(), getUplinkCommands: vi.fn(), focusNode: vi.fn(),
   handoverToAgent: vi.fn(), writeToAgent: vi.fn(), clearAttentionNode: vi.fn(),
 }));
 vi.mock('../../src/lib/tauri/agentNode', async importOriginal => ({
   ...await importOriginal<typeof import('../../src/lib/tauri/agentNode')>(),
   getNodeUplink: ipc.getNodeUplink, sendUplinkPrompt: ipc.sendUplinkPrompt, findUplinkFiles: ipc.findUplinkFiles,
+  getUplinkCommands: ipc.getUplinkCommands,
 }));
 vi.mock('../../src/lib/tauri/agent', async importOriginal => ({
   ...await importOriginal<typeof import('../../src/lib/tauri/agent')>(), handoverToAgent: ipc.handoverToAgent,
@@ -58,7 +59,12 @@ beforeEach(() => {
   ipc.getNodeUplink.mockResolvedValue(answer());
   ipc.sendUplinkPrompt.mockResolvedValue('taken');
   ipc.findUplinkFiles.mockResolvedValue(['src/a.ts', 'src/b.ts']);
-  useUplinkStore.setState({ views: {}, preferred: 'terminal', composers: {} });
+  ipc.getUplinkCommands.mockResolvedValue({ reported: true, menu_keys: '/', commands: [
+    { name: 'ship', insert: '/ship', description: 'Ship it', arguments: '<env>', aliases: [], kind: 'skill', origin: 'project' },
+    { name: 'claude-api', insert: '/claude-api', description: 'Pick a model', arguments: null, aliases: [], kind: 'skill', origin: 'personal' },
+    { name: 'compact', insert: '/compact', description: 'Shorten', arguments: null, aliases: [], kind: 'command', origin: 'built_in' },
+  ] });
+  useUplinkStore.setState({ views: {}, preferred: 'terminal', composers: {}, panels: {}, commands: {} });
   useAgentNodeStore.setState({ nodesById: { 5: node() }, nodeIds: [5], semanticTurns: {} });
   write.mockResolvedValue({ disposition: 'accepted', activity: { user_input: true, submitted: true } });
 });
@@ -117,6 +123,124 @@ describe('UplinkPane', () => {
     await userEvent.keyboard('{ArrowDown}{Enter}');
     expect(message().value).toBe('See @src/b.ts ');
     expect(ipc.sendUplinkPrompt).not.toHaveBeenCalled();
+  });
+
+  it('offers the commands the agent reported and inserts the one picked with its arguments shown', async () => {
+    open();
+    await screen.findByText('It is fixed.');
+    await userEvent.type(message(), '/');
+    const menu = await screen.findByRole('listbox', { name: 'Commands and skills' });
+    await within(menu).findByText('This project');
+    expect(within(menu).getAllByRole('option').map(option => option.textContent)).toEqual([
+      '/ship<env>Ship it', '/claude-apiPick a model', '/compactShorten', 'All commandsOpens the agent’s own menu in its terminal',
+    ]);
+    await userEvent.type(message(), 'sh{Enter}');
+    expect(message().value).toBe('/ship ');
+    expect(ipc.sendUplinkPrompt).not.toHaveBeenCalled();
+    expect(screen.getByText('/ship <env>')).toBeTruthy();
+    await userEvent.type(message(), 'prod{Enter}');
+    expect(ipc.sendUplinkPrompt).toHaveBeenCalledWith(5, expect.any(String), '/ship prod');
+    expect(useUplinkStore.getState().panels[5]).toBeUndefined();
+  });
+
+  it('sends a command typed in full, and offers only skills inside a message', async () => {
+    open();
+    await screen.findByText('It is fixed.');
+    await userEvent.type(message(), 'Then use /');
+    const menu = await screen.findByRole('listbox', { name: 'Commands and skills' });
+    await waitFor(() => expect(within(menu).getAllByRole('option').map(option => option.textContent)).toEqual(['/ship<env>Ship it', '/claude-apiPick a model']));
+    await userEvent.clear(message());
+    await userEvent.type(message(), '/compact{Enter}');
+    expect(ipc.sendUplinkPrompt).toHaveBeenCalledWith(5, expect.any(String), '/compact');
+  });
+
+  it('sends a command the menu does not know, even when a description mentions it, and shows the terminal until the conversation moves on', async () => {
+    open();
+    await screen.findByText('It is fixed.');
+    await userEvent.type(message(), '/model');
+    await screen.findByRole('option', { name: /claude-api/ });
+    await userEvent.type(message(), '{Enter}');
+    expect(ipc.sendUplinkPrompt).toHaveBeenCalledWith(5, expect.any(String), '/model');
+    await waitFor(() => expect(useUplinkStore.getState().panels[5]).toMatchObject({ command: '/model', after: 'a' }));
+    expect(screen.queryByText('Sent')).toBeNull();
+    await waitFor(() => expect(message().value).toBe(''));
+    await userEvent.type(message(), 'Go on{Enter}');
+    expect(screen.getByRole('alert').textContent).toContain('may be waiting for a choice');
+    expect(ipc.sendUplinkPrompt).toHaveBeenCalledOnce();
+    await userEvent.type(message(), '{Enter}');
+    expect(ipc.sendUplinkPrompt).toHaveBeenLastCalledWith(5, expect.any(String), 'Go on');
+    await waitFor(() => expect(useUplinkStore.getState().panels[5]).toBeUndefined());
+  });
+
+  const poll = async (view: ReturnType<typeof open>, entries: NodeUplink['entries'], revision: string, moment: string) => {
+    ipc.getNodeUplink.mockResolvedValue(answer({ entries, revision }));
+    view.rerender(<UplinkPane node={node({ cli_session_id: moment })} visible takeFocus focusRequest={0} onTerminal={onTerminal} />);
+  };
+
+  it('keeps the terminal while an earlier message is recorded, and puts it away at the one after', async () => {
+    const first = answer().entries;
+    useUplinkStore.getState().updateComposer(5, { pending: [{ key: 'old', text: 'Earlier', state: 'queued', after: 'a', sentAt: Date.now() }] });
+    const view = open();
+    await screen.findByText('It is fixed.');
+    await userEvent.type(message(), '/model{Enter}');
+    await waitFor(() => expect(useUplinkStore.getState().panels[5]?.waiting).toBe(1));
+    const second = [...first, { type: 'prompt' as const, key: 'd', text: 'Earlier' }];
+    await poll(view, second, 'r2', 'x');
+    await waitFor(() => expect(screen.getAllByText('Earlier')).toHaveLength(1));
+    expect(useUplinkStore.getState().panels[5]).toBeDefined();
+    await poll(view, [...second, { type: 'prompt', key: 'e', text: 'Newer' }], 'r3', 'y');
+    await waitFor(() => expect(useUplinkStore.getState().panels[5]).toBeUndefined());
+  });
+
+  it('does not take the first reading for a new message', async () => {
+    useUplinkStore.getState().showPanel(5, { command: '/model', after: undefined, waiting: 0, warned: false });
+    open();
+    await screen.findByText('It is fixed.');
+    await waitFor(() => expect(useUplinkStore.getState().panels[5]?.after).toBe('a'));
+  });
+
+  it('brings the terminal back when text left in it blocks a message', async () => {
+    ipc.sendUplinkPrompt.mockRejectedValueOnce(new Error('Nothing was sent: The node\'s input box may hold unsent text.'));
+    open();
+    await screen.findByText('It is fixed.');
+    await userEvent.type(message(), 'Go on{Enter}');
+    await waitFor(() => expect(useUplinkStore.getState().panels[5]).toMatchObject({ command: null, warned: true }));
+    await userEvent.type(message(), '{Enter}');
+    await waitFor(() => expect(useUplinkStore.getState().panels[5]).toBeUndefined());
+  });
+
+  it('corrects a name typed with another harness’s mark instead of sending it', async () => {
+    ipc.getUplinkCommands.mockResolvedValue({ reported: true, menu_keys: '/', commands: [
+      { name: 'deploy', insert: '$deploy', description: null, arguments: null, aliases: [], kind: 'skill', origin: 'project' },
+    ] });
+    open();
+    await screen.findByText('It is fixed.');
+    await userEvent.type(message(), '/deploy');
+    await screen.findByRole('option', { name: '$deploy' });
+    await userEvent.type(message(), '{Enter}');
+    expect(message().value).toBe('$deploy ');
+    await userEvent.type(message(), '{Enter}');
+    expect(ipc.sendUplinkPrompt).toHaveBeenCalledWith(5, expect.any(String), '$deploy');
+  });
+
+  it('opens the agent’s own menu with its key and leaves the message empty', async () => {
+    open();
+    await screen.findByText('It is fixed.');
+    await userEvent.type(message(), '/');
+    await userEvent.click(await screen.findByRole('option', { name: /All commands/ }));
+    expect(write).toHaveBeenCalledWith(5, '/');
+    expect(message().value).toBe('');
+    expect(useUplinkStore.getState().panels[5]).toMatchObject({ command: null });
+  });
+
+  it('lets a message beginning with / go when the commands cannot be read', async () => {
+    ipc.getUplinkCommands.mockRejectedValue(new Error('offline'));
+    open();
+    await screen.findByText('It is fixed.');
+    await userEvent.type(message(), '/');
+    await waitFor(() => expect(screen.queryByRole('listbox')).toBeNull());
+    await userEvent.type(message(), 'help{Enter}');
+    expect(ipc.sendUplinkPrompt).toHaveBeenCalledWith(5, expect.any(String), '/help');
   });
 
   it('takes dropped files into the message instead of the terminal while it is open', async () => {

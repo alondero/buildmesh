@@ -1,15 +1,17 @@
-import { memo, useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
+import { lazy, memo, Suspense, useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import ReactMarkdown from 'react-markdown';
 import remarkGfm from 'remark-gfm';
-import { findUplinkFiles, getNodeUplink, isAuthError, sendNodeKeys, sendUplinkPrompt, type AgentNode } from '../api';
+import { findUplinkFiles, getNodeUplink, getUplinkCommands, isAuthError, sendNodeKeys, sendUplinkPrompt, type AgentNode } from '../api';
+import { useCommandMenu } from '../../hooks/useCommandMenu';
 import { useFileMentions } from '../../hooks/useFileMentions';
 import { useNodeUplink } from '../../hooks/useNodeUplink';
+import { useUplinkPanel } from '../../hooks/useUplinkPanel';
 import { useUplinkSend } from '../../hooks/useUplinkSend';
 import { formatError } from '../../lib/errorUtils';
 import { unavailableCopy } from '../../lib/nodeGlance';
 import { getNodeStatusConfig, nodeInputRequest } from '../../lib/status';
 import { formatElapsed } from '../../lib/time';
-import { PENDING_LABEL, diffLineKind, pendingNote, rowKeys, stepLine, syncNotice, unsettledPrompts, withAnswer, workSummary } from '../../lib/uplink';
+import { ORIGIN_LABEL, PENDING_LABEL, commandMentionAt, diffLineKind, pendingNote, rowKeys, stepLine, syncNotice, unsettledPrompts, withAnswer, workSummary } from '../../lib/uplink';
 import { readUplinkComposer, useUplinkComposer, useUplinkStore } from '../../stores/uplinkStore';
 import type { UplinkEntry } from '../../types/generated/UplinkEntry';
 import type { UplinkStep } from '../../types/generated/UplinkStep';
@@ -19,6 +21,7 @@ import { statusColor } from '../statusColors';
 import { AppBar } from '../ui';
 import { useLiveNode } from '../useLiveNode';
 
+const TerminalScreen = lazy(() => import('./TerminalScreen'));
 const MARKDOWN = [remarkGfm];
 
 function Step({ step, doing }: { step: UplinkStep; doing: boolean }) {
@@ -122,6 +125,11 @@ export default function UplinkScreen({ node: initial, draft: started, onDraftTak
   const onSent = useCallback(() => { toLatest(); refresh(); }, [toLatest, refresh]);
   const send = useUplinkSend(node.id, entries, sendUplinkPrompt, onSent, reportError);
   const { files, pick } = useFileMentions(node.id, draft, caret, focused && !sending, findUplinkFiles);
+  const commands = useCommandMenu(node.id, draft, caret, focused && !sending, entries, getUplinkCommands);
+  const panel = useUplinkPanel(node.id, entries, uplink !== null);
+  const hidePanel = useUplinkStore(s => s.hidePanel);
+  const panelOpen = panel !== undefined;
+  useEffect(() => { if (panelOpen) input.current?.blur(); }, [panelOpen]);
   const edit = (text: string, at: number) => {
     update(node.id, { draft: text, key: null, error: '' });
     setCaret(at);
@@ -142,6 +150,21 @@ export default function UplinkScreen({ node: initial, draft: started, onDraftTak
       setAnswered(null);
       setAnswerError(formatError(cause));
     }
+  };
+
+  const openInTerminal = () => {
+    const next = commands.openInTerminal();
+    if (!next) return;
+    update(node.id, { draft: next.text, key: null, error: '' });
+    setCaret(next.caret);
+    void press(next.keys);
+  };
+  const startCommand = () => {
+    if (commandMentionAt(draft, caret)) { input.current?.focus(); return; }
+    const at = Math.min(draft.trim() ? input.current?.selectionStart ?? draft.length : 0, draft.length);
+    const lead = at > 0 && !/\s$/.test(draft.slice(0, at)) ? ' ' : '';
+    const text = draft.trim() ? draft : '';
+    edit(`${text.slice(0, at)}${lead}/${text.slice(at)}`, at + lead.length + 1);
   };
 
   const [readAt, setReadAt] = useState(() => Date.now());
@@ -185,6 +208,13 @@ export default function UplinkScreen({ node: initial, draft: started, onDraftTak
       {working && <Working sinceMs={meta?.status_since_ms ?? null} aheadMs={meta ? meta.observed_at_ms - readAt : 0} onStop={() => void press('\x1b')} />}
     </main>
     {behind && <button type="button" className="uplink-latest" onClick={toLatest}>Latest</button>}
+    {panel && <section className="uplink-terminal" aria-label="Terminal">
+      <div className="uplink-terminal-bar"><h2>Terminal</h2><span>{panel.command}</span>
+        <button type="button" className="btn-ghost" aria-label="Close the terminal panel" onClick={() => hidePanel(node.id)}>Close</button></div>
+      <Suspense fallback={<p className="field-hint">Opening…</p>}>
+        <TerminalScreen embedded node={node} onBack={() => hidePanel(node.id)} onAuthFailed={onAuthFailed} />
+      </Suspense>
+    </section>}
     <footer className="uplink-foot">
       {error !== null && <p role="alert" className="inline-error">Could not read this conversation: {formatError(error)}</p>}
       {request && <section className="agent-request" aria-label="Agent request">
@@ -210,11 +240,28 @@ export default function UplinkScreen({ node: initial, draft: started, onDraftTak
               {files.length > 0 && <ul className="uplink-files" aria-label="Files">
                 {files.slice(0, 6).map(file => <li key={file}><button type="button" onPointerDown={event => event.preventDefault()} onClick={() => choose(file)}>{file}</button></li>)}
               </ul>}
+              {files.length === 0 && commands.open && <ul className="uplink-files" aria-label="Commands and skills">
+                {commands.reading && <li className="uplink-origin" role="status">Asking the agent for its commands…</li>}
+                {commands.matches.map((command, index) => <li key={command.insert}>
+                  {commands.grouped && command.origin !== commands.matches[index - 1]?.origin && <div className="uplink-origin">{ORIGIN_LABEL[command.origin]}</div>}
+                  <button type="button" onPointerDown={event => event.preventDefault()} onClick={() => {
+                    const next = commands.pick(command);
+                    if (next) edit(next.text, next.caret);
+                  }}><strong>{command.insert}</strong>{command.arguments && <span> {command.arguments}</span>}
+                    {command.description && <small>{command.description}</small>}</button>
+                </li>)}
+                {commands.offersTerminal && <li><button type="button" onPointerDown={event => event.preventDefault()} onClick={openInTerminal}>
+                  <strong>All commands</strong><small>Opens the agent’s own menu in its terminal</small></button></li>}
+              </ul>}
+              {answerError && !request && <p role="alert" className="inline-error">{answerError}</p>}
               {sendError && <p role="alert" className="inline-error">{sendError}</p>}
-              {!sendError && note && <p role="status" className="field-hint">{note}</p>}
+              {!sendError && commands.hint && <p className="field-hint">{commands.hint}</p>}
+              {!sendError && !commands.hint && note && <p role="status" className="field-hint">{note}</p>}
               <div className="reply-row">
+                <button type="button" className="btn-ghost uplink-slash" aria-label="Commands and skills" disabled={sending}
+                  onPointerDown={event => event.preventDefault()} onClick={startCommand}>/</button>
                 <textarea ref={input} className="field" rows={Math.min(5, Math.max(1, draft.split('\n').length))} value={draft} readOnly={sending}
-                  aria-label={`Message ${node.name}`} placeholder="Message. Type @ to name a file."
+                  aria-label={`Message ${node.name}`} placeholder="Message. @ for files."
                   onFocus={() => setFocused(true)} onBlur={() => setFocused(false)}
                   onChange={event => { update(node.id, { draft: event.target.value, key: null }); setCaret(event.target.selectionStart); }}
                   onSelect={event => setCaret(event.currentTarget.selectionStart)} />

@@ -758,6 +758,20 @@ impl AgentProvider for McodeAdapter {
         }
     }
 
+    fn command_folders(&self) -> &'static [crate::agent::command_catalog::CommandFolder] {
+        use crate::agent::command_catalog::CommandFolder;
+        &[
+            CommandFolder::ProjectCommands(".mcode/commands"),
+            CommandFolder::ProjectCommands(".claude/commands"),
+            CommandFolder::ProjectSkills(".minimax/skills"),
+            CommandFolder::ProjectSkills(".claude/skills"),
+            CommandFolder::ProjectSkills(".agents/skills"),
+            CommandFolder::HomeSkills(".minimax/skills"),
+            CommandFolder::HomeSkills(".claude/skills"),
+            CommandFolder::HomeSkills(".agents/skills"),
+        ]
+    }
+
     fn spawn_recipe(&self, platform: Platform, _env_type: EnvType) -> SpawnRecipe {
         // Issue #2151: bare — mcode's TUI accepts no permission flag, so
         // there is no approval argv to strip. Full Access is enforced by

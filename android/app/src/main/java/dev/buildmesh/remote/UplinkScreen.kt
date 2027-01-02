@@ -23,10 +23,13 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
@@ -37,6 +40,7 @@ import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.input.KeyboardCapitalization
 import androidx.compose.ui.text.input.TextFieldValue
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LocalLifecycleOwner
@@ -138,6 +142,9 @@ fun UplinkPane(node: JsonObject, vm: BuildmeshViewModel, terminal: () -> Unit, c
         if (notice != null) SyncStrip(notice, terminal)
         if (terminalHasNoProcess(node)) NoProcessNotice(node, state) { vm.restartNode(id) }
         UplinkFeed(node, reading, outbox.pending, uplinks::loadEarlier, terminal.takeIf { notice == null }, changes, Modifier.weight(1f))
+        outbox.panel?.let { panel ->
+            vm.api?.let { api -> TerminalSection(panel, { uplinks.hidePanel(id) }, Modifier.weight(1f)) { TerminalPane(api, id, vm, embedded = true) } }
+        }
         if (meta?.working == true && request == null) {
             WorkingFooter(meta, reading.readAt, enabled = !state.busy) {
                 vm.action { it.sendKeys(id, STOP_SEQUENCE); uplinks.refresh() }
@@ -145,7 +152,47 @@ fun UplinkPane(node: JsonObject, vm: BuildmeshViewModel, terminal: () -> Unit, c
         }
         SemanticTurnBand(request, reply, maxHeight = cardMaxHeight, onChoose = { uplinks.answer(id, it, request?.choices.orEmpty()) }, onTerminal = terminal)
         if (meta?.readOnly != null) ReadOnlyLine(meta.readOnly, terminal)
-        else UplinkComposer(node, state, uplinks, outbox)
+        else UplinkComposer(node, state, uplinks, outbox) { keys ->
+            uplinks.openPanel(id)
+            vm.action { it.sendKeys(id, keys) }
+        }
+    }
+}
+
+@Composable
+private fun TerminalSection(panel: TerminalPanel, close: () -> Unit, modifier: Modifier, terminal: @Composable () -> Unit) {
+    Column(modifier.fillMaxWidth().testTag("uplink-terminal")) {
+        HorizontalDivider(color = MeshColors.borderStrong)
+        Row(Modifier.fillMaxWidth().background(MeshColors.surface).padding(start = 16.dp, end = 4.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            Text("Live terminal", style = MaterialTheme.typography.labelLarge, color = MeshColors.text)
+            Text(panel.command.orEmpty(), style = MaterialTheme.typography.bodySmall, color = MeshColors.secondary, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
+            MeshTextButton(quiet = true, onClick = close, modifier = Modifier.semantics { contentDescription = "Close the terminal panel" }) { Text("Close") }
+        }
+        Box(Modifier.weight(1f)) { terminal() }
+    }
+}
+
+@Composable
+private fun CommandMenu(matches: List<HarnessCommand>, grouped: Boolean, reading: Boolean, maxHeight: Dp, pick: (HarnessCommand) -> Unit, terminal: (() -> Unit)?) {
+    Surface(color = MeshColors.overlay, shape = MaterialTheme.shapes.medium, border = BorderStroke(1.dp, MeshColors.borderDefault), modifier = Modifier.fillMaxWidth().testTag("uplink-commands")) {
+        LazyColumn(Modifier.heightIn(max = maxHeight)) {
+            if (reading) item { Text("Asking the agent for its commands…", style = MaterialTheme.typography.bodySmall, color = MeshColors.secondary, modifier = Modifier.padding(12.dp)) }
+            itemsIndexed(matches, key = { _, command -> command.insert }) { index, command ->
+                if (grouped && command.origin != matches.getOrNull(index - 1)?.origin) {
+                    Text(command.origin.label, style = MaterialTheme.typography.labelMedium, color = MeshColors.secondary, modifier = Modifier.padding(start = 12.dp, top = 8.dp))
+                }
+                CommandRow(listOfNotNull(command.insert, command.arguments).joinToString(" "), command.description) { pick(command) }
+            }
+            if (terminal != null) item { CommandRow("All commands", "Opens the agent’s own menu in its terminal", terminal) }
+        }
+    }
+}
+
+@Composable
+private fun CommandRow(title: String, description: String?, onClick: () -> Unit) {
+    Column(Modifier.fillMaxWidth().clickable(role = Role.Button, onClick = onClick).heightIn(min = 48.dp).padding(horizontal = 12.dp, vertical = 8.dp), verticalArrangement = Arrangement.Center) {
+        Text(title, style = MaterialTheme.typography.bodyMedium, color = MeshColors.text, maxLines = 2, overflow = TextOverflow.Ellipsis)
+        if (description != null) Text(description, style = MaterialTheme.typography.bodySmall, color = MeshColors.secondary, maxLines = 2, overflow = TextOverflow.Ellipsis)
     }
 }
 
@@ -353,7 +400,7 @@ private fun StepText(text: String, kind: DiffLineKind) {
 }
 
 @Composable
-private fun UplinkComposer(node: JsonObject, state: RemoteState, uplinks: UplinkController, outbox: UplinkOutbox) {
+private fun UplinkComposer(node: JsonObject, state: RemoteState, uplinks: UplinkController, outbox: UplinkOutbox, openMenu: (String) -> Unit) {
     val id = node.number("id")
     val short = LocalWindowLayout.current.short
     var field by remember(id, outbox.draftRevision) { mutableStateOf(TextFieldValue(outbox.draft, TextRange(outbox.draft.length))) }
@@ -368,11 +415,34 @@ private fun UplinkComposer(node: JsonObject, state: RemoteState, uplinks: Uplink
             files = uplinks.files(id, mention.query)
         }
     }
+    fun edit(text: String, caret: Int) {
+        field = TextFieldValue(text, TextRange(caret))
+        uplinks.typed(id, text)
+    }
     fun pick(path: String) {
         val at = mention ?: return
         val (text, caret) = insertAt(field.text, at.start, field.selection.end, "@$path")
-        field = TextFieldValue(text, TextRange(caret))
-        uplinks.typed(id, text)
+        edit(text, caret)
+    }
+    val focusManager = LocalFocusManager.current
+    val composer = remember { FocusRequester() }
+    val asked = if (focused && field.selection.collapsed && !noProcess) commandMentionAt(field.text, field.selection.end) else null
+    LaunchedEffect(id, focused, asked != null) {
+        if (focused && (asked != null || outbox.commands == null)) uplinks.loadCommands(id)
+    }
+    LaunchedEffect(outbox.panel != null) { if (outbox.panel != null) focusManager.clearFocus() }
+    val commands = outbox.commands?.commands.orEmpty()
+    val matches = asked?.let { matchingCommands(commands, it) }.orEmpty()
+    val menuKeys = outbox.commands?.menuKeys.orEmpty()
+    val offersMenu = asked != null && asked.opening && !asked.skillsOnly && menuKeys.isNotEmpty() && (matches.isNotEmpty() || asked.query.isEmpty())
+    val asking = asked != null && outbox.commands == null
+    fun startCommand() {
+        if (asked != null) return
+        val start = if (field.text.isBlank()) 0 else field.selection.end
+        val text = field.text.ifBlank { "" }
+        val lead = if (start > 0 && !text[start - 1].isWhitespace()) " " else ""
+        edit(text.take(start) + lead + "/" + text.drop(start), start + lead.length + 1)
+        composer.requestFocus()
     }
     Column(Modifier.fillMaxWidth().background(MeshColors.surface)) {
         HorizontalDivider(color = MeshColors.borderStrong)
@@ -390,7 +460,23 @@ private fun UplinkComposer(node: JsonObject, state: RemoteState, uplinks: Uplink
                     }
                 }
             }
+            if (asked != null && (matches.isNotEmpty() || offersMenu || asking)) {
+                CommandMenu(
+                    matches, grouped = asked.query.isEmpty(), reading = asking, maxHeight = if (short) 96.dp else 240.dp,
+                    pick = { command ->
+                        val (text, caret) = insertAt(field.text, asked.start, field.selection.end, command.insert)
+                        edit(text, caret)
+                    },
+                    terminal = if (!offersMenu) null else ({
+                        edit(field.text.removeRange(asked.start, field.selection.end), asked.start)
+                        openMenu(menuKeys)
+                    }),
+                )
+            }
+            commandHint(field.text, commands)?.let { Text(it, style = MaterialTheme.typography.bodySmall, color = MeshColors.secondary) }
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.Bottom) {
+                MeshTextButton(quiet = true, enabled = !noProcess && !outbox.sending, onClick = ::startCommand, contentPadding = PaddingValues(0.dp),
+                    modifier = Modifier.size(48.dp).semantics { contentDescription = "Commands and skills" }) { Text("/") }
                 OutlinedTextField(
                     colors = buildmeshTextFieldColors(),
                     value = field,
@@ -402,7 +488,7 @@ private fun UplinkComposer(node: JsonObject, state: RemoteState, uplinks: Uplink
                     keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Sentences),
                     minLines = 1,
                     maxLines = if (short) 2 else 6,
-                    modifier = Modifier.weight(1f).onFocusChanged { focused = it.isFocused }.testTag("uplink-composer"),
+                    modifier = Modifier.weight(1f).focusRequester(composer).onFocusChanged { focused = it.isFocused }.testTag("uplink-composer"),
                 )
                 Button(
                     colors = buildmeshButtonColors(), shape = MaterialTheme.shapes.small,

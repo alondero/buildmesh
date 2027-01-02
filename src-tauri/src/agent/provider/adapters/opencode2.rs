@@ -79,6 +79,24 @@ impl AgentProvider for OpenCode2Adapter {
             icon: "O".into(),
         }
     }
+    fn command_folders(&self) -> &'static [crate::agent::command_catalog::CommandFolder] {
+        use crate::agent::command_catalog::CommandFolder;
+        &[
+            CommandFolder::ProjectCommands(".opencode/command"),
+            CommandFolder::ProjectCommands(".opencode/commands"),
+            CommandFolder::ProjectSkills(".opencode/skill"),
+            CommandFolder::ProjectSkills(".opencode/skills"),
+            CommandFolder::ProjectSkills(".claude/skills"),
+            CommandFolder::ProjectSkills(".agents/skills"),
+            CommandFolder::HomeCommands(".config/opencode/command"),
+            CommandFolder::HomeCommands(".config/opencode/commands"),
+            CommandFolder::HomeSkills(".config/opencode/skill"),
+            CommandFolder::HomeSkills(".config/opencode/skills"),
+            CommandFolder::HomeSkills(".claude/skills"),
+            CommandFolder::HomeSkills(".agents/skills"),
+        ]
+    }
+
     fn spawn_recipe(&self, platform: Platform, _env_type: EnvType) -> SpawnRecipe {
         SpawnRecipe {
             binary: "opencode",

@@ -1,4 +1,6 @@
 import { describe, expect, it } from 'vitest';
+import { commandHint, commandMentionAt, isCloseMatch, matchingCommands, showsInTerminal } from '../../src/lib/uplink';
+import type { HarnessCommand } from '../../src/types/generated/HarnessCommand';
 import {
   diffLineKind, editedFiles, fileMentionAt, handoverText, insertAt, mergeUplink, pendingNote, rowKeys, stepLine, syncNotice, unsettledPrompts, withAnswer,
   uplinkRequest, workSummary, type HeldUplink, type PendingPrompt,
@@ -159,5 +161,49 @@ describe('naming a file', () => {
   it('puts one space after what it inserts', () => {
     expect(insertAt('see @re', 4, 7, '@a.ts')).toEqual({ text: 'see @a.ts ', caret: 10 });
     expect(insertAt('see @re now', 4, 7, '@a.ts')).toEqual({ text: 'see @a.ts now', caret: 10 });
+  });
+});
+
+const command = (name: string, patch: Partial<HarnessCommand> = {}): HarnessCommand => ({
+  name, insert: `/${name}`, description: null, arguments: null, aliases: [], kind: 'skill', origin: 'project', ...patch,
+});
+
+describe('naming a command', () => {
+  const at = (text: string) => commandMentionAt(text, text.length);
+
+  it('opens on / or $ at the start of a word, and not inside a path or a price', () => {
+    expect(at('/sh')).toEqual({ start: 0, query: 'sh', skillsOnly: false, opening: true });
+    expect(at('use /')).toEqual({ start: 4, query: '', skillsOnly: true, opening: false });
+    expect(at('$sh')).toEqual({ start: 0, query: 'sh', skillsOnly: true, opening: true });
+    for (const text of ['/src/main', 'a/b', 'costs $5', '/ship it', 'https://x']) expect(at(text)).toBeNull();
+  });
+
+  it('offers the agent’s own commands only at the start, closest name first', () => {
+    const all = [
+      command('verify-ui'), command('compact', { kind: 'command', origin: 'built_in' }), command('ui'),
+      command('x', { description: 'For the ui kit' }), command('docs', { aliases: ['uikit'] }),
+    ];
+    const names = (text: string) => matchingCommands(all, at(text)!).map(({ name }) => name);
+    expect(names('/')).toEqual(['verify-ui', 'compact', 'ui', 'x', 'docs']);
+    expect(names('use /')).toEqual(['verify-ui', 'ui', 'x', 'docs']);
+    expect(names('/ui')).toEqual(['ui', 'docs', 'verify-ui']);
+    expect(names('/kit')).toEqual(['docs', 'x']);
+    expect(isCloseMatch(all[0], at('/ui')!)).toBe(true);
+    expect(isCloseMatch(all[3], at('/kit')!)).toBe(false);
+  });
+
+  it('shows the terminal for a command the agent owns, and not for a known skill, a path or a sentence', () => {
+    const all = [command('ship', { arguments: '<env>', aliases: ['release'] }), command('compact', { kind: 'command', origin: 'built_in' })];
+    const shown = ['/compact', '/model', ' /model gpt'];
+    const hidden = ['/ship prod', '/release', '/src/main is broken', '$ship', 'Run /model', 'Fix it'];
+    expect(shown.filter(text => showsInTerminal(text, all))).toEqual(shown);
+    expect(hidden.filter(text => showsInTerminal(text, all))).toEqual([]);
+  });
+
+  it('shows what a command takes until something is typed after it', () => {
+    const all = [command('ship', { arguments: '<env>' })];
+    expect(commandHint('/ship ', all)).toBe('/ship <env>');
+    expect(commandHint('/ship p', all)).toBeNull();
+    expect(commandHint('/other ', all)).toBeNull();
   });
 });
