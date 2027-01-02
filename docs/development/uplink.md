@@ -80,7 +80,9 @@ both TypeScript clients, and `Uplink.kt` mirrors it. Change both together.
 `send_uplink_prompt` and `POST /api/nodes/{id}/uplink/prompts` deliver through
 `prompt_delivery`, the same path a Circuit and a handover use. The client names
 each message with a key and keeps that key across retries, so a retry cannot
-deliver it twice. The answer (`UplinkDelivery`) says what is known:
+deliver it twice. The desktop message box grows with its text up to 200 px and
+refits when its node becomes visible or its width changes. The answer
+(`UplinkDelivery`) says what is known:
 
 | `delivery` | Meaning |
 |---|---|

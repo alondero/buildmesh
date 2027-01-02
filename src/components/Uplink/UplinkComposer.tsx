@@ -10,6 +10,12 @@ import type { UplinkEntry } from '../../types/generated/UplinkEntry';
 
 const MAX_INPUT_PX = 200;
 
+function fitToContent(area: HTMLTextAreaElement) {
+  if (area.scrollHeight === 0) return;
+  area.style.height = 'auto';
+  area.style.height = `${Math.min(area.scrollHeight, MAX_INPUT_PX)}px`;
+}
+
 export interface UplinkComposerHandle {
   focus: () => void;
   answer: (answer: string, choices: readonly string[]) => void;
@@ -61,11 +67,20 @@ export function UplinkComposer({ ref, nodeId, nodeName, entries, waiting, onSent
   useEffect(() => takeDropsFor(nodeId, { paste: text => insertRef.current(text), focus: () => input.current?.focus() }), [nodeId]);
 
   useLayoutEffect(() => {
-    const area = input.current;
-    if (!area) return;
-    area.style.height = 'auto';
-    area.style.height = `${Math.min(area.scrollHeight, MAX_INPUT_PX)}px`;
+    if (input.current) fitToContent(input.current);
   }, [draft]);
+  useLayoutEffect(() => {
+    const area = input.current;
+    if (!area || typeof ResizeObserver === 'undefined') return;
+    let width = area.clientWidth;
+    const observer = new ResizeObserver(() => {
+      if (area.clientWidth === width) return;
+      width = area.clientWidth;
+      fitToContent(area);
+    });
+    observer.observe(area);
+    return () => observer.disconnect();
+  }, []);
 
   const { files, pick, dismiss } = useFileMentions(nodeId, draft, caret, focused && !sending, findUplinkFiles);
   const menuOpen = files.length > 0;
