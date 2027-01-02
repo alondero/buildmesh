@@ -87,8 +87,9 @@ export async function openNewNodeSheet(page: Page) {
   return sheet;
 }
 
-export async function openStartReview(page: Page) {
-  await openNodeDetails(page);
+export async function openStartReview(page: Page, { providersReported = true } = {}) {
+  if (providersReported) await openNodeDetails(page);
+  else await page.getByTestId(`node-${readyNode.id}`).click();
   await page.getByRole('button', { name: 'Start review…' }).click();
   return page.getByRole('dialog', { name: 'Start review' });
 }

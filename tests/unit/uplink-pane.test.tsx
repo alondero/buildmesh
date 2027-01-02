@@ -84,6 +84,18 @@ describe('UplinkPane', () => {
     expect(screen.getByText('Sent')).toBeTruthy();
   });
 
+  it('drops the note about an earlier message once the transcript records it, while a newer one is still going', async () => {
+    useUplinkStore.getState().updateComposer(5, { pending: [
+      { key: 'old', text: 'Fix the redirect', state: 'unconfirmed', after: null, sentAt: Date.now() },
+      { key: 'new', text: 'And the tests', state: 'sending', after: 'c', sentAt: Date.now() },
+    ] });
+    open();
+    expect(await screen.findByText('It is fixed.')).toBeTruthy();
+    expect(screen.getByText('Sending…')).toBeTruthy();
+    expect(screen.queryByText('Not confirmed')).toBeNull();
+    expect(screen.queryByText(/^Not confirmed\. Check the terminal/)).toBeNull();
+  });
+
   it('keeps the message and its key when the send fails, so a retry cannot deliver it twice', async () => {
     ipc.sendUplinkPrompt.mockRejectedValueOnce(new Error('The agent is not running'));
     open();

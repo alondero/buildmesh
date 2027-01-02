@@ -94,6 +94,11 @@ export function pendingNote(pending: readonly PendingPrompt[]): string | null {
   return pending.some(prompt => prompt.state === 'queued') ? QUEUED_NOTE : null;
 }
 
+export function diffLineKind(line: string): 'added' | 'removed' | undefined {
+  if (line.startsWith('+++ ') || line.startsWith('--- ')) return undefined;
+  return line.startsWith('+') ? 'added' : line.startsWith('-') ? 'removed' : undefined;
+}
+
 export function rowKeys(entries: readonly UplinkEntry[]): string[] {
   const seen = new Map<string, number>();
   return entries.map(({ key }) => {

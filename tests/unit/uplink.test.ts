@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import {
-  editedFiles, fileMentionAt, handoverText, insertAt, mergeUplink, pendingNote, rowKeys, stepLine, syncNotice, unsettledPrompts, withAnswer,
+  diffLineKind, editedFiles, fileMentionAt, handoverText, insertAt, mergeUplink, pendingNote, rowKeys, stepLine, syncNotice, unsettledPrompts, withAnswer,
   uplinkRequest, workSummary, type HeldUplink, type PendingPrompt,
 } from '../../src/lib/uplink';
 import type { NodeUplink } from '../../src/types/generated/NodeUplink';
@@ -138,6 +138,13 @@ describe('wording', () => {
     expect(handoverText('builder', entries)).toBe(
       'Take over this work from builder.\n\nThe task:\nFix the redirect\n\nWhere it got to:\nHalf done\n\nFiles it changed:\n- a.ts');
     expect(handoverText('builder', [])).toBeNull();
+  });
+});
+
+describe('a diff line', () => {
+  it('marks changed lines and leaves the file headers plain', () => {
+    expect(['--- a/x', '+++ b/x', '@@ -1 +1 @@', '-old', '+new', ' same'].map(diffLineKind))
+      .toEqual([undefined, undefined, undefined, 'removed', 'added', undefined]);
   });
 });
 

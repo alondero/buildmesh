@@ -1,5 +1,5 @@
 import { memo, useId, useState } from 'react';
-import { stepLine, stepTarget, stepVerb, workSummary } from '../../lib/uplink';
+import { diffLineKind, stepLine, stepTarget, stepVerb, workSummary } from '../../lib/uplink';
 import type { UplinkStep } from '../../types/generated/UplinkStep';
 import type { UplinkStepKind } from '../../types/generated/UplinkStepKind';
 
@@ -21,10 +21,11 @@ export function Glyph({ path, className = '' }: { path: string; className?: stri
 
 const CHEVRON = 'm9 6 6 6-6 6';
 
+const DIFF_LINE = { added: 'bg-accent-green/15 text-text-primary', removed: 'bg-accent-red/15 text-text-primary' };
+
 function diffLineClass(line: string): string {
-  if (line.startsWith('+')) return 'bg-accent-green/15 text-text-primary';
-  if (line.startsWith('-')) return 'bg-accent-red/15 text-text-primary';
-  return 'text-text-secondary';
+  const kind = diffLineKind(line);
+  return kind ? DIFF_LINE[kind] : 'text-text-secondary';
 }
 
 function StepBody({ step }: { step: UplinkStep }) {

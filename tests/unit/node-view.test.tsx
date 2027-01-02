@@ -9,7 +9,7 @@ vi.mock('../../src/hooks/useProviderList', () => ({
 }));
 
 import { useNodeView } from '../../src/hooks/useNodeView';
-import { hasUplink } from '../../src/lib/status';
+import { hasUplink, reportsUplink } from '../../src/lib/status';
 import { useUplinkStore } from '../../src/stores/uplinkStore';
 import type { AgentNode } from '../../src/types/generated/AgentNode';
 
@@ -55,5 +55,17 @@ describe('hasUplink', () => {
     expect(hasUplink(node(1, 'kimi'))).toBe(false);
     expect(hasUplink(node(1, 'terminal'))).toBe(false);
     expect(hasUplink(node(1, 'never-heard-of-it'))).toBe(false);
+  });
+});
+
+describe('reportsUplink', () => {
+  const row = (capabilities?: object) => [{ id: 'claude', harness_id: 'claude', capabilities }] as unknown as Parameters<typeof reportsUplink>[1];
+
+  it('believes only the connected desktop, so an older one keeps its phones on the agent page', () => {
+    expect(reportsUplink(node(1), row({ structured_chat: 'projected' }))).toBe(true);
+    expect(reportsUplink(node(1), row({ structured_chat: 'none' }))).toBe(false);
+    expect(reportsUplink(node(1), row({}))).toBe(false);
+    expect(reportsUplink(node(1), row())).toBe(false);
+    expect(reportsUplink(node(1), undefined)).toBe(false);
   });
 });

@@ -181,7 +181,7 @@ export default function UplinkPane({ node, visible, takeFocus, focusRequest, onT
               <span className="min-w-0 flex-1">{meta.read_only}</span>
               <button type="button" onClick={onTerminal} className={UPLINK_ACTION}>Open Terminal</button>
             </div>
-          : <UplinkComposer ref={composer} nodeId={node.id} nodeName={node.name} entries={entries}
+          : <UplinkComposer ref={composer} nodeId={node.id} nodeName={node.name} entries={entries} waiting={waiting}
               onSent={() => { toLatest(); refresh(); }}
               actions={<>
                 <button type="button" onClick={() => focusNode(node.id, { probeTab: 'review' })} className={UPLINK_ACTION}>Changes</button>

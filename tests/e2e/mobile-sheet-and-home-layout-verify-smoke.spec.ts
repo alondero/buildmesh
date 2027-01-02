@@ -261,7 +261,7 @@ const reviewStates: { name: string; replies: Replies; act?: (sheet: Locator) => 
 for (const { name, replies, act, shows } of reviewStates) {
   test(`the parts of Start review are spaced equally while ${name}`, async ({ page }) => {
     await openPhone(page, { theme: 'dark', textScalePercent: 150, replies });
-    const sheet = await openStartReview(page);
+    const sheet = await openStartReview(page, { providersReported: !('/api/providers' in replies) });
     await act?.(sheet);
     await expect(sheet.getByText(shows)).toBeVisible();
     await settled(sheet);

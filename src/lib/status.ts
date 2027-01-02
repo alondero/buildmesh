@@ -208,15 +208,21 @@ export type LiveStatusCapabilities = Pick<
   'requires_attention_hook' | 'supports_passive_turn_watcher' | 'is_plain_terminal'
 >;
 
-export function hasUplink(
-  node: Pick<AgentNode, 'provider' | 'launch_configuration'>,
-  providers?: readonly ProviderCapabilityRow[],
-): boolean {
-  const ids = nodeHarnessIds(node);
-  const row = ids.map(id => providers?.find(provider => provider.id === id || provider.harness_id === id))
-    .find(provider => provider?.capabilities?.structured_chat);
-  const harness = ids.map(harnessIdForProvider).find(Boolean);
-  const tier = row?.capabilities?.structured_chat ?? (harness && HARNESS_REVIEW_ELIGIBILITY[harness].structured_chat);
+type UplinkNode = Pick<AgentNode, 'provider' | 'launch_configuration'>;
+
+const reportedChatTier = (node: UplinkNode, providers?: readonly ProviderCapabilityRow[]) => nodeHarnessIds(node)
+  .map(id => providers?.find(provider => provider.id === id || provider.harness_id === id)?.capabilities?.structured_chat)
+  .find(Boolean);
+
+export function reportsUplink(node: UplinkNode, providers?: readonly ProviderCapabilityRow[]): boolean {
+  const tier = reportedChatTier(node, providers);
+  return tier === 'projected' || tier === 'native';
+}
+
+export function hasUplink(node: UplinkNode, providers?: readonly ProviderCapabilityRow[]): boolean {
+  if (reportedChatTier(node, providers)) return reportsUplink(node, providers);
+  const harness = nodeHarnessIds(node).map(harnessIdForProvider).find(Boolean);
+  const tier = harness && HARNESS_REVIEW_ELIGIBILITY[harness].structured_chat;
   return tier === 'projected' || tier === 'native';
 }
 

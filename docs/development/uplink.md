@@ -23,8 +23,11 @@ harness opens in its terminal until its adapter says otherwise.
 | `native` | Reserved for a harness-owned event stream. No adapter uses it | — |
 
 `every_projected_harness_has_a_reader_and_no_other_does` ties the tier to a
-wired transcript reader for every harness. Clients ask `hasUplink`
-(`src/lib/status.ts`, `Uplink.kt`) and never name a harness.
+wired transcript reader for every harness. Clients ask `src/lib/status.ts` or
+`Uplink.kt` and never name a harness. The desktop's `hasUplink` uses the built-in
+table until the provider list arrives. Phones (`reportsUplink`, and `hasUplink`
+in Kotlin) believe only what the connected desktop reports, because an older one
+has no Uplink route; without a report they open Node detail.
 
 The tier is shown only on request: a node's menu says whether its harness has an
 Uplink, and the [capability matrix](../learning/harness-capabilities-matrix.md)

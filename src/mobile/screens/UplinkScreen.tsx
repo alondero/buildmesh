@@ -9,7 +9,7 @@ import { formatError } from '../../lib/errorUtils';
 import { unavailableCopy } from '../../lib/nodeGlance';
 import { getNodeStatusConfig, nodeInputRequest } from '../../lib/status';
 import { formatElapsed } from '../../lib/time';
-import { PENDING_LABEL, pendingNote, rowKeys, stepLine, syncNotice, unsettledPrompts, withAnswer, workSummary } from '../../lib/uplink';
+import { PENDING_LABEL, diffLineKind, pendingNote, rowKeys, stepLine, syncNotice, unsettledPrompts, withAnswer, workSummary } from '../../lib/uplink';
 import { readUplinkComposer, useUplinkComposer, useUplinkStore } from '../../stores/uplinkStore';
 import type { UplinkEntry } from '../../types/generated/UplinkEntry';
 import type { UplinkStep } from '../../types/generated/UplinkStep';
@@ -21,17 +21,13 @@ import { useLiveNode } from '../useLiveNode';
 
 const MARKDOWN = [remarkGfm];
 
-function diffClass(line: string): string | undefined {
-  return line.startsWith('+') ? 'added' : line.startsWith('-') ? 'removed' : undefined;
-}
-
 function Step({ step, doing }: { step: UplinkStep; doing: boolean }) {
   const line = stepLine(step, doing);
   if (step.diff === null && step.detail === null) return <li className="uplink-step">{line}</li>;
   return <li><details>
     <summary className="uplink-step">{line}</summary>
     {step.diff !== null && <pre className="uplink-diff">{step.diff.split('\n').map((text, index) =>
-      <span key={index} className={diffClass(text)}>{text || ' '}</span>)}</pre>}
+      <span key={index} className={diffLineKind(text)}>{text || ' '}</span>)}</pre>}
     {step.detail !== null && <pre className="uplink-detail">{step.detail}</pre>}
   </details></li>;
 }

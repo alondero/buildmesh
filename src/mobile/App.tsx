@@ -15,7 +15,7 @@ import Connect from "./screens/Connect";
 import NodeList, { type HomeView } from "./screens/NodeList";
 import NodeOverview from "./screens/NodeOverview";
 import PullRequestsScreen from './screens/PullRequests';
-import { hasUplink, isStartingStatus } from "../lib/status";
+import { isStartingStatus, reportsUplink } from "../lib/status";
 import { terminalHasNoProcess } from "./nodeControls";
 import { useLiveNode } from "./useLiveNode";
 import { useBrowserAttentionNotifications } from "./useBrowserAttentionNotifications";
@@ -333,7 +333,7 @@ export default function App() {
   }, []);
 
   const workHome = useCallback((node: AgentNode): { kind: "uplink" | "overview"; uplink?: boolean } =>
-    hasUplink(node, screenCache.get("list")?.providers) ? { kind: "uplink", uplink: true } : { kind: "overview" }, [screenCache]);
+    reportsUplink(node, screenCache.get("list")?.providers) ? { kind: "uplink", uplink: true } : { kind: "overview" }, [screenCache]);
 
   const goBack = useCallback(() => {
     window.history.back();

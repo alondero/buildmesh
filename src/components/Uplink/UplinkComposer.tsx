@@ -1,7 +1,7 @@
 import { useEffect, useId, useImperativeHandle, useLayoutEffect, useRef, useState, type ReactNode, type Ref } from 'react';
 import { takeDropsFor } from '../../lib/fileDropPaste';
 import { findUplinkFiles, sendUplinkPrompt } from '../../lib/tauri/agentNode';
-import { insertAt, pendingNote, withAnswer } from '../../lib/uplink';
+import { insertAt, pendingNote, withAnswer, type PendingPrompt } from '../../lib/uplink';
 import { useEscapeKey } from '../../hooks/useEscapeKey';
 import { useFileMentions } from '../../hooks/useFileMentions';
 import { useUplinkSend } from '../../hooks/useUplinkSend';
@@ -20,12 +20,13 @@ interface UplinkComposerProps {
   nodeId: number;
   nodeName: string;
   entries: readonly UplinkEntry[];
+  waiting: readonly PendingPrompt[];
   onSent: () => void;
   actions: ReactNode;
 }
 
-export function UplinkComposer({ ref, nodeId, nodeName, entries, onSent, actions }: UplinkComposerProps) {
-  const { draft, sending, error, pending } = useUplinkComposer(nodeId);
+export function UplinkComposer({ ref, nodeId, nodeName, entries, waiting, onSent, actions }: UplinkComposerProps) {
+  const { draft, sending, error } = useUplinkComposer(nodeId);
   const update = useUplinkStore(s => s.updateComposer);
   const input = useRef<HTMLTextAreaElement>(null);
   const [caret, setCaret] = useState(draft.length);
@@ -77,7 +78,7 @@ export function UplinkComposer({ ref, nodeId, nodeName, entries, onSent, actions
   };
   const send = useUplinkSend(nodeId, entries, sendUplinkPrompt, onSent);
 
-  const note = pendingNote(pending);
+  const note = pendingNote(waiting);
   return <div className="relative">
     {menuOpen && <ul id={menuId} role="listbox" aria-label="Files"
       className="absolute bottom-full left-0 right-0 z-30 mb-1 max-h-56 overflow-y-auto rounded-lg border border-border-default bg-bg-overlay py-1 shadow-lg">
