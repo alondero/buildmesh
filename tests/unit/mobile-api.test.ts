@@ -23,6 +23,7 @@ import {
   newOperationKey,
   importAndResume,
   spawnFromIssue,
+  getUplinkCommands,
   type AgentNode,
   type ArchivedAgentNode,
   type GitHubIssue,
@@ -368,6 +369,24 @@ describe("mobile api wire shape (issue #1262)", () => {
       await spawnFromIssue(1, issue);
       const body = JSON.parse(fetchMock.mock.calls[0][1].body as string);
       expect(body).toEqual({ title: "Add dark mode" });
+    });
+  });
+
+  describe("getUplinkCommands", () => {
+    it("rejects an answer that holds no command list", async () => {
+      fetchMock.mockResolvedValue(okJson({ error: "not found" }));
+      await expect(getUplinkCommands(7)).rejects.toThrow("The commands could not be read.");
+    });
+
+    it("rejects an answer cut short", async () => {
+      fetchMock.mockResolvedValue(new Response('{"commands":[', { status: 200 }));
+      await expect(getUplinkCommands(7)).rejects.toThrow();
+    });
+
+    it("returns an empty list the desktop really sent", async () => {
+      const none = { commands: [], reported: true, menu_keys: "/" };
+      fetchMock.mockResolvedValue(okJson(none));
+      expect(await getUplinkCommands(7)).toEqual(none);
     });
   });
 });

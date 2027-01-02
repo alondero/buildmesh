@@ -118,7 +118,9 @@ A report starts no model call, session or hook. A sandboxed Mesh uses the folder
 only, because the question would run outside its sandbox. So does a Windows
 `.cmd` CLI on a network path, and a Windows CLI run from a Linux host, because
 either could open in another folder. Folders are
-read one level deep, so a nested project command needs the report. Reports are held for 60
+read one level deep, so a nested project command needs the report. On a Windows host a WSL node's
+home folder is read through its network path. A Codex node on an additional login
+reads that login's skills. Reports are held for 60
 seconds and folder readings for 15, per harness, login and folder.
 
 Each entry carries `insert`, the text that CLI takes (`/name`, or `$name` for a

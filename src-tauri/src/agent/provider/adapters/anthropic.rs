@@ -312,7 +312,7 @@ impl AgentProvider for AnthropicAdapter {
 
     fn parse_command_report(&self, line: &str) -> Option<Result<Vec<HarnessCommand>, String>> {
         let event: serde_json::Value = serde_json::from_str(line).ok()?;
-        if event["type"] != "control_response" {
+        if event["type"] != "control_response" || event["response"]["request_id"] != "commands" {
             return None;
         }
         let Some(rows) = event["response"]["response"]["commands"].as_array() else {

@@ -2,6 +2,7 @@ import { lazy, memo, Suspense, useCallback, useEffect, useLayoutEffect, useRef, 
 import ReactMarkdown from 'react-markdown';
 import remarkGfm from 'remark-gfm';
 import { findUplinkFiles, getNodeUplink, getUplinkCommands, isAuthError, sendNodeKeys, sendUplinkPrompt, type AgentNode } from '../api';
+import { useCaret } from '../../hooks/useCaret';
 import { useCommandMenu } from '../../hooks/useCommandMenu';
 import { useFileMentions } from '../../hooks/useFileMentions';
 import { useNodeUplink } from '../../hooks/useNodeUplink';
@@ -79,11 +80,11 @@ export default function UplinkScreen({ node: initial, draft: started, onDraftTak
   const { uplink, error, loadEarlier, loadingEarlier, refresh } = useNodeUplink(node.id, true, moment, getNodeUplink);
   const { draft, sending, error: sendError, pending } = useUplinkComposer(node.id);
   const update = useUplinkStore(s => s.updateComposer);
-  const [caret, setCaret] = useState(0);
   const [focused, setFocused] = useState(false);
   const [answerError, setAnswerError] = useState('');
   const [answered, setAnswered] = useState<string | null>(null);
   const input = useRef<HTMLTextAreaElement>(null);
+  const { caret, setCaret, placeCaret } = useCaret(input, 0);
   const log = useRef<HTMLElement>(null);
   const atBottom = useRef(true);
   const [behind, setBehind] = useState(false);
@@ -132,8 +133,7 @@ export default function UplinkScreen({ node: initial, draft: started, onDraftTak
   useEffect(() => { if (panelOpen) input.current?.blur(); }, [panelOpen]);
   const edit = (text: string, at: number) => {
     update(node.id, { draft: text, key: null, error: '' });
-    setCaret(at);
-    requestAnimationFrame(() => { input.current?.focus(); input.current?.setSelectionRange(at, at); });
+    placeCaret(at);
   };
   const choose = (file: string) => {
     const next = pick(file);

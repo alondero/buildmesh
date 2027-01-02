@@ -109,6 +109,7 @@ fn folders_give_the_skills_a_harness_reads() {
         Provider::OpenCode2.adapter(),
         &inner,
         Some(&home),
+        None,
     ));
 
     let names: Vec<&str> = commands
@@ -220,4 +221,97 @@ fn a_harness_that_would_open_in_another_folder_is_not_asked() {
         share
     ));
     assert!(opens_elsewhere(EnvType::WindowsInterop, None, share));
+}
+
+fn entry(name: &str, origin: HarnessCommandOrigin) -> HarnessCommand {
+    HarnessCommand {
+        name: name.to_string(),
+        insert: format!("/{name}"),
+        description: None,
+        arguments: None,
+        aliases: Vec::new(),
+        kind: HarnessCommandKind::Command,
+        origin,
+    }
+}
+
+#[test]
+fn a_long_report_keeps_the_projects_own_commands() {
+    let mut reported: Vec<HarnessCommand> = (0..MAX_COMMANDS)
+        .map(|n| entry(&format!("built-in-{n}"), HarnessCommandOrigin::BuiltIn))
+        .collect();
+    reported.push(entry("ship", HarnessCommandOrigin::Project));
+    let kept = tidy(reported);
+    assert_eq!(kept.len(), MAX_COMMANDS);
+    assert_eq!(kept[0].name, "ship");
+}
+
+fn found(reported: bool) -> HarnessCommands {
+    HarnessCommands {
+        commands: Vec::new(),
+        reported,
+        menu_keys: "/".to_string(),
+    }
+}
+
+#[test]
+fn a_report_is_held_longer_than_a_fallback() {
+    let start = Instant::now();
+    for (reported, held_for) in [(true, REPORT_TTL), (false, FAILURE_TTL)] {
+        let cache = CommandCache::default();
+        let looks = std::cell::Cell::new(0);
+        let read_at = |after: Duration| {
+            cache.get_or_look(
+                "a".into(),
+                || start + after,
+                || {
+                    looks.set(looks.get() + 1);
+                    found(reported)
+                },
+            )
+        };
+        read_at(Duration::ZERO);
+        read_at(held_for - Duration::from_secs(1));
+        assert_eq!(looks.get(), 1);
+        read_at(held_for);
+        assert_eq!(looks.get(), 2);
+    }
+}
+
+#[test]
+fn a_full_cache_drops_only_the_folder_read_longest_ago() {
+    let start = Instant::now();
+    let cache = CommandCache::default();
+    for n in 0..=MAX_CACHED_FOLDERS {
+        let at = start + Duration::from_millis(n as u64);
+        cache.get_or_look(n.to_string(), || at, || found(true));
+    }
+    let slots = cache.slots.lock().unwrap();
+    assert_eq!(slots.len(), MAX_CACHED_FOLDERS);
+    assert!(!slots.contains_key("0"));
+    assert!(slots.contains_key("1"));
+}
+
+#[test]
+fn codex_folders_follow_the_nodes_login() {
+    let root = TestDir::new("command-catalog-login");
+    write(root.path(), "home/.codex/skills/usual/SKILL.md", "");
+    write(root.path(), "work/skills/office/SKILL.md", "");
+    let (project, home) = (root.path().join("repo"), root.path().join("home"));
+    let login = root.path().join("work");
+    let names = |login: Option<&Path>| -> Vec<String> {
+        in_folders(Provider::Codex.adapter(), &project, Some(&home), login)
+            .into_iter()
+            .map(|command| command.name)
+            .collect()
+    };
+    assert_eq!(names(None), ["usual"]);
+    assert_eq!(names(Some(&login)), ["office"]);
+}
+
+#[test]
+fn claude_code_waits_for_the_answer_to_its_own_question() {
+    let adapter = Provider::Anthropic.adapter();
+    let other = r#"{"type":"control_response","response":{"request_id":"other","response":{}}}"#;
+    assert!(adapter.parse_command_report(other).is_none());
 }

@@ -70,6 +70,10 @@ pub enum CommandFolder {
     ProjectCommands(&'static str),
     HomeSkills(&'static str),
     HomeCommands(&'static str),
+    LoginSkills {
+        default_home: &'static str,
+        folder: &'static str,
+    },
 }
 
 pub struct CommandTarget<'a> {
@@ -88,8 +92,58 @@ struct CacheEntry {
 
 type CacheSlot = Arc<Mutex<Option<CacheEntry>>>;
 
-static CACHE: LazyLock<Mutex<HashMap<String, CacheSlot>>> =
-    LazyLock::new(|| Mutex::new(HashMap::new()));
+#[derive(Default)]
+struct CommandCache {
+    slots: Mutex<HashMap<String, (Instant, CacheSlot)>>,
+}
+
+impl CommandCache {
+    fn slot(&self, key: String, now: Instant) -> CacheSlot {
+        let mut slots = self.slots.lock().unwrap_or_else(|held| held.into_inner());
+        if slots.len() >= MAX_CACHED_FOLDERS && !slots.contains_key(&key) {
+            let oldest = slots
+                .iter()
+                .min_by_key(|(_, (used, _))| *used)
+                .map(|(key, _)| key.clone());
+            if let Some(oldest) = oldest {
+                slots.remove(&oldest);
+            }
+        }
+        let (used, slot) = slots
+            .entry(key)
+            .or_insert_with(|| (now, CacheSlot::default()));
+        *used = now;
+        Arc::clone(slot)
+    }
+
+    fn get_or_look(
+        &self,
+        key: String,
+        now: impl Fn() -> Instant,
+        look: impl FnOnce() -> HarnessCommands,
+    ) -> HarnessCommands {
+        let slot = self.slot(key, now());
+        let mut entry = slot.lock().unwrap_or_else(|held| held.into_inner());
+        if let Some(held) = entry.as_ref() {
+            let fresh_for = if held.found.reported {
+                REPORT_TTL
+            } else {
+                FAILURE_TTL
+            };
+            if now().saturating_duration_since(held.checked) < fresh_for {
+                return held.found.clone();
+            }
+        }
+        let found = look();
+        *entry = Some(CacheEntry {
+            checked: now(),
+            found: found.clone(),
+        });
+        found
+    }
+}
+
+static CACHE: LazyLock<CommandCache> = LazyLock::new(CommandCache::default);
 
 pub fn discover(
     adapter: &'static dyn AgentProvider,
@@ -108,30 +162,7 @@ pub fn discover(
         target.may_run_harness,
         target.folder.display(),
     );
-    let slot = {
-        let mut cache = CACHE.lock().unwrap_or_else(|held| held.into_inner());
-        if cache.len() >= MAX_CACHED_FOLDERS && !cache.contains_key(&key) {
-            cache.clear();
-        }
-        Arc::clone(cache.entry(key).or_default())
-    };
-    let mut entry = slot.lock().unwrap_or_else(|held| held.into_inner());
-    if let Some(held) = entry.as_ref() {
-        let fresh_for = if held.found.reported {
-            REPORT_TTL
-        } else {
-            FAILURE_TTL
-        };
-        if held.checked.elapsed() < fresh_for {
-            return held.found.clone();
-        }
-    }
-    let found = look(adapter, target);
-    *entry = Some(CacheEntry {
-        checked: Instant::now(),
-        found: found.clone(),
-    });
-    found
+    CACHE.get_or_look(key, Instant::now, || look(adapter, target))
 }
 
 fn look(adapter: &'static dyn AgentProvider, target: &CommandTarget<'_>) -> HarnessCommands {
@@ -147,8 +178,13 @@ fn look(adapter: &'static dyn AgentProvider, target: &CommandTarget<'_>) -> Harn
         });
     let is_reported = reported.is_some();
     let commands = reported.unwrap_or_else(|| {
-        let home = home_for(target.runtime);
-        in_folders(adapter, target.folder, home.as_deref())
+        let home = home_for(target.runtime, target.wsl_distro);
+        in_folders(
+            adapter,
+            target.folder,
+            home.as_deref(),
+            target.login_home.map(Path::new),
+        )
     });
     HarnessCommands {
         commands: tidy(commands),
@@ -157,10 +193,10 @@ fn look(adapter: &'static dyn AgentProvider, target: &CommandTarget<'_>) -> Harn
     }
 }
 
-fn home_for(runtime: EnvType) -> Option<PathBuf> {
+fn home_for(runtime: EnvType, distro: Option<&str>) -> Option<PathBuf> {
     match runtime {
         EnvType::WindowsInterop => crate::env::windows_cli_home(""),
-        EnvType::Wsl => crate::env::wsl_home(),
+        EnvType::Wsl => crate::env::wsl_home_on_host(distro),
         EnvType::Windows => std::env::var_os("USERPROFILE")
             .or_else(|| std::env::var_os("HOME"))
             .map(PathBuf::from),
@@ -283,39 +319,37 @@ fn in_folders(
     adapter: &'static dyn AgentProvider,
     folder: &Path,
     home: Option<&Path>,
+    login_home: Option<&Path>,
 ) -> Vec<HarnessCommand> {
     let projects = project_folders(folder);
     let mut found = Vec::new();
     for place in adapter.command_folders() {
-        let (relative, kind, origin) = match *place {
-            CommandFolder::ProjectSkills(path) => (
-                path,
-                HarnessCommandKind::Skill,
-                HarnessCommandOrigin::Project,
-            ),
-            CommandFolder::ProjectCommands(path) => (
-                path,
-                HarnessCommandKind::Command,
-                HarnessCommandOrigin::Project,
-            ),
-            CommandFolder::HomeSkills(path) => (
-                path,
-                HarnessCommandKind::Skill,
-                HarnessCommandOrigin::Personal,
-            ),
-            CommandFolder::HomeCommands(path) => (
-                path,
-                HarnessCommandKind::Command,
-                HarnessCommandOrigin::Personal,
+        use HarnessCommandKind::{Command, Skill};
+        use HarnessCommandOrigin::{Personal, Project};
+        let in_projects = |path: &str| projects.iter().map(|base| base.join(path)).collect();
+        let in_home = |path: &str| home.iter().map(|base| base.join(path)).collect();
+        let (folders, kind, origin): (Vec<PathBuf>, _, _) = match *place {
+            CommandFolder::ProjectSkills(path) => (in_projects(path), Skill, Project),
+            CommandFolder::ProjectCommands(path) => (in_projects(path), Command, Project),
+            CommandFolder::HomeSkills(path) => (in_home(path), Skill, Personal),
+            CommandFolder::HomeCommands(path) => (in_home(path), Command, Personal),
+            CommandFolder::LoginSkills {
+                default_home,
+                folder,
+            } => (
+                login_home
+                    .map(Path::to_path_buf)
+                    .or_else(|| home.map(|base| base.join(default_home)))
+                    .iter()
+                    .map(|login| login.join(folder))
+                    .collect(),
+                Skill,
+                Personal,
             ),
         };
-        let bases: Vec<&Path> = match origin {
-            HarnessCommandOrigin::Project => projects.iter().map(PathBuf::as_path).collect(),
-            _ => home.into_iter().collect(),
-        };
-        for base in bases {
+        for folder in folders {
             found.extend(
-                described_files(&base.join(relative), kind)
+                described_files(&folder, kind)
                     .into_iter()
                     .filter_map(|(name, file)| describe(adapter, name, &file, kind, origin)),
             );
@@ -452,7 +486,6 @@ fn tidy(commands: Vec<HarnessCommand>) -> Vec<HarnessCommand> {
                     .any(|c| c.is_whitespace() || c.is_control())
                 && seen.insert(command.insert.clone())
         })
-        .take(MAX_COMMANDS)
         .map(|command| HarnessCommand {
             description: command.description.and_then(one_line),
             arguments: command.arguments.and_then(one_line),
@@ -460,6 +493,7 @@ fn tidy(commands: Vec<HarnessCommand>) -> Vec<HarnessCommand> {
         })
         .collect();
     kept.sort_by_key(|command| command.origin);
+    kept.truncate(MAX_COMMANDS);
     kept
 }
 

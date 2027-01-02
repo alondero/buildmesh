@@ -524,12 +524,10 @@ export async function findUplinkFiles(nodeId: number, query: string): Promise<st
   return (await apiFetch(`/api/nodes/${nodeId}/uplink/files?${new URLSearchParams({ q: query })}`)).json();
 }
 
-const NO_COMMANDS: HarnessCommands = { commands: [], reported: false, menu_keys: '' };
-
 export async function getUplinkCommands(nodeId: number): Promise<HarnessCommands> {
-  const body: unknown = await (await apiFetch(`/api/nodes/${nodeId}/uplink/commands`)).json().catch(() => null);
-  const commands = body as HarnessCommands | null;
-  return Array.isArray(commands?.commands) ? commands : NO_COMMANDS;
+  const body: unknown = await (await apiFetch(`/api/nodes/${nodeId}/uplink/commands`)).json();
+  if (body && typeof body === 'object' && 'commands' in body && Array.isArray(body.commands)) return body as HarnessCommands;
+  throw new Error('The commands could not be read.');
 }
 
 export async function listNodeReviews(nodeId: number, signal?: AbortSignal): Promise<NodeReviewOption[]> {

@@ -387,7 +387,10 @@ impl AgentProvider for CodexAdapter {
         &[
             CommandFolder::ProjectSkills(".agents/skills"),
             CommandFolder::HomeSkills(".agents/skills"),
-            CommandFolder::HomeSkills(".codex/skills"),
+            CommandFolder::LoginSkills {
+                default_home: ".codex",
+                folder: "skills",
+            },
         ]
     }
 

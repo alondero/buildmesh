@@ -284,6 +284,24 @@ pub(crate) fn wsl_home() -> Option<PathBuf> {
     GUEST_HOME.clone()
 }
 
+pub(crate) fn wsl_home_on_host(distro: Option<&str>) -> Option<PathBuf> {
+    guest_home_on_host(wsl_home()?, distro, get_default_wsl_distro().as_deref())
+}
+
+fn guest_home_on_host(
+    home: PathBuf,
+    wanted: Option<&str>,
+    default: Option<&str>,
+) -> Option<PathBuf> {
+    if cfg!(windows) && wanted.is_some() && wanted != default {
+        return None;
+    }
+    Some(PathBuf::from(super::to_host_path_for_runtime(
+        &home.to_string_lossy(),
+        EnvType::Wsl,
+    )))
+}
+
 /// One guest-home probe. `None` covers a missing distro, a non-zero exit,
 /// a timeout, and an unparsable banner. Callers retry before caching.
 fn probe_wsl_home_once() -> Option<PathBuf> {

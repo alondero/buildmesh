@@ -298,3 +298,22 @@ fn scripts_written_by_write_executable_run_while_other_threads_start_processes()
         worker.join().unwrap();
     }
 }
+
+#[test]
+fn a_guest_home_is_given_as_a_path_this_process_can_read() {
+    let on_host = |home: &str, wanted: Option<&str>| {
+        guest_home_on_host(PathBuf::from(home), wanted, Some("Debian"))
+            .map(|path| path.to_string_lossy().into_owned())
+    };
+    for home in ["/home/me", "/var/lib/me"] {
+        let found = on_host(home, None).unwrap();
+        assert_eq!(on_host(home, Some("Debian")).as_ref(), Some(&found));
+        if cfg!(windows) {
+            assert!(found.starts_with(r"\\"), "{found}");
+            assert!(found.ends_with(&home.replace('/', r"\")), "{found}");
+            assert_eq!(on_host(home, Some("Other")), None);
+        } else {
+            assert_eq!(found, home);
+        }
+    }
+}

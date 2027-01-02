@@ -4,6 +4,7 @@ import { writeToAgent } from '../../lib/tauri/agent';
 import { findUplinkFiles, getUplinkCommands, sendUplinkPrompt } from '../../lib/tauri/agentNode';
 import { insertAt, pendingNote, withAnswer, type PendingPrompt } from '../../lib/uplink';
 import { formatError } from '../../lib/errorUtils';
+import { useCaret } from '../../hooks/useCaret';
 import { useCommandMenu } from '../../hooks/useCommandMenu';
 import { useEscapeKey } from '../../hooks/useEscapeKey';
 import { useFileMentions } from '../../hooks/useFileMentions';
@@ -34,18 +35,14 @@ export function UplinkComposer({ ref, nodeId, nodeName, entries, waiting, onSent
   const { draft, sending, error } = useUplinkComposer(nodeId);
   const update = useUplinkStore(s => s.updateComposer);
   const input = useRef<HTMLTextAreaElement>(null);
-  const [caret, setCaret] = useState(draft.length);
+  const { caret, setCaret, placeCaret } = useCaret(input, draft.length);
   const [focused, setFocused] = useState(false);
   const [highlight, setHighlight] = useState<number | null>(null);
   const menuId = useId();
 
   const edit = (text: string, at: number) => {
     update(nodeId, { draft: text, key: null, error: '' });
-    setCaret(at);
-    requestAnimationFrame(() => {
-      input.current?.focus();
-      input.current?.setSelectionRange(at, at);
-    });
+    placeCaret(at);
   };
   const insert = (text: string) => {
     const current = readUplinkComposer(nodeId).draft;

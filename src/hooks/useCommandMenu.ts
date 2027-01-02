@@ -30,7 +30,7 @@ export function useCommandMenu(
   const holdCommands = useUplinkStore(s => s.holdCommands);
   const showPanel = useUplinkStore(s => s.showPanel);
   const [dismissed, setDismissed] = useState<number | null>(null);
-  const [failed, setFailed] = useState(false);
+  const [failedNode, setFailedNode] = useState<number | null>(null);
   const mention = enabled ? commandMentionAt(draft, caret) : null;
   const mentioned = mention !== null;
   const known = held !== undefined;
@@ -38,8 +38,8 @@ export function useCommandMenu(
     if (!enabled || (known && !mentioned)) return;
     let active = true;
     load(nodeId).then(
-      commands => { if (active) { setFailed(false); holdCommands(nodeId, commands); } },
-      () => { if (active) setFailed(true); },
+      commands => { if (active) { setFailedNode(null); holdCommands(nodeId, commands); } },
+      () => { if (active) setFailedNode(nodeId); },
     );
     return () => { active = false; };
   }, [nodeId, enabled, mentioned, known, load, holdCommands]);
@@ -48,7 +48,7 @@ export function useCommandMenu(
   const commands = held?.commands ?? NONE;
   const shown = mention && mention.start !== dismissed ? mention : null;
   const matches = shown ? matchingCommands(commands, shown) : NONE;
-  const reading = shown !== null && !held && !failed;
+  const reading = shown !== null && !held && failedNode !== nodeId;
   const offersTerminal = !!held?.menu_keys && !!shown?.opening && !shown.skillsOnly && (matches.length > 0 || !shown.query);
   return {
     open: matches.length > 0 || offersTerminal || reading,

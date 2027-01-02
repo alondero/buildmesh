@@ -209,6 +209,19 @@ describe('UplinkPane', () => {
     await waitFor(() => expect(useUplinkStore.getState().panels[5]).toBeUndefined());
   });
 
+  it('puts the caret after a picked command before anything else can be typed', async () => {
+    const frame = vi.spyOn(window, 'requestAnimationFrame').mockReturnValue(0);
+    open();
+    await screen.findByText('It is fixed.');
+    await userEvent.type(message(), 'Please now');
+    await userEvent.type(message(), '/shi', { initialSelectionStart: 7, initialSelectionEnd: 7 });
+    await screen.findByRole('option', { name: /ship/ });
+    await userEvent.keyboard('{Enter}');
+    expect(message().value).toBe('Please /ship now');
+    expect(message().selectionStart).toBe('Please /ship '.length);
+    frame.mockRestore();
+  });
+
   it('corrects a name typed with another harness’s mark instead of sending it', async () => {
     ipc.getUplinkCommands.mockResolvedValue({ reported: true, menu_keys: '/', commands: [
       { name: 'deploy', insert: '$deploy', description: null, arguments: null, aliases: [], kind: 'skill', origin: 'project' },
