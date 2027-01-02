@@ -718,6 +718,7 @@ impl AgentProvider for McodeAdapter {
                         min_version: Some(MCODE_MIN_HOOK_VERSION.into()),
                     }
                 },
+                structured_chat: crate::agent::capabilities::StructuredChat::Projected,
                 produces_readable_transcript: true,
                 supports_model_override: true,
                 supports_extra_args: {

@@ -18,6 +18,11 @@ const TOKEN_STORAGE_KEY = "buildmesh_token";
 // `import { Provider } from "../api"` call sites keep compiling — distinct
 // from the generated `Provider` string union scoped inside `AgentNode.ts`
 // (the provider-id enum, e.g. "anthropic"/"minimax").
+import type { NodeUplink } from '../types/generated/NodeUplink';
+import type { UplinkDelivery } from '../types/generated/UplinkDelivery';
+import type { UplinkPrompt } from '../types/generated/UplinkPrompt';
+import type { UplinkPromptSent } from '../types/generated/UplinkPromptSent';
+import type { UplinkRequest } from '../types/generated/UplinkRequest';
 import type { Mesh } from "../types/generated/Mesh";
 import type { AgentNode } from "../types/generated/AgentNode";
 import type { MobileSpawnOption as Provider } from "../types/generated/MobileSpawnOption";
@@ -497,6 +502,25 @@ export function cancelCircuitRun(runId: number): Promise<void> {
 /** What one node is doing; read for the node on screen, never on the list poll. */
 export async function getNodeGlance(nodeId: number, signal?: AbortSignal): Promise<import('../types/generated/NodeGlance').NodeGlance> {
   return (await apiFetch(`/api/nodes/${nodeId}/glance`, { signal })).json();
+}
+
+export async function getNodeUplink(nodeId: number, request: UplinkRequest, signal?: AbortSignal): Promise<NodeUplink> {
+  const query = new URLSearchParams();
+  for (const [name, value] of Object.entries(request)) if (value !== null) query.set(name, String(value));
+  return (await apiFetch(`/api/nodes/${nodeId}/uplink?${query}`, { signal })).json();
+}
+
+export async function sendUplinkPrompt(nodeId: number, key: string, text: string): Promise<UplinkDelivery> {
+  const response = await apiFetch(`/api/nodes/${nodeId}/uplink/prompts`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ text, key } satisfies UplinkPrompt),
+  });
+  return ((await response.json()) as UplinkPromptSent).delivery;
+}
+
+export async function findUplinkFiles(nodeId: number, query: string): Promise<string[]> {
+  return (await apiFetch(`/api/nodes/${nodeId}/uplink/files?${new URLSearchParams({ q: query })}`)).json();
 }
 
 export async function listNodeReviews(nodeId: number, signal?: AbortSignal): Promise<NodeReviewOption[]> {

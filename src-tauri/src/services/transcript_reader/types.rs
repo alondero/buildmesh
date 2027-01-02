@@ -31,6 +31,14 @@ pub const DEFAULT_TAIL: usize = 20;
 /// reader to hold an unbounded transcript in memory.
 pub const MAX_TAIL: usize = 200;
 
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) struct ReadWindow {
+    pub turns: usize,
+    pub text_bytes: usize,
+    pub tail_bytes: u64,
+    pub max_tail_bytes: u64,
+}
+
 // --- Format-agnostic helpers ---
 
 /// Truncate to at most `max` *bytes* (the right unit for bounding payload
@@ -132,7 +140,10 @@ pub(crate) fn push_bounded(turns: &mut VecDeque<Turn>, turn: Turn, keep: usize) 
 /// single turn dominates the payload even if a message carries a pathological
 /// number of parallel tool calls.
 pub(crate) fn cap_tool_calls(tool_calls: &mut Vec<ToolCall>) {
-    tool_calls.truncate(MAX_TURN_TOOL_CALLS);
+    let older = tool_calls.len().saturating_sub(MAX_TURN_TOOL_CALLS);
+    if older > 0 {
+        tool_calls.drain(1..=older);
+    }
 }
 
 /// Merge a continuation line of the same assistant message into the open turn:

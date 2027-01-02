@@ -277,6 +277,7 @@ impl AgentProvider for GrokAdapter {
                         min_version: Some(GROK_MIN_HOOK_VERSION.into()),
                     }
                 },
+                structured_chat: crate::agent::capabilities::StructuredChat::Projected,
                 produces_readable_transcript: {
                     // Issue #1281: Grok Code writes per-session directories at
                     // `~/.grok/sessions/<urlencoded-cwd>/<session-id>/{chat_history.jsonl,

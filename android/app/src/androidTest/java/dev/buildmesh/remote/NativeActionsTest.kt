@@ -34,6 +34,9 @@ class NativeActionsTest {
     @get:Rule val compose = createAndroidComposeRule<ComponentActivity>()
     private val mesh = MobileWireFixtures.array("meshes").first().jsonObject
     private val providers = MobileWireFixtures.array("providers").map { it.jsonObject }
+    private val plainProviders = JsonArray(providers.map { row ->
+        JsonObject(row + ("capabilities" to JsonObject(row.objectAt("capabilities")!! + ("structured_chat" to JsonPrimitive("none")))))
+    }).toString()
     private val created = MobileWireFixtures.raw("agent_node")
     // #2379 answers POST /api/nodes/create with a typed outcome, not a bare node.
     private val createActive = MobileWireFixtures.raw("create_node_outcome_active")
@@ -251,7 +254,7 @@ class NativeActionsTest {
             when (request.path) {
                 "/api/meshes" -> MockResponse().setBody(MobileWireFixtures.raw("meshes"))
                 "/api/nodes" -> MockResponse().setBody(JsonArray(listOf(resumable, fresh, terminal)).toString())
-                "/api/providers" -> MockResponse().setBody(MobileWireFixtures.raw("providers"))
+                "/api/providers" -> MockResponse().setBody(plainProviders)
                 "/api/nodes/9/restart" -> MockResponse().setBody(resumed.toString())
                 else -> if (request.path.orEmpty().endsWith("/glance")) MockResponse().setBody(MobileWireFixtures.raw("node_glance_unsupported"))
                     else MockResponse().setResponseCode(404)
@@ -865,7 +868,7 @@ class NativeActionsTest {
             when (request.path) {
                 "/api/meshes" -> MockResponse().setBody(MobileWireFixtures.raw("meshes"))
                 "/api/nodes" -> MockResponse().setBody(JsonArray(listOf(claudeError, terminalError, suspended)).toString())
-                "/api/providers" -> MockResponse().setBody(MobileWireFixtures.raw("providers"))
+                "/api/providers" -> MockResponse().setBody(plainProviders)
                 "/api/nodes/9/restart" -> {
                     assertEquals("POST", request.method)
                     assertEquals("{}", request.body.readUtf8())

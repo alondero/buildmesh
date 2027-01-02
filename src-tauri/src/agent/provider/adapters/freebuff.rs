@@ -34,6 +34,7 @@ impl AgentProvider for FreebuffAdapter {
         static DESCRIPTOR: std::sync::LazyLock<crate::agent::capabilities::HarnessDescriptor> =
             std::sync::LazyLock::new(|| crate::agent::capabilities::HarnessDescriptor {
                 supports_resume: true,
+                structured_chat: crate::agent::capabilities::StructuredChat::Projected,
                 produces_readable_transcript: true,
                 supports_extra_args: true,
                 supports_prefill: false,

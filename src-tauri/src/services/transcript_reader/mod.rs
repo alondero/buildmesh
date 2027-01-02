@@ -6,6 +6,8 @@
 
 use adapter::{LocateCtx, TranscriptReader};
 use std::path::{Path, PathBuf};
+use std::sync::Arc;
+use store_cache::{Stamp, StoreCache};
 use types::{build_tail, effective_tail, Parsed};
 
 pub(crate) mod adapter;
@@ -18,9 +20,11 @@ pub(crate) mod interruption;
 mod native_completion;
 pub(crate) mod report_snapshot;
 pub mod run_record;
+mod store_cache;
 #[cfg(test)]
 pub(crate) mod test_support;
 pub(crate) mod types;
+pub(crate) mod uplink;
 
 use file::assistant_revision;
 pub(crate) use file::same_assistant_revision;
@@ -347,108 +351,72 @@ pub(crate) fn read_glance(
     read_glance_at(format, &path, session_id)
 }
 
+static GLANCES: StoreCache<(TranscriptFormat, PathBuf, String), TranscriptGlance> =
+    StoreCache::new();
+
 fn read_glance_at(
     format: TranscriptFormat,
     path: &Path,
     session_id: &str,
 ) -> Result<TranscriptGlance, UnavailableReason> {
-    let stamp = glance_cache::Stamp::of(path);
+    let stamp = Stamp::of(path);
     let key = (format, path.to_path_buf(), session_id.to_string());
-    if let Some(cached) = glance_cache::get(&key, &stamp) {
+    if let Some(cached) = GLANCES.get(&key, &stamp) {
         return Ok(cached);
     }
     let reader = reader(format);
-    let parsed = reader.glance_window(path, session_id)?;
+    let parsed = reader.recent_window(path, session_id, glance::GLANCE_WINDOW)?;
     if parsed.turns.is_empty() {
         return Err(types::empty_or_shape_changed(parsed.saw_malformed));
     }
     let glance = glance::from_parsed(&parsed, stamp.updated_at_ms(), |call| {
         reader.describe_tool_call(call)
     });
-    glance_cache::put(key, stamp, glance.clone());
+    GLANCES.put(key, stamp, glance.clone());
     Ok(glance)
 }
 
-/// The glance cache. A store's change stamp is its length and modification
-/// time, plus its SQLite write-ahead log when it has one (a database that has
-/// not checkpointed only grows its `-wal`). Entries also expire, so a store
-/// whose stamp cannot change on this filesystem still refreshes.
-mod glance_cache {
-    use super::{TranscriptFormat, TranscriptGlance};
-    use std::collections::HashMap;
-    use std::path::{Path, PathBuf};
-    use std::sync::{LazyLock, Mutex};
-    use std::time::{Duration, Instant, SystemTime};
+type UplinkKey = (TranscriptFormat, PathBuf, String, usize);
+static UPLINKS: StoreCache<UplinkKey, Arc<uplink::Projection>> = StoreCache::new();
 
-    const CAPACITY: usize = 64;
-    const MAX_AGE: Duration = Duration::from_secs(30);
+pub(crate) fn read_uplink(
+    format: TranscriptFormat,
+    session_id: Option<&str>,
+    node_path: &str,
+    turns: usize,
+    scrub: fn(&mut Turn),
+) -> Result<Arc<uplink::Projection>, UnavailableReason> {
+    let (path, session_id) = resolve(format, session_id, node_path)?;
+    read_uplink_at(format, &path, session_id, turns, scrub)
+}
 
-    pub(super) type Key = (TranscriptFormat, PathBuf, String);
-
-    #[derive(Debug, Clone, PartialEq, Eq)]
-    pub(super) struct Stamp(Vec<Option<(u64, SystemTime)>>);
-
-    impl Stamp {
-        pub(super) fn of(path: &Path) -> Self {
-            let mut wal = path.as_os_str().to_owned();
-            wal.push("-wal");
-            Self(
-                [path, Path::new(&wal)]
-                    .into_iter()
-                    .map(|file| {
-                        let meta = std::fs::metadata(file).ok()?;
-                        Some((meta.len(), meta.modified().ok()?))
-                    })
-                    .collect(),
-            )
-        }
-
-        /// The latest write to the store, in epoch milliseconds.
-        pub(super) fn updated_at_ms(&self) -> Option<i64> {
-            self.0
-                .iter()
-                .flatten()
-                .filter_map(|(_, modified)| modified.duration_since(SystemTime::UNIX_EPOCH).ok())
-                .map(|since| since.as_millis() as i64)
-                .max()
-        }
+fn read_uplink_at(
+    format: TranscriptFormat,
+    path: &Path,
+    session_id: &str,
+    turns: usize,
+    scrub: fn(&mut Turn),
+) -> Result<Arc<uplink::Projection>, UnavailableReason> {
+    let stamp = Stamp::of(path);
+    let key = (format, path.to_path_buf(), session_id.to_string(), turns);
+    if let Some(cached) = UPLINKS.get(&key, &stamp) {
+        return Ok(cached);
     }
-
-    struct Entry {
-        stamp: Stamp,
-        stored: Instant,
-        glance: TranscriptGlance,
+    let reader = reader(format);
+    let mut parsed = reader.recent_window(path, session_id, uplink::window(turns))?;
+    if parsed.turns.is_empty() {
+        return Err(types::empty_or_shape_changed(parsed.saw_malformed));
     }
-
-    static CACHE: LazyLock<Mutex<HashMap<Key, Entry>>> =
-        LazyLock::new(|| Mutex::new(HashMap::new()));
-
-    pub(super) fn get(key: &Key, stamp: &Stamp) -> Option<TranscriptGlance> {
-        let cache = CACHE
-            .lock()
-            .unwrap_or_else(|poisoned| poisoned.into_inner());
-        let entry = cache.get(key)?;
-        (entry.stamp == *stamp && entry.stored.elapsed() < MAX_AGE).then(|| entry.glance.clone())
-    }
-
-    pub(super) fn put(key: Key, stamp: Stamp, glance: TranscriptGlance) {
-        let mut cache = CACHE
-            .lock()
-            .unwrap_or_else(|poisoned| poisoned.into_inner());
-        if cache.len() >= CAPACITY && !cache.contains_key(&key) {
-            // Glances are read for the node someone is looking at, so a full
-            // cache is mostly stale; starting over keeps it bounded simply.
-            cache.clear();
-        }
-        cache.insert(
-            key,
-            Entry {
-                stamp,
-                stored: Instant::now(),
-                glance,
-            },
-        );
-    }
+    parsed.turns.iter_mut().for_each(scrub);
+    let projection = Arc::new(uplink::project(
+        &parsed,
+        turns,
+        stamp.updated_at_ms(),
+        reader.text_follows_tools(),
+        |call| reader.describe_tool_call(call),
+    ));
+    UPLINKS.put(key, stamp, Arc::clone(&projection));
+    Ok(projection)
 }
 
 /// Circuit reports retain full text and a content-and-position revision.
@@ -483,3 +451,6 @@ mod background_task_tests;
 #[cfg(test)]
 #[path = "glance_read_tests.rs"]
 mod glance_read_tests;
+#[cfg(test)]
+#[path = "uplink_read_tests.rs"]
+mod uplink_read_tests;

@@ -124,6 +124,8 @@ under `.tmp/ui-shot-scenarios/`. Available scenarios:
 |---|---|
 | `idle-animation` | Decorative animations pause while the window is unfocused and resume when focus returns (issue #2599) |
 | `help-support` | Keyboard-only Help & Support discovery, reviewed diagnostic summary copy, opener links, no GitHub writes and focus return at 900px / 150% text (issue #2802) |
+| `uplink` | Uplink and Terminal on one Agent Node: steps, file names, queued prompt, handover and the out-of-sync strip (issue #3552) |
+| `mobile-uplink` | Uplink on a 390px phone: 44px targets, no sideways scroll, file names, Stop, permission and one-tap Terminal (issue #3552) |
 
 When a review needs a browser behaviour that is not listed, say which scenario
 is missing and add it to the registry rather than leaving the assertion in a
@@ -325,6 +327,7 @@ owner document per subsystem, reachable from the
 | [module-map.md](module-map.md) | Rust backend seams and which module owns which capability |
 | [supply-chain.md](supply-chain.md) | Dependency and workflow supply-chain controls: action pinning, advisory policy |
 | [mobile.md](mobile.md) | Mobile client |
+| [uplink.md](uplink.md) | Uplink: one Agent Node as a conversation |
 
 Add new architecture to the owning document rather than growing the primer; the
 primer is an index and has an enforced read-cost budget.

@@ -14,6 +14,7 @@ pub mod diff;
 pub mod fetch_failure;
 pub mod fetch_freshness;
 pub mod fetch_gate;
+pub mod files;
 pub mod health;
 pub mod index;
 pub mod overlap;

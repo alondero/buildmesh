@@ -5,8 +5,8 @@ use serde_json::Value;
 use crate::services::transcript_reader::adapter::{LocateCtx, TranscriptAdapter};
 use crate::services::transcript_reader::glance::GlanceActivity;
 use crate::services::transcript_reader::types::{
-    cap_tool_calls, truncate, truncate_json_strings, Parsed, ToolCall, Turn, MAX_TOOL_STRING,
-    MAX_TURN_TEXT,
+    cap_tool_calls, truncate, truncate_json_strings, Parsed, ReadWindow, ToolCall, Turn,
+    MAX_TOOL_STRING, MAX_TURN_TEXT,
 };
 use crate::services::transcript_reader::{NativeTurnCompletion, UnavailableReason};
 
@@ -45,7 +45,7 @@ impl TranscriptAdapter for FreebuffAdapter {
         _session_id: &str,
         keep: usize,
     ) -> Result<Parsed, UnavailableReason> {
-        read_document(path, keep)
+        read_document(path, keep, MAX_TURN_TEXT)
     }
 
     fn naming_dialogue(
@@ -67,14 +67,20 @@ impl TranscriptAdapter for FreebuffAdapter {
         path: &Path,
         _session_id: &str,
     ) -> Result<Parsed, UnavailableReason> {
-        read_document(path, 1)
+        read_document(path, 1, MAX_TURN_TEXT)
     }
 
-    fn glance_window(&self, path: &Path, _session_id: &str) -> Result<Parsed, UnavailableReason> {
-        read_document(
-            path,
-            crate::services::transcript_reader::glance::GLANCE_TURNS,
-        )
+    fn recent_window(
+        &self,
+        path: &Path,
+        _session_id: &str,
+        window: ReadWindow,
+    ) -> Result<Parsed, UnavailableReason> {
+        read_document(path, window.turns, window.text_bytes)
+    }
+
+    fn text_follows_tools(&self) -> bool {
+        true
     }
 
     fn describe_tool_call(&self, call: &ToolCall) -> GlanceActivity {
@@ -157,9 +163,9 @@ impl TranscriptAdapter for FreebuffAdapter {
     }
 }
 
-fn read_document(path: &Path, keep: usize) -> Result<Parsed, UnavailableReason> {
+fn read_document(path: &Path, keep: usize, max_text: usize) -> Result<Parsed, UnavailableReason> {
     let text = std::fs::read_to_string(path).map_err(|_| UnavailableReason::Unreadable)?;
-    Ok(parse_document(&text, keep, MAX_TURN_TEXT))
+    Ok(parse_document(&text, keep, max_text))
 }
 
 fn messages(text: &str) -> Option<Vec<Value>> {

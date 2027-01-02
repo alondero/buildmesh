@@ -33,7 +33,7 @@ const node: AgentNode = {
   name: "created-node",
   path: "/tmp/wt/created",
   branch: "main",
-  provider: "anthropic",
+  provider: "kimi",
   status: "running",
   cli_session_id: null,
   created_at: "2026-06-11T00:00:00Z",

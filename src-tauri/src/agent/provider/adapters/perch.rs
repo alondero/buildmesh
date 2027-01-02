@@ -80,6 +80,7 @@ impl AgentProvider for PerchAdapter {
                         ..ObservationStrategy::UNWIRED
                     }
                 },
+                structured_chat: crate::agent::capabilities::StructuredChat::Projected,
                 produces_readable_transcript: true,
                 supports_model_override: true,
                 supports_extra_args: true,

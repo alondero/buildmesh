@@ -65,7 +65,7 @@ data class RemoteState(
     val resourceRevision: Int = 0,
 )
 
-class BuildmeshViewModel(application: Application) : AndroidViewModel(application), ChatDraftStore, RelayPreferences {
+class BuildmeshViewModel(application: Application) : AndroidViewModel(application), ChatDraftStore, RelayPreferences, UplinkDrafts {
     private val store = SessionStore(application)
     private val draftPrefs = application.getSharedPreferences("drafts", 0)
     private val chatPrefs = application.getSharedPreferences("chat", 0)
@@ -106,6 +106,7 @@ class BuildmeshViewModel(application: Application) : AndroidViewModel(applicatio
         refused = { unauthorized() },
     )
     val relay = RelayController(viewModelScope, backend = { api }, preferences = this, onRejected = ::unauthorized)
+    val uplinks = UplinkController(viewModelScope, backend = { api }, drafts = this, onRejected = ::unauthorized)
     private val refresher = RefreshController(viewModelScope,
         read = {
             val client = api ?: throw CancellationException("Disconnected")
@@ -343,10 +344,10 @@ class BuildmeshViewModel(application: Application) : AndroidViewModel(applicatio
         else mutableState.update { it.copy(error = friendlyError(e)) }
     }
     fun dismissError() { mutableState.update { it.copy(error = "", notice = "") } }
-    fun draft(key: String) = draftPrefs.getString(scopedDraftKey(key), "").orEmpty()
-    fun saveDraft(key: String, value: String) { draftPrefs.edit { putString(scopedDraftKey(key), value) } }
+    override fun draft(key: String) = draftPrefs.getString(scopedDraftKey(key), "").orEmpty()
+    override fun saveDraft(key: String, value: String) { draftPrefs.edit { putString(scopedDraftKey(key), value) } }
 
-    fun operationKey(submission: JsonObject): String {
+    override fun operationKey(submission: JsonObject): String {
         val slot = operationSlot(submission)
         val now = System.currentTimeMillis()
         val (key, since) = draftPrefs.getString(slot, null)?.split('|')?.takeIf { it.size == 2 } ?: listOf("", "0")
@@ -354,7 +355,7 @@ class BuildmeshViewModel(application: Application) : AndroidViewModel(applicatio
         return newOperationKey().also { fresh -> draftPrefs.edit(commit = true) { putString(slot, "$fresh|$now") } }
     }
 
-    fun settleOperation(submission: JsonObject) { draftPrefs.edit { remove(operationSlot(submission)) } }
+    override fun settleOperation(submission: JsonObject) { draftPrefs.edit { remove(operationSlot(submission)) } }
 
     private fun operationSlot(submission: JsonObject): String {
         val digest = MessageDigest.getInstance("SHA-256").digest(submission.toString().toByteArray(Charsets.UTF_8))
@@ -416,6 +417,7 @@ class BuildmeshViewModel(application: Application) : AndroidViewModel(applicatio
         // desktop replaces it before any paired screen becomes visible.
         mutableState.value = RemoteState(restoring = false, draftNamespace = state.value.draftNamespace)
         relay.restore()
+        uplinks.reset()
     }
 
     /**

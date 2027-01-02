@@ -10,7 +10,13 @@ fn agy_tool_results_are_not_assistant_messages() {
     let path = dir.path().join("transcript.jsonl");
     std::fs::write(&path, format!("{prompt}\n{call}\n{result}\n{search}\n")).unwrap();
 
-    let parsed = AgyAdapter.glance_window(&path, "conv").unwrap();
+    let parsed = AgyAdapter
+        .recent_window(
+            &path,
+            "conv",
+            crate::services::transcript_reader::glance::GLANCE_WINDOW,
+        )
+        .unwrap();
     assert!(!parsed.saw_malformed);
     let glance = crate::services::transcript_reader::glance::from_parsed(&parsed, None, |call| {
         AgyAdapter.describe_tool_call(call)

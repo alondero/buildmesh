@@ -14,12 +14,12 @@ const terminal = vi.hoisted(() => ({
 }));
 
 const running = {
-  id: 7, mesh_id: 1, name: "node-7", path: "/repo", branch: "main", provider: "claude",
+  id: 7, mesh_id: 1, name: "node-7", path: "/repo", branch: "main", provider: "kimi",
   status: "running", cli_session_id: "sess-1", created_at: "2026-06-11T00:00:00Z", process_running: true,
 } as AgentNode;
 const resumed = { ...running, status: "spawning", process_running: false } as AgentNode;
 const ended = { ...running, status: "idle", process_running: false } as AgentNode;
-const provider = { id: "claude", harness_id: "claude", label: "Claude Code" } as Provider;
+const provider = { id: "kimi", harness_id: "kimi", label: "Kimi Code" } as Provider;
 const exit = {
   type: "agent-lifecycle", session_id: 7, provider: null, kind: "session_exited", status: "idle",
   message: "agent process exited cleanly", timestamp: "2026-09-29T12:00:00Z", signal_health: "ok", semantic_turn: null,

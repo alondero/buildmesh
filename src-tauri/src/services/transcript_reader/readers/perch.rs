@@ -3,8 +3,8 @@ use std::path::{Path, PathBuf};
 use crate::env;
 use crate::services::transcript_reader::adapter::{LocateCtx, TranscriptAdapter};
 use crate::services::transcript_reader::types::{
-    cap_tool_calls, truncate, truncate_json_strings, Parsed, ToolCall, Turn, MAX_TOOL_STRING,
-    MAX_TURN_TEXT,
+    cap_tool_calls, truncate, truncate_json_strings, Parsed, ReadWindow, ToolCall, Turn,
+    MAX_TOOL_STRING, MAX_TURN_TEXT,
 };
 
 pub(crate) struct PerchAdapter;
@@ -58,16 +58,13 @@ impl TranscriptAdapter for PerchAdapter {
         read_document(path, 1, MAX_TURN_TEXT)
     }
 
-    fn glance_window(
+    fn recent_window(
         &self,
         path: &Path,
         _session_id: &str,
+        window: ReadWindow,
     ) -> Result<Parsed, crate::services::transcript_reader::UnavailableReason> {
-        read_document(
-            path,
-            crate::services::transcript_reader::glance::GLANCE_TURNS,
-            MAX_TURN_TEXT,
-        )
+        read_document(path, window.turns, window.text_bytes)
     }
 
     fn assistant_report(

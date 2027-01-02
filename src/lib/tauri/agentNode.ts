@@ -2,6 +2,9 @@ import { _invoke } from './_invoke';
 import type { AgentNode } from '../../types/generated/AgentNode';
 import type { ArchivedAgentNode } from '../../types/generated/ArchivedAgentNode';
 import type { NodeGlance } from '../../types/generated/NodeGlance';
+import type { NodeUplink } from '../../types/generated/NodeUplink';
+import type { UplinkDelivery } from '../../types/generated/UplinkDelivery';
+import type { UplinkRequest } from '../../types/generated/UplinkRequest';
 import type { NodeRunRecord } from '../../types/generated/NodeRunRecord';
 import type { WorktreeCloseSafety } from '../worktreeClose';
 
@@ -26,6 +29,15 @@ export const getAgentNode = (nodeId: number) =>
 /** What the node is doing, read on demand for the node being looked at. */
 export const getNodeGlance = (nodeId: number) =>
   _invoke<NodeGlance>('get_node_glance', { nodeId });
+
+export const getNodeUplink = (nodeId: number, request: UplinkRequest) =>
+  _invoke<NodeUplink>('get_node_uplink', { nodeId, request });
+
+export const sendUplinkPrompt = (nodeId: number, key: string, text: string) =>
+  _invoke<UplinkDelivery>('send_uplink_prompt', { nodeId, key, text });
+
+export const findUplinkFiles = (nodeId: number, query: string) =>
+  _invoke<string[]>('find_uplink_files', { nodeId, query });
 
 export const getNodeRunRecord = (nodeId: number) =>
   _invoke<NodeRunRecord>('get_node_run_record', { nodeId });

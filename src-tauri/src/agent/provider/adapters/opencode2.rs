@@ -41,6 +41,7 @@ impl AgentProvider for OpenCode2Adapter {
                     // Native foreground fences and V2 child identity are a separate port.
                     crate::circuit::strategy::ObservationStrategy::UNWIRED
                 },
+                structured_chat: crate::agent::capabilities::StructuredChat::Projected,
                 produces_readable_transcript: true,
                 supports_model_override: true,
                 // Issue #2716: the V2 full TUI has no `--agent` flag

@@ -228,6 +228,8 @@ describe('hued mobile text and status marks in the light theme', () => {
       'screens/ChangesScreen.tsx: badge.text',
       'screens/NodeOverview.tsx: statusColor(node.status).text',
       'screens/NodeOverview.tsx: statusColor(node.status).graphic',
+      'screens/UplinkScreen.tsx: statusColor(node.status).text',
+      'screens/UplinkScreen.tsx: statusColor(node.status).graphic',
     ]);
   });
 

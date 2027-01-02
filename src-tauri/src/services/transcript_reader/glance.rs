@@ -4,8 +4,6 @@
 //! agent last asked, what is it doing about it, and what did it last say. It is
 //! built from the same harness-owned [`Parsed`] window every reader already
 //! produces, so a harness adopts it by having a transcript reader at all:
-//! [`TranscriptReader::glance_window`] chooses the bounded window (a JSONL tail
-//! by default, a store query for document and SQLite readers) and
 //! [`TranscriptReader::describe_tool_call`] names one tool call (a
 //! harness-agnostic description by default).
 //!
@@ -15,12 +13,18 @@
 use serde::Serialize;
 use ts_rs::TS;
 
-use super::types::{truncate, Parsed, ToolCall, Turn};
+use super::types::{truncate, Parsed, ReadWindow, ToolCall, Turn, MAX_TURN_TEXT};
 
 /// Turns retained for a glance: enough to reach back from a run of tool-only
 /// turns to the prompt that started them in an ordinary turn, while keeping one
 /// read bounded.
 pub(crate) const GLANCE_TURNS: usize = 24;
+pub(crate) const GLANCE_WINDOW: ReadWindow = ReadWindow {
+    turns: GLANCE_TURNS,
+    text_bytes: MAX_TURN_TEXT,
+    tail_bytes: 256 * 1024,
+    max_tail_bytes: 256 * 1024,
+};
 /// The latest assistant message is a preview, not the report.
 pub(crate) const GLANCE_MESSAGE_BYTES: usize = 600;
 /// The prompt only has to say what the task is.
@@ -139,7 +143,7 @@ fn is_shell(program: &str) -> bool {
 }
 
 /// The files an `apply_patch` envelope names, or `None` for other text.
-fn patch_files(text: &str) -> Option<String> {
+pub(super) fn patch_files(text: &str) -> Option<String> {
     if !text.trim_start().starts_with("*** Begin Patch") {
         return None;
     }

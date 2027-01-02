@@ -25,7 +25,7 @@ export function useContextMenu({ surface, id, returnFocusRef, submenu: ownSubmen
   const isOpen = pointer !== null;
   const dropdown = dropdownId(surface, id);
 
-  const openAt = (event: MouseEvent) => {
+  const openAt = (event: Pick<MouseEvent, 'preventDefault' | 'clientX' | 'clientY'>) => {
     event.preventDefault();
     submenu.closeSubmenu();
     setPointer({ x: event.clientX, y: event.clientY });

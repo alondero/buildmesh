@@ -133,6 +133,9 @@ POST /api/nodes/{id}/close -> Admin
 POST /api/nodes/{id}/rename -> Admin
 POST /api/nodes/{id}/restart -> Admin
 GET /api/nodes/{id}/glance -> Admin
+GET /api/nodes/{id}/uplink -> Admin
+POST /api/nodes/{id}/uplink/prompts -> Admin
+GET /api/nodes/{id}/uplink/files -> Admin
 POST /api/meshes/{id}/pr -> Admin
 GET /api/meshes/{id}/pr/source -> Admin
 POST /api/meshes/{mesh_id}/pulls/{pr_number}/merge -> Admin

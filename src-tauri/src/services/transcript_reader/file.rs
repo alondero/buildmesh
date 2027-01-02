@@ -1,7 +1,7 @@
 //! Shared streaming and bounded byte-window I/O, independent of harness shape.
 use super::{
     adapter::TranscriptReader,
-    types::{Parsed, MAX_TURN_TEXT},
+    types::{Parsed, ReadWindow, MAX_TURN_TEXT},
     AssistantReport, UnavailableReason,
 };
 use std::{
@@ -81,13 +81,14 @@ pub(super) fn read_tail<R: TranscriptReader + ?Sized>(
     keep: usize,
 ) -> Result<Parsed, UnavailableReason> {
     let file = fs::File::open(path).map_err(|_| UnavailableReason::Unreadable)?;
-    parse_lines(adapter, BufReader::new(file), keep)
+    parse_lines(adapter, BufReader::new(file), keep, MAX_TURN_TEXT)
 }
 
 fn parse_lines<R: TranscriptReader + ?Sized>(
     adapter: &R,
     input: impl BufRead,
     keep: usize,
+    max_text: usize,
 ) -> Result<Parsed, UnavailableReason> {
     let mut unreadable = false;
     let lines = input.lines().map_while(|line| match line {
@@ -97,7 +98,7 @@ fn parse_lines<R: TranscriptReader + ?Sized>(
             None
         }
     });
-    let parsed = parse(adapter, lines, keep);
+    let parsed = adapter.parse(Box::new(lines), keep, max_text);
     if unreadable {
         Err(UnavailableReason::Unreadable)
     } else {
@@ -123,26 +124,40 @@ pub(super) fn last_assistant_message<R: TranscriptReader + ?Sized>(
     read_tail(adapter, path, 1)
 }
 
-/// The Node Glance window: the last [`GLANCE_TURNS`] turns of a byte-bounded
-/// tail, so a poll of a long session costs one fixed read. A window that holds
-/// no assistant text falls back to the whole file, as the digest does, so a
-/// tool-heavy turn still recovers the agent's last message.
-pub(super) fn glance_window<R: TranscriptReader + ?Sized>(
+pub(super) fn recent_window<R: TranscriptReader + ?Sized>(
     adapter: &R,
     path: &Path,
+    window: ReadWindow,
 ) -> Result<Parsed, UnavailableReason> {
-    use super::glance::GLANCE_TURNS;
-    const TAIL_BYTES: u64 = 256 * 1024;
     let size = fs::metadata(path)
         .map_err(|_| UnavailableReason::Unreadable)?
         .len();
-    if size > TAIL_BYTES {
-        let window = parse_byte_window_keeping(adapter, path, TAIL_BYTES, GLANCE_TURNS)?;
-        if window.last_assistant_message.is_some() {
-            return Ok(window);
+    let widens = window.max_tail_bytes > window.tail_bytes;
+    let mut tail_bytes = window.tail_bytes;
+    while size > tail_bytes {
+        let parsed =
+            parse_byte_window_keeping(adapter, path, tail_bytes, window.turns, window.text_bytes)?;
+        let enough = if widens {
+            parsed.turns.len() >= window.turns
+                || (tail_bytes >= window.max_tail_bytes && !parsed.turns.is_empty())
+        } else {
+            parsed.last_assistant_message.is_some()
+        };
+        if enough {
+            return Ok(parsed);
         }
+        if tail_bytes >= window.max_tail_bytes {
+            break;
+        }
+        tail_bytes = tail_bytes.saturating_mul(4).min(window.max_tail_bytes);
     }
-    read_tail(adapter, path, GLANCE_TURNS)
+    let file = fs::File::open(path).map_err(|_| UnavailableReason::Unreadable)?;
+    parse_lines(
+        adapter,
+        BufReader::new(file),
+        window.turns,
+        window.text_bytes,
+    )
 }
 
 fn parse_byte_window<R: TranscriptReader + ?Sized>(
@@ -150,7 +165,7 @@ fn parse_byte_window<R: TranscriptReader + ?Sized>(
     path: &Path,
     tail_bytes: u64,
 ) -> Result<Parsed, UnavailableReason> {
-    parse_byte_window_keeping(adapter, path, tail_bytes, 1)
+    parse_byte_window_keeping(adapter, path, tail_bytes, 1, MAX_TURN_TEXT)
 }
 
 fn parse_byte_window_keeping<R: TranscriptReader + ?Sized>(
@@ -158,6 +173,7 @@ fn parse_byte_window_keeping<R: TranscriptReader + ?Sized>(
     path: &Path,
     tail_bytes: u64,
     keep: usize,
+    max_text: usize,
 ) -> Result<Parsed, UnavailableReason> {
     let mut file = fs::File::open(path).map_err(|_| UnavailableReason::Unreadable)?;
     file.seek(SeekFrom::End(-(tail_bytes as i64)))
@@ -167,7 +183,7 @@ fn parse_byte_window_keeping<R: TranscriptReader + ?Sized>(
     input
         .read_until(b'\n', &mut Vec::new())
         .map_err(|_| UnavailableReason::Unreadable)?;
-    parse_lines(adapter, input, keep)
+    parse_lines(adapter, input, keep, max_text)
 }
 
 pub(super) fn assistant_report<R: TranscriptReader + ?Sized>(

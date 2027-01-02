@@ -1854,3 +1854,94 @@ button:disabled {
   background: var(--surface-2);
   padding: 0 10px;
 }
+
+.uplink { position: relative; }
+.uplink-nav {
+  min-width: 44px;
+  min-height: 44px;
+  padding: 0 8px;
+  border: 0;
+  border-radius: var(--radius-control);
+  background: transparent;
+  color: var(--text-dim);
+  font-size: calc(var(--mobile-type-body) * var(--mobile-text-scale, 1));
+}
+.uplink-nav:active { background: var(--surface-3); color: var(--text); }
+.uplink-nav:last-child { color: var(--text); border: 1px solid var(--border-strong); }
+.uplink-notice,
+.uplink-readonly { display: flex; align-items: center; gap: 8px; font-size: calc(var(--mobile-type-body) * var(--mobile-text-scale, 1)); line-height: 1.4; }
+.uplink-notice { padding: 8px 12px; background: var(--amber-dim); border-bottom: 1px solid var(--amber-border); color: var(--text); }
+.uplink-notice span,
+.uplink-readonly p { flex: 1; min-width: 0; margin: 0; color: var(--text); }
+.uplink-log {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  gap: 12px;
+  min-height: 0;
+  padding: 12px;
+  overflow-x: hidden;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  color: var(--text);
+  font-size: calc(var(--mobile-type-body) * var(--mobile-text-scale, 1));
+  line-height: 1.5;
+}
+.uplink-log > * { flex-shrink: 0; width: 100%; max-width: 720px; margin-left: auto; margin-right: auto; }
+.uplink-log > :nth-child(2) { margin-top: auto; }
+.uplink-log > .btn-ghost { width: auto; }
+.uplink-log:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
+.uplink-prompt {
+  width: fit-content;
+  max-width: 88%;
+  padding: 8px 12px;
+  border-radius: var(--radius-card);
+  background: var(--surface-3);
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+.uplink-log > .uplink-prompt { width: fit-content; max-width: 88%; margin-right: 0; }
+.uplink-pending { display: flex; flex-direction: column; align-items: flex-end; gap: 4px; }
+.uplink-pending .uplink-prompt { background: var(--surface-2); color: var(--text-dim); }
+.uplink-pending small { color: var(--text-dim); font-size: calc(var(--mobile-type-metadata-small) * var(--mobile-text-scale, 1)); }
+.uplink-reply { overflow-wrap: anywhere; }
+.uplink-reply > :first-child { margin-top: 0; }
+.uplink-reply > :last-child { margin-bottom: 0; }
+.uplink-reply p, .uplink-reply ul, .uplink-reply ol { margin: 4px 0; }
+.uplink-reply p { white-space: pre-wrap; }
+.uplink-reply ul, .uplink-reply ol { padding-left: 20px; }
+.uplink-reply h1, .uplink-reply h2, .uplink-reply h3, .uplink-reply h4 { margin: 8px 0 4px; font-size: calc(var(--mobile-type-body) * var(--mobile-text-scale, 1)); font-weight: 600; }
+.uplink-reply a { display: inline; color: var(--text); text-decoration: underline; }
+.uplink-reply code { padding: 0 4px; border-radius: 4px; background: var(--surface-2); }
+.uplink-reply pre, .uplink-reply table { display: block; max-width: 100%; overflow-x: auto; }
+.uplink-reply pre { padding: 8px; border: 1px solid var(--border); border-radius: var(--radius-control); background: var(--surface); }
+.uplink-reply pre code { padding: 0; background: transparent; }
+.uplink-reply th, .uplink-reply td { padding: 4px 8px; border: 1px solid var(--border); text-align: left; }
+.uplink code, .uplink pre { font-family: "JetBrains Mono", "Fira Code", "Cascadia Code", "Consolas", monospace; font-size: calc(var(--mobile-type-metadata) * var(--mobile-text-scale, 1)); }
+.uplink-work { border: 1px solid var(--border); border-radius: var(--radius-control); color: var(--text-dim); }
+.uplink summary { min-height: 44px; padding: 12px; cursor: pointer; overflow-wrap: anywhere; }
+.uplink-work ol { margin: 0; padding: 0 12px 8px; list-style: none; }
+.uplink-step { padding: 8px 0; overflow-wrap: anywhere; }
+.uplink summary.uplink-step { padding: 12px 0; }
+.uplink-diff, .uplink-detail { max-height: 320px; margin: 0 0 8px; padding: 8px 0; overflow: auto; border: 1px solid var(--border); border-radius: var(--radius-control); background: var(--surface); color: var(--text); }
+.uplink-diff span { display: block; width: max-content; min-width: 100%; padding: 0 8px; }
+.uplink-diff .added { background: var(--green-dim); }
+.uplink-diff .removed { background: var(--red-dim); }
+.uplink-detail { padding: 8px; white-space: pre-wrap; overflow-wrap: anywhere; }
+.uplink-working { display: flex; align-items: center; gap: 8px; color: var(--text-dim); font-variant-numeric: tabular-nums; }
+.uplink-working::before { content: ""; width: 8px; height: 8px; border-radius: 9999px; background: var(--accent); }
+.uplink-latest { align-self: center; min-height: 44px; margin: -52px 0 8px; padding: 0 16px; z-index: 1; border: 1px solid var(--border-strong); border-radius: 9999px; background: var(--surface-2); color: var(--text); }
+.uplink-foot { display: flex; flex-direction: column; flex-shrink: 0; gap: 8px; padding: 8px 12px calc(8px + var(--safe-bottom)); border-top: 1px solid var(--border-strong); background: var(--surface); }
+.uplink-foot > * { width: 100%; max-width: 720px; margin: 0 auto; }
+.uplink-foot .agent-request { max-height: 40vh; overflow-y: auto; }
+.uplink-foot form { display: flex; flex-direction: column; gap: 8px; }
+.uplink-foot .inline-error, .uplink-foot .field-hint { margin: 0; }
+.uplink-foot textarea { min-height: 44px; max-height: 160px; resize: none; field-sizing: content; background: var(--bg); }
+.uplink-foot .btn-primary { flex-shrink: 0; padding: 0 14px; }
+.uplink-answers { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 8px; }
+.uplink-allow, .uplink-deny { min-width: 88px; min-height: 44px; border: 1px solid; border-radius: var(--radius-control); background: var(--surface-2); font-weight: 600; }
+.uplink-allow { color: var(--green-strong); border-color: var(--green-border); }
+.uplink-deny { color: var(--red-strong); border-color: var(--red-border-strong); }
+.uplink-files { max-height: 30vh; margin: 0; padding: 0; overflow-y: auto; list-style: none; border: 1px solid var(--border); border-radius: var(--radius-control); background: var(--surface-2); }
+.uplink-files button { width: 100%; min-height: 44px; padding: 8px 12px; border: 0; background: transparent; color: var(--text); text-align: left; overflow-wrap: anywhere; }
+.uplink-files button:active { background: var(--surface-3); }

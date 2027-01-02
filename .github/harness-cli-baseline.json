@@ -1,0 +1,224 @@
+{
+  "checked": {
+    "anthropic": {
+      "package": "@anthropic-ai/claude-code",
+      "command": "claude",
+      "version": "2.1.358",
+      "help": [
+        [
+          "--help"
+        ]
+      ],
+      "flags": [
+        "--print",
+        "--input-format",
+        "--output-format",
+        "--verbose",
+        "--no-session-persistence",
+        "--setting-sources",
+        "--tools",
+        "--disallowedTools",
+        "--strict-mcp-config",
+        "--mcp-config",
+        "--settings",
+        "--dangerously-skip-permissions",
+        "--append-system-prompt",
+        "--model",
+        "--resume",
+        "--session-id",
+        "--effort"
+      ],
+      "unlisted": [
+        "--system-prompt-file"
+      ]
+    },
+    "codex": {
+      "package": "@openai/codex",
+      "command": "codex",
+      "version": "0.180.0",
+      "help": [
+        [
+          "--help"
+        ],
+        [
+          "exec",
+          "--help"
+        ]
+      ],
+      "flags": [
+        "--sandbox",
+        "--dangerously-bypass-hook-trust",
+        "--profile",
+        "-c",
+        "--ask-for-approval",
+        "--ignore-user-config",
+        "--ephemeral",
+        "--skip-git-repo-check",
+        "--color"
+      ]
+    },
+    "opencode2": {
+      "package": "@opencode-ai/cli",
+      "command": "opencode2",
+      "version": "0.0.0-beta-17823",
+      "help": [
+        [
+          "--help"
+        ],
+        [
+          "run",
+          "--help"
+        ],
+        [
+          "api",
+          "--help"
+        ]
+      ],
+      "flags": [
+        "--standalone",
+        "--auto",
+        "--session",
+        "--model",
+        "--agent",
+        "--prompt",
+        "--format",
+        "--data"
+      ]
+    },
+    "cline": {
+      "package": "cline",
+      "command": "cline",
+      "version": "3.0.77",
+      "help": [
+        [
+          "--help"
+        ]
+      ],
+      "flags": [
+        "-i",
+        "--id",
+        "--thinking",
+        "--model"
+      ]
+    },
+    "commandcode": {
+      "package": "command-code",
+      "command": "command-code",
+      "version": "1.100.4",
+      "help": [
+        [
+          "--help"
+        ]
+      ],
+      "flags": [
+        "--no-auto-update",
+        "--list-models",
+        "--yolo",
+        "--print",
+        "--output-format",
+        "--max-turns",
+        "--trust",
+        "--resume",
+        "--model"
+      ]
+    },
+    "freebuff": {
+      "package": "freebuff",
+      "command": "freebuff",
+      "version": "0.2.38",
+      "help": [
+        [
+          "--help"
+        ]
+      ],
+      "flags": [
+        "--continue"
+      ]
+    },
+    "kimi": {
+      "package": "@moonshot-ai/kimi-code",
+      "command": "kimi",
+      "version": "2.12.0",
+      "help": [
+        [
+          "--help"
+        ]
+      ],
+      "flags": [
+        "--output-format",
+        "--prompt",
+        "-S",
+        "-m"
+      ]
+    },
+    "grok": {
+      "package": "@xai-official/grok",
+      "command": "grok",
+      "version": "1.0.122",
+      "help": [
+        [
+          "--help"
+        ]
+      ],
+      "flags": [
+        "--output-format",
+        "--tools",
+        "--permission-mode",
+        "--prompt-file",
+        "--resume",
+        "--model",
+        "--session-id",
+        "--effort"
+      ]
+    },
+    "mcode": {
+      "package": "@minimax-ai/code",
+      "command": "mcode",
+      "version": "0.9.4",
+      "help": [
+        [
+          "--help"
+        ],
+        [
+          "exec",
+          "--help"
+        ]
+      ],
+      "flags": [
+        "--input",
+        "--input-format",
+        "--permission",
+        "--max-steps",
+        "--timeout",
+        "--session"
+      ]
+    },
+    "devin": {
+      "package": "devin",
+      "command": "devin",
+      "version": "3000.18.13",
+      "help": [
+        [
+          "--help"
+        ]
+      ],
+      "flags": [
+        "--permission-mode",
+        "--respect-workspace-trust",
+        "--print",
+        "--process-model",
+        "--verbosity",
+        "--prompt-file"
+      ]
+    }
+  },
+  "unchecked": {
+    "agy": "ships through its vendor installer, not npm",
+    "cursor": "ships through its vendor installer, not npm",
+    "dsh": "ships through its vendor installer, not npm",
+    "muse": "ships through its vendor installer, not npm",
+    "perch": "the npm package of that name is another product",
+    "claude-cloud": "runs the Claude Code CLI checked above",
+    "terminal": "has no harness CLI"
+  }
+}

@@ -56,8 +56,8 @@ Every harness with a wired transcript reader serves a glance through two
 methods on `TranscriptReader`
 (`src-tauri/src/services/transcript_reader/adapter.rs`), both with defaults:
 
-- **`glance_window`** returns the bounded `Parsed` window the glance is shaped
-  from. The default reads the last 256 KiB of a JSONL store and keeps the last
+- **`recent_window`** returns the bounded `Parsed` window the glance and the
+  [Uplink](uplink.md) are shaped from. The default reads the last 256 KiB of a JSONL store and keeps the last
   24 turns, falling back to the whole file only when that window holds no
   assistant text (the digest's rule). Stores that are not a JSONL tail override
   it with their own bounded read: Cline's single JSON document takes the

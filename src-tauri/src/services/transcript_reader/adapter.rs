@@ -12,7 +12,7 @@ use super::readers::{
     DevinAdapter, FreebuffAdapter, GrokAdapter, McodeAdapter, MuseAdapter, OpenCode2Adapter,
     PerchAdapter,
 };
-use super::types::{AssistantReport, Parsed, UnavailableReason};
+use super::types::{AssistantReport, Parsed, ReadWindow, UnavailableReason};
 
 /// Inputs for [`TranscriptAdapter::locate`]: a session id and the node's
 /// working directory. The harness-specific locator decides what (if anything)
@@ -105,12 +105,17 @@ pub(crate) trait TranscriptReader: Send + Sync {
         super::file::last_assistant_message(self, path)
     }
 
-    /// Read the bounded window a Node Glance is shaped from: recent turns
-    /// with their tool calls, plus the latest assistant text. JSONL readers
-    /// share a byte-bounded tail; a store rewritten as one document, or a
-    /// database, overrides this with its own bounded query.
-    fn glance_window(&self, path: &Path, _session_id: &str) -> Result<Parsed, UnavailableReason> {
-        super::file::glance_window(self, path)
+    fn recent_window(
+        &self,
+        path: &Path,
+        _session_id: &str,
+        window: ReadWindow,
+    ) -> Result<Parsed, UnavailableReason> {
+        super::file::recent_window(self, path, window)
+    }
+
+    fn text_follows_tools(&self) -> bool {
+        false
     }
 
     /// Name one tool call for a Node Glance activity line. The default reads

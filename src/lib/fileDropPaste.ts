@@ -16,6 +16,17 @@ export interface PasteTarget {
   focus(): void;
 }
 
+const dropTargets = new Map<number, PasteTarget>();
+
+export function takeDropsFor(nodeId: number, target: PasteTarget): () => void {
+  dropTargets.set(nodeId, target);
+  return () => { if (dropTargets.get(nodeId) === target) dropTargets.delete(nodeId); };
+}
+
+export function dropTargetFor(nodeId: number): PasteTarget | undefined {
+  return dropTargets.get(nodeId);
+}
+
 /** Wrap a path in double quotes if it contains whitespace, so a shell treats it
  * as a single argument rather than splitting on the space. */
 export function quotePathIfNeeded(path: string): string {

@@ -38,7 +38,6 @@ import java.util.Locale
 import kotlin.math.roundToInt
 
 private fun JsonObject.decimal(key: String) = (this[key] as? JsonPrimitive)?.doubleOrNull
-private fun JsonObject.optionalText(key: String) = text(key).ifEmpty { null }
 private fun usageTime(value: String): String = runCatching {
     DateTimeFormatter.ofLocalizedDateTime(java.time.format.FormatStyle.SHORT)
         .withLocale(Locale.getDefault()).withZone(ZoneId.systemDefault()).format(Instant.parse(value))

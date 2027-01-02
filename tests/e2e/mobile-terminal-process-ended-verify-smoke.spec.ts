@@ -70,7 +70,7 @@ test('the terminal of an ended agent keeps the composed text and sends it after 
   await page.goto('/tests/e2e/fixtures/mobile-app.html');
   await page.getByTestId(`node-${agent.id}`).click();
   events = undefined;
-  await page.getByRole('button', { name: 'Open terminal' }).click();
+  await page.getByRole('button', { name: 'Terminal', exact: true }).click();
   await expect.poll(() => sizes().length, 'the terminal sends its size when it connects').toBeGreaterThan(0);
   await expect.poll(() => events, 'the open terminal listens for live events').toBeTruthy();
 

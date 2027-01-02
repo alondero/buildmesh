@@ -191,6 +191,16 @@ pub enum AttentionCapability {
     },
 }
 
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[ts(export, export_to = "StructuredChat.ts")]
+#[serde(rename_all = "snake_case")]
+pub enum StructuredChat {
+    #[default]
+    None,
+    Projected,
+    Native,
+}
+
 /// How a one-shot background request supplies its prompt without a PTY.
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq, TS)]
 #[ts(export, export_to = "BackgroundPromptInput.ts")]
@@ -239,6 +249,7 @@ pub struct HarnessDescriptor {
     pub attention_capability: crate::agent::capabilities::AttentionCapability,
     pub circuit_observation: crate::circuit::strategy::ObservationStrategy,
     pub produces_readable_transcript: bool,
+    pub structured_chat: StructuredChat,
     pub supports_model_override: bool,
     pub supports_agent: bool,
     pub supports_extra_args: bool,
@@ -262,6 +273,7 @@ impl Default for HarnessDescriptor {
             attention_capability: crate::agent::capabilities::AttentionCapability::None,
             circuit_observation: crate::circuit::strategy::ObservationStrategy::UNWIRED,
             produces_readable_transcript: false,
+            structured_chat: StructuredChat::None,
             supports_model_override: false,
             supports_agent: false,
             supports_extra_args: false,
@@ -358,6 +370,7 @@ pub struct HarnessCapabilities {
     /// Whether the harness writes a transcript the coordinator read API
     /// can parse into a Node Digest's rich layer (ADR-0008).
     pub produces_readable_transcript: bool,
+    pub structured_chat: StructuredChat,
     /// Whether `--model <name>` (or equivalent) from configuration applies.
     pub supports_model_override: bool,
     pub supports_model_effort_discovery: bool,
@@ -692,6 +705,7 @@ pub fn capabilities_for<A: AgentProvider + ?Sized>(adapter: &A) -> HarnessCapabi
         supports_native_turn_pull,
         supports_result_file_handoff,
         produces_readable_transcript: descriptor.produces_readable_transcript,
+        structured_chat: descriptor.structured_chat,
         supports_model_override: descriptor.supports_model_override,
         supports_model_effort_discovery: adapter.model_catalog_probe().is_some()
             || adapter.model_catalog_fetcher().is_some(),

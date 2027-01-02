@@ -1,6 +1,6 @@
 import { expect, test, type Locator, type Page } from '@playwright/test';
 import {
-  mesh, openCreatePr, openNewNodeSheet, openPhone, openStartReview, questionNode, readyNode, settled, wire, worktreeNode,
+  mesh, openCreatePr, openNewNodeSheet, openNodeDetails, openPhone, openStartReview, questionNode, readyNode, settled, wire, worktreeNode,
   type Replies, type Theme,
 } from './utils/phone';
 
@@ -126,7 +126,7 @@ for (const theme of ['dark', 'light'] as Theme[]) {
           expect.soft(await textIsCentred(choices.first()), 'a one-word answer should be centred').toBe(true);
         });
 
-        const reply = page.getByRole('textbox', { name: 'Reply or give direction' });
+        const reply = page.getByRole('textbox', { name: 'Message raise-retry-limit' });
         for (const [index, activate] of [
           () => choices.first().tap(),
           () => pressKey(choices.nth(1), 'Enter'),
@@ -168,7 +168,7 @@ for (const theme of ['dark', 'light'] as Theme[]) {
           { node: worktreeNode, buttons: [['Copy branch name', worktreeNode.worktree_name], ['Copy worktree path', worktreeNode.worktree_path]] },
           { node: readyNode, buttons: [['Copy repository path', readyNode.path]] },
         ]) {
-          await page.getByTestId(`node-${node.id}`).click();
+          await openNodeDetails(page, node.id);
           const copy = (name: string) => page.getByRole('button', { name, exact: true });
           await expect(copy(buttons[0][0])).toBeVisible();
           await atEachWidth(page, async () => {
@@ -186,6 +186,8 @@ for (const theme of ['dark', 'light'] as Theme[]) {
               await expect.poll(copied, `${name} should copy its value`).toBe(value);
             }
           }
+          await page.getByRole('button', { name: 'Back', exact: true }).click();
+          await expect(page.getByRole('button', { name: 'Details', exact: true })).toBeVisible();
           await page.getByRole('button', { name: 'Back', exact: true }).click();
         }
       });
@@ -266,10 +268,8 @@ for (const theme of ['dark', 'light'] as Theme[]) {
 
 type Screen = { name: string; replies?: Replies; open: (page: Page) => Promise<Record<string, Locator>> };
 
-const openReadyNode = (page: Page) => page.getByTestId(`node-${readyNode.id}`).click();
-
 async function openChanges(page: Page) {
-  await openReadyNode(page);
+  await openNodeDetails(page);
   await page.getByRole('button', { name: 'Review changes' }).click();
   return page.getByTestId('changes-group-toggle-source');
 }
@@ -306,6 +306,21 @@ const screens: Screen[] = [
     open: async page => {
       await page.getByRole('button', { name: 'Usage', exact: true }).click();
       return { 'Provider website': page.getByRole('link', { name: 'Provider website' }) };
+    },
+  },
+  {
+    name: 'the Uplink of an agent',
+    replies: { [`/api/nodes/${readyNode.id}/uplink`]: { json: wire('node_uplink') } },
+    open: async page => {
+      await page.getByTestId(`node-${readyNode.id}`).click();
+      const message = page.getByRole('textbox', { name: `Message ${readyNode.name}` });
+      await message.fill('Add a test for the timeout');
+      return {
+        Details: page.getByRole('button', { name: 'Details', exact: true }),
+        Terminal: page.getByRole('button', { name: 'Terminal', exact: true }),
+        'the message box': message,
+        Send: page.getByRole('button', { name: 'Send', exact: true }),
+      };
     },
   },
   {
@@ -369,7 +384,7 @@ const screens: Screen[] = [
       },
     },
     open: async page => {
-      await openReadyNode(page);
+      await openNodeDetails(page);
       return {
         'Reviewer’s latest report': page.locator('summary', { hasText: 'Reviewer’s latest report' }),
         'Technical detail': page.locator('summary', { hasText: 'Technical detail' }),
@@ -404,7 +419,7 @@ const screens: Screen[] = [
     replies: { '/api/nodes': { json: [questionNode(['No', CHOICES[1]])] } },
     open: async page => {
       await page.getByRole('button', { name: /^Open raise-retry-limit/ }).click();
-      const choices = page.getByTestId('request-choices').getByRole('button');
+      const choices = page.getByRole('group', { name: 'Suggested answers' }).getByRole('button');
       return { 'a one-word answer': choices.first(), 'a long answer': choices.last() };
     },
   },
@@ -415,8 +430,8 @@ const screens: Screen[] = [
         socket.send(Array.from({ length: 300 }, (_, line) => `line ${line}\r\n`).join(''));
       });
       await page.goto('/tests/e2e/fixtures/mobile-app.html');
-      await openReadyNode(page);
-      await page.getByRole('button', { name: 'Open terminal' }).click();
+      await page.getByTestId(`node-${readyNode.id}`).click();
+      await page.getByRole('button', { name: 'Terminal', exact: true }).click();
       await expect(page.locator('.xterm-rows')).toContainText('line 299');
       const cdp = await page.context().newCDPSession(page);
       for (const [type, y] of [['touchStart', 200], ['touchMove', 300], ['touchMove', 500], ['touchEnd', null]] as const) {

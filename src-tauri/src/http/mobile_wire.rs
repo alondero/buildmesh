@@ -117,6 +117,7 @@ fn harness_capabilities(
         supports_native_turn_pull: false,
         supports_result_file_handoff: !plain_terminal,
         produces_readable_transcript: true,
+        structured_chat: crate::agent::capabilities::StructuredChat::Projected,
         supports_model_override: true,
         supports_model_effort_discovery: false,
         supports_agent: false,
@@ -468,6 +469,74 @@ fn node_glances() -> [crate::services::node_glance::NodeGlance; 2] {
         transcript_unavailable: Some(UnavailableReason::Unsupported),
     };
     [running, unsupported]
+}
+
+fn node_uplinks() -> [crate::services::node_uplink::NodeUplink; 2] {
+    use crate::agent::capabilities::StructuredChat;
+    use crate::services::node_uplink::{NodeUplink, UplinkSync};
+    use crate::services::transcript_reader::uplink::{UplinkEntry, UplinkStep, UplinkStepKind};
+    use crate::services::transcript_reader::UnavailableReason;
+    let working = NodeUplink {
+        node_id: 7,
+        structured_chat: StructuredChat::Projected,
+        status: crate::models::SessionStatus::Running,
+        observed_at_ms: 1_793_793_600_000,
+        status_since_ms: Some(1_793_792_880_000),
+        updated_at_ms: Some(1_793_793_592_000),
+        revision: "4f2a".to_string(),
+        unchanged: false,
+        since: None,
+        entries: vec![
+            UplinkEntry::Prompt {
+                key: "a1".to_string(),
+                text: "Fix the login redirect".to_string(),
+            },
+            UplinkEntry::Work {
+                key: "a2".to_string(),
+                steps: vec![
+                    UplinkStep {
+                        tool: "Edit".to_string(),
+                        kind: UplinkStepKind::Edit,
+                        target: Some("src/auth/redirect.ts".to_string()),
+                        diff: Some("-go(path)\n+go(path + query)".to_string()),
+                        detail: None,
+                    },
+                    UplinkStep {
+                        tool: "Bash".to_string(),
+                        kind: UplinkStepKind::Command,
+                        target: Some("npm test".to_string()),
+                        diff: None,
+                        detail: Some("timeout: 60".to_string()),
+                    },
+                ],
+            },
+            UplinkEntry::Reply {
+                key: "a3".to_string(),
+                text: "The redirect keeps its **query string** now.".to_string(),
+            },
+        ],
+        has_earlier: true,
+        unavailable: None,
+        sync: UplinkSync::Following,
+        read_only: None,
+    };
+    let none = NodeUplink {
+        node_id: 8,
+        structured_chat: StructuredChat::None,
+        status: crate::models::SessionStatus::Ready,
+        observed_at_ms: 1_793_793_600_000,
+        status_since_ms: None,
+        updated_at_ms: None,
+        revision: String::new(),
+        unchanged: false,
+        since: None,
+        entries: Vec::new(),
+        has_earlier: false,
+        unavailable: Some(UnavailableReason::Unsupported),
+        sync: UplinkSync::Following,
+        read_only: None,
+    };
+    [working, none]
 }
 
 fn room_messages() -> Vec<crate::models::RoomMessage> {
@@ -828,6 +897,8 @@ fn fixtures() -> Vec<Fixture> {
         fixture("agent_node", &agent_node()),
         fixture("node_glance", &node_glances()[0]),
         fixture("node_glance_unsupported", &node_glances()[1]),
+        fixture("node_uplink", &node_uplinks()[0]),
+        fixture("node_uplink_none", &node_uplinks()[1]),
         fixture("issues_feed", &issues_feed()),
         fixture("pulls_feed", &pulls_feed()),
         fixture("pulls_feed_empty", &pulls_feed_empty()),

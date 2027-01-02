@@ -286,6 +286,44 @@ pub async fn get_node_glance(
 }
 
 #[command]
+pub async fn get_node_uplink(
+    node_id: i64,
+    request: crate::services::node_uplink::UplinkRequest,
+) -> Result<crate::services::node_uplink::NodeUplink, String> {
+    crate::commands::run_blocking("get_node_uplink", move || {
+        crate::services::node_uplink::read_blocking(node_id, &request).map_err(
+            |error| match error {
+                crate::read_outcome::Unavailable::Absent => {
+                    format!("Agent node {node_id} not found")
+                }
+                other => other.to_string(),
+            },
+        )
+    })
+    .await
+}
+
+#[command]
+pub async fn find_uplink_files(node_id: i64, query: String) -> Result<Vec<String>, String> {
+    crate::commands::run_blocking("find_uplink_files", move || {
+        crate::services::node_uplink::files_blocking(node_id, &query)
+            .map_err(|error| error.to_string())
+    })
+    .await
+}
+
+#[command]
+pub async fn send_uplink_prompt(
+    node_id: i64,
+    key: String,
+    text: String,
+) -> Result<crate::services::node_uplink::UplinkDelivery, String> {
+    crate::services::node_uplink::send(node_id, key, text)
+        .await
+        .map_err(|error| error.to_string())
+}
+
+#[command]
 pub async fn get_node_run_record(
     node_id: i64,
 ) -> Result<crate::services::node_run_record::NodeRunRecord, String> {

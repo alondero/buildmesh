@@ -216,6 +216,7 @@ impl AgentProvider for CursorAdapter {
                         min_version: Some(CURSOR_MIN_HOOK_VERSION.into()),
                     }
                 },
+                structured_chat: crate::agent::capabilities::StructuredChat::Projected,
                 produces_readable_transcript: {
                     // Cursor writes Anthropic-shaped JSONL under its workspace-scoped
                     // ~/.cursor/projects/agent-transcripts layout.

@@ -206,6 +206,10 @@ impl TranscriptAdapter for CodexAdapter {
         finish_builder(builder, saw_malformed)
     }
 
+    fn text_follows_tools(&self) -> bool {
+        true
+    }
+
     fn line_has_assistant_text(&self, line: &str) -> bool {
         let Ok(value) = serde_json::from_str::<serde_json::Value>(line) else {
             return false;

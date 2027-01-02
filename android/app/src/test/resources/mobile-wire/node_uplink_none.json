@@ -1,0 +1,16 @@
+{
+  "entries": [],
+  "has_earlier": false,
+  "node_id": 8,
+  "observed_at_ms": 1793793600000,
+  "read_only": null,
+  "revision": "",
+  "since": null,
+  "status": "ready",
+  "status_since_ms": null,
+  "structured_chat": "none",
+  "sync": "following",
+  "unavailable": "unsupported",
+  "unchanged": false,
+  "updated_at_ms": null
+}

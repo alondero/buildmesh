@@ -46,6 +46,14 @@ clock is never compared with the desktop's. A desktop without the route answers
 `404`, and the card says the desktop may need updating while the rest of the
 screen works. See [Node Glance](node-glance.md).
 
+## The Uplink on the phone
+
+An agent whose harness has an [Uplink](uplink.md) opens in it on both clients.
+**Terminal** and **Details** are in the bar above it, and Back from either returns
+there. Other agents open on the node detail screen as before.
+`src/mobile/screens/UplinkScreen.tsx` is a lazy chunk that shares
+`useNodeUplink`, `useUplinkSend` and `src/lib/uplink.ts` with the desktop.
+
 ## Create PR is node-scoped
 
 A pull request the phone creates comes from an **agent node's worktree**, never from
@@ -442,7 +450,8 @@ input), then each mesh under a heading with its colour swatch. A mesh heading
 carries one tonal **New agent** split button and a More button; a blank node,
 pull requests, issues, the archive (and Android's Channel chat) are in the More
 sheet. List empty states use the shared titled `CenterNote` copy recorded in
-[DESIGN.md](../../DESIGN.md#mobile-patterns). Node detail names the agent once
+[DESIGN.md](../../DESIGN.md#mobile-patterns). An agent with an
+[Uplink](uplink.md) opens in it. Node detail names the agent once
 in the app bar with its status beneath, leads with a waiting request or the
 **Right now** glance, then controls, a full-width primary **Open terminal**,
 secondary actions on the next row, and a reply composer pinned under the

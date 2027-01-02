@@ -89,6 +89,7 @@ Legend: ✅ advertised, ❌ not advertised. Column shorthand:
 - **Attn hook** — `requires_attention_hook`; spawn installs a native attention hook.
 - **Watcher** — `supports_passive_turn_watcher`; a transcript watcher supplies turn signals instead.
 - **Transcript** — `produces_readable_transcript`; the transcript reader can parse this harness (Coordinator Node Digest, [Node Glance](../development/node-glance.md), archive picker).
+- **Uplink** — `structured_chat`; ✅ is `projected`, the agent shown as a conversation read from its transcript ([Uplink](../development/uplink.md)). ❌ is `none`, terminal only.
 - **Archive** — the derived `resumable` flag (`resume` **and** `transcript`); surfaces the harness in the archived-node resume picker.
 - **Model** — `supports_model_override` (`--model` or equivalent).
 - **Agent** — `supports_agent` (session-API `agent` on OpenCode, `run --agent` for background; issue #1552 / #2716).
@@ -97,25 +98,25 @@ Legend: ✅ advertised, ❌ not advertised. Column shorthand:
 - **Prefill** — `supports_prefill`; a seed prompt is delivered on the launch command line. Every other harness except Terminal and Freebuff still takes issue, PR and prompt spawns (`accepts_initial_prompt`): it launches plain and the prompt is typed into its terminal once the TUI has booted.
 - **Plain shell** — `is_plain_terminal`; all LLM paths are skipped.
 
-| Harness | Resume | Auto-resume | Attn hook | Watcher | Transcript | Archive | Model | Agent | Effort | Extra args | Prefill | Plain shell | Notes |
-|---|---|---|---|---|---|---|---|---|---|---|---|---|
-| Claude Code | ✅ | ✅ | ✅ | ❌ | ✅ | ✅ | ✅ | ❌ | ✅ | ✅ | ✅ | ❌ | Full hook event set under skip-permissions |
-| Codex | ✅ | ✅ | ✅ | ❌ | ✅ | ✅ | ✅ | ❌ | ✅ | ✅ | ✅ | ❌ | Hook needs Codex 0.154.0+ and project trust |
-| Cursor | ✅ | ✅ | ✅ | ❌ | ✅ | ✅ | ✅ | ❌ | ❌ | ✅ | ✅ | ❌ | Completion and background signals only |
-| Antigravity | ✅ | ✅ | ✅ | ❌ | ✅ | ✅ | ✅ | ❌ | ✅ | ✅ | ✅ | ❌ | Hook needs CLI 1.0.0+; workspace trust |
-| OpenCode | ✅ | ✅ | ✅ | ❌ | ✅ | ✅ | ✅ | ✅ | ❌ | ❌ | ✅ | ❌ | Session API model/variant/agent/fork; native child sessions tracked as background work; private server; native runtime only |
-| Kimi Code | ✅ | ✅ | ✅ | ❌ | ❌ | ❌ | ✅ | ❌ | ❌ | ✅ | ❌ | ❌ | Hook needs 0.27.0+; no transcript reader |
-| Grok Code | ✅ | ✅ | ✅ | ❌ | ✅ | ✅ | ✅ | ❌ | ✅ | ✅ | ✅ | ❌ | Hook validated against 1.0.5 |
-| MiniMax Code | ✅ | ✅ | ✅ | ❌ | ✅ | ✅ | ✅ | ❌ | ❌ | ✅ | ✅ | ❌ | Session-only `--model` verified in native Windows help; `UserPromptSubmit` resumes work using the 0.6.13 hook contract; see the [capability review](mcode-harness-capabilities.md) for delivery evidence and platform limits |
-| DeepSeek Harness | ❌ | ❌ | ❌ | ❌ | ❌ | ❌ | ❌ | ❌ | ❌ | ✅ | ❌ | ❌ | Capabilities deliberately gated (no validated profile) |
-| Command Code | ✅ | ✅ | ✅ | ❌ | ✅ | ✅ | ✅ | ❌ | ✅ | ✅ | ✅ | ❌ | Stop hook needs Command Code 0.26.22+ |
-| Freebuff | ✅ | ✅ | ❌ | ❌ | ✅ | ✅ | ❌ | ❌ | ❌ | ✅ | ❌ | ❌ | A person types every prompt (`person_submits_prompts`): no initial prompt, no automated delivery, no Circuits or reviews; no model, effort or usage reads, and the CLI keeps its own config ([ADR 0074](../adr/0074-freebuff-runs-only-as-its-own-official-client.md)); the chat Freebuff names itself is recorded read-only after launch; [deep dive](freebuff-harness-capabilities.md) |
-| Meta Muse | ✅ | ✅ | ❌ | ✅ | ✅ | ✅ | ✅ | ❌ | ✅ | ✅ | ✅ | ❌ | Native on Windows since Muse 1.3.0; workspace trust pre-provisioned (#1706); `--reasoning-effort` closed vocabulary (#1704) |
-| Cline | ✅ | ✅ | ✅ | ❌ | ✅ | ✅ | ✅ | ❌ | ✅ | ✅ | ✅ | ❌ | Native Provider; hook delivers turn completion only (no clean-exit dispatch); reader over `<id>.messages.json` (#1776) |
-| Perch | ✅ | ✅ | ✅ | ❌ | ✅ | ✅ | ✅ | ❌ | ✅ | ✅ | ❌ | ❌ | Resume via `--thread`; model and closed effort set through a per-node settings directory; attention through Perch's state report (2.4.147+); no interactive prompt argument; [deep dive](perch-harness-capabilities.md) |
-| Devin | ✅ | ✅ | ✅ | ❌ | ✅ | ✅ | ✅ | ❌ | ❌ | ✅ | ✅ | ❌ | `-- <prompt>` prefill; result-file completion in Circuits; [deep dive](devin-harness-capabilities.md) |
-| Claude Cloud | ✅ | ❌ | ❌ | ❌ | ❌ | ❌ | ❌ | ❌ | ❌ | ✅ | ✅ | ❌ | The agent runs on Anthropic's machines (`remote_session`): needs a task to start (`requires_initial_prompt`), Root Node only, suspended on exit, no Circuit steps or reviews, no provider routes; Circuits react to its pull requests ([ADR 0082](../adr/0082-claude-cloud-sessions-are-outside-participants.md)) |
-| Terminal | ❌ | ❌ | ❌ | ❌ | ❌ | ❌ | ❌ | ❌ | ❌ | ❌ | ❌ | ✅ | Plain shell; the only `PlainShell` launch mode |
+| Harness | Resume | Auto-resume | Attn hook | Watcher | Transcript | Uplink | Archive | Model | Agent | Effort | Extra args | Prefill | Plain shell | Notes |
+|---|---|---|---|---|---|---|---|---|---|---|---|---|---|
+| Claude Code | ✅ | ✅ | ✅ | ❌ | ✅ | ✅ | ✅ | ✅ | ❌ | ✅ | ✅ | ✅ | ❌ | Full hook event set under skip-permissions |
+| Codex | ✅ | ✅ | ✅ | ❌ | ✅ | ✅ | ✅ | ✅ | ❌ | ✅ | ✅ | ✅ | ❌ | Hook needs Codex 0.154.0+ and project trust |
+| Cursor | ✅ | ✅ | ✅ | ❌ | ✅ | ✅ | ✅ | ✅ | ❌ | ❌ | ✅ | ✅ | ❌ | Completion and background signals only |
+| Antigravity | ✅ | ✅ | ✅ | ❌ | ✅ | ✅ | ✅ | ✅ | ❌ | ✅ | ✅ | ✅ | ❌ | Hook needs CLI 1.0.0+; workspace trust |
+| OpenCode | ✅ | ✅ | ✅ | ❌ | ✅ | ✅ | ✅ | ✅ | ✅ | ❌ | ❌ | ✅ | ❌ | Session API model/variant/agent/fork; native child sessions tracked as background work; private server; native runtime only |
+| Kimi Code | ✅ | ✅ | ✅ | ❌ | ❌ | ❌ | ❌ | ✅ | ❌ | ❌ | ✅ | ❌ | ❌ | Hook needs 0.27.0+; no transcript reader |
+| Grok Code | ✅ | ✅ | ✅ | ❌ | ✅ | ✅ | ✅ | ✅ | ❌ | ✅ | ✅ | ✅ | ❌ | Hook validated against 1.0.5 |
+| MiniMax Code | ✅ | ✅ | ✅ | ❌ | ✅ | ✅ | ✅ | ✅ | ❌ | ❌ | ✅ | ✅ | ❌ | Session-only `--model` verified in native Windows help; `UserPromptSubmit` resumes work using the 0.6.13 hook contract; see the [capability review](mcode-harness-capabilities.md) for delivery evidence and platform limits |
+| DeepSeek Harness | ❌ | ❌ | ❌ | ❌ | ❌ | ❌ | ❌ | ❌ | ❌ | ❌ | ✅ | ❌ | ❌ | Capabilities deliberately gated (no validated profile) |
+| Command Code | ✅ | ✅ | ✅ | ❌ | ✅ | ✅ | ✅ | ✅ | ❌ | ✅ | ✅ | ✅ | ❌ | Stop hook needs Command Code 0.26.22+ |
+| Freebuff | ✅ | ✅ | ❌ | ❌ | ✅ | ✅ | ✅ | ❌ | ❌ | ❌ | ✅ | ❌ | ❌ | A person types every prompt (`person_submits_prompts`): no initial prompt, no automated delivery, no Circuits or reviews; no model, effort or usage reads, and the CLI keeps its own config ([ADR 0074](../adr/0074-freebuff-runs-only-as-its-own-official-client.md)); the chat Freebuff names itself is recorded read-only after launch; [deep dive](freebuff-harness-capabilities.md) |
+| Meta Muse | ✅ | ✅ | ❌ | ✅ | ✅ | ✅ | ✅ | ✅ | ❌ | ✅ | ✅ | ✅ | ❌ | Native on Windows since Muse 1.3.0; workspace trust pre-provisioned (#1706); `--reasoning-effort` closed vocabulary (#1704) |
+| Cline | ✅ | ✅ | ✅ | ❌ | ✅ | ✅ | ✅ | ✅ | ❌ | ✅ | ✅ | ✅ | ❌ | Native Provider; hook delivers turn completion only (no clean-exit dispatch); reader over `<id>.messages.json` (#1776) |
+| Perch | ✅ | ✅ | ✅ | ❌ | ✅ | ✅ | ✅ | ✅ | ❌ | ✅ | ✅ | ❌ | ❌ | Resume via `--thread`; model and closed effort set through a per-node settings directory; attention through Perch's state report (2.4.147+); no interactive prompt argument; [deep dive](perch-harness-capabilities.md) |
+| Devin | ✅ | ✅ | ✅ | ❌ | ✅ | ✅ | ✅ | ✅ | ❌ | ❌ | ✅ | ✅ | ❌ | `-- <prompt>` prefill; result-file completion in Circuits; [deep dive](devin-harness-capabilities.md) |
+| Claude Cloud | ✅ | ❌ | ❌ | ❌ | ❌ | ❌ | ❌ | ❌ | ❌ | ❌ | ✅ | ✅ | ❌ | The agent runs on Anthropic's machines (`remote_session`): needs a task to start (`requires_initial_prompt`), Root Node only, suspended on exit, no Circuit steps or reviews, no provider routes; Circuits react to its pull requests ([ADR 0082](../adr/0082-claude-cloud-sessions-are-outside-participants.md)) |
+| Terminal | ❌ | ❌ | ❌ | ❌ | ❌ | ❌ | ❌ | ❌ | ❌ | ❌ | ❌ | ❌ | ✅ | Plain shell; the only `PlainShell` launch mode |
 
 Thirteen harnesses are archive-resumable (Resume **and** Transcript): Claude
 Code, Codex, Cursor, Antigravity, OpenCode, Grok Code, MiniMax Code, Command

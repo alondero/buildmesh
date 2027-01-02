@@ -183,6 +183,7 @@ impl AgentProvider for CommandCodeAdapter {
                         reconciliation: "Durable Stop receipt replay with session and incarnation fences; input fencing is unavailable",
                     },
                 },
+                structured_chat: crate::agent::capabilities::StructuredChat::Projected,
                 produces_readable_transcript: true,
                 supports_model_override: true,
                 supports_extra_args: true,

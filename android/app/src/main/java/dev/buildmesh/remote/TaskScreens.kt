@@ -56,13 +56,15 @@ fun NodeScreen(node: JsonObject, vm: BuildmeshViewModel, terminal: () -> Unit, c
     val requestText = lifecycle?.text("message")?.takeIf { it.isNotBlank() }
     val turnText = lifecycle?.objectAt("semantic_turn")?.text("description")?.takeIf { it.isNotBlank() && it != lifecycle.text("message") }
     val fits = runCatching { inputBody(draft.trim() + "\r") }.isSuccess
+    val uplink = hasUplink(node, state.providers)
+    var view by rememberSaveable(state.draftNamespace, id) { mutableStateOf(NodeView.Uplink) }
     val run = state.circuitRuns.firstOrNull { it.node_id == id }
     val runPanel = remember(id, vm) { movableContentOf<NodeCircuitRun, (Long) -> Unit> { shown, open -> CircuitRunPanel(shown, vm, open) } }
     val work: @Composable ColumnScope.() -> Unit = {
         SelectionContainer { Text("${nodeProviderLabel(node, state.providers)} · ${node.text("branch")}", color = MeshColors.secondary) }
         if (node.text("signal_health") in setOf("unavailable", "degraded")) Text("Session observation: ${node.text("signal_health")}. Check the terminal for current activity.", color = MeshColors.amberStrong)
         if (node.text("signal_health") == "unverified") Text("Session observation has not been verified yet.", color = MeshColors.secondary)
-        if (waiting) {
+        if (waiting && !uplink) {
             SectionHeading("Agent request", color = MeshColors.amberStrong, inset = false)
             requestText?.let { Text(it) }
             turnText?.let { Text(it) }
@@ -88,13 +90,13 @@ fun NodeScreen(node: JsonObject, vm: BuildmeshViewModel, terminal: () -> Unit, c
             }
         }
         run?.takeIf { it.needs_you.isNotEmpty() }?.let { runPanel(it, circuitTerminal) }
-        vm.api?.let { NodeGlancePanel(it, id) }
+        if (!uplink) vm.api?.let { NodeGlancePanel(it, id) }
         if (!waiting) {
             requestText?.let { Text(it) }
             turnText?.let { Text(it) }
         }
         Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            Button(colors = buildmeshButtonColors(), shape = MaterialTheme.shapes.small, onClick = terminal, modifier = Modifier.fillMaxWidth()) { Text("Open terminal") }
+            if (!uplink) Button(colors = buildmeshButtonColors(), shape = MaterialTheme.shapes.small, onClick = terminal, modifier = Modifier.fillMaxWidth()) { Text("Open terminal") }
             Row(Modifier.fillMaxWidth().height(IntrinsicSize.Min), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 OutlinedButton(colors = buildmeshSecondaryButtonColors(), shape = MaterialTheme.shapes.small, onClick = changes, contentPadding = PaddingValues(horizontal = 12.dp, vertical = 8.dp), modifier = Modifier.weight(1f).fillMaxHeight()) { Text("Review changes", textAlign = TextAlign.Center) }
                 OutlinedButton(colors = buildmeshSecondaryButtonColors(), shape = MaterialTheme.shapes.small, onClick = createPr, contentPadding = PaddingValues(horizontal = 12.dp, vertical = 8.dp), modifier = Modifier.weight(1f).fillMaxHeight()) { Text("Create pull request", textAlign = TextAlign.Center) }
@@ -148,7 +150,9 @@ fun NodeScreen(node: JsonObject, vm: BuildmeshViewModel, terminal: () -> Unit, c
         vm.api?.let { PullRequestsPanel(it, node.number("mesh_id"), vm, id) }
     }
     Column(Modifier.fillMaxSize().imePadding(), horizontalAlignment = Alignment.CenterHorizontally) {
-        BoxWithConstraints(Modifier.weight(1f).widthIn(max = NodeMaxWidth).fillMaxWidth()) {
+        if (uplink) NodeViewBar(view, { view = it }, terminal)
+        if (uplink && view == NodeView.Uplink) UplinkPane(node, vm, terminal, changes, Modifier.weight(1f))
+        else BoxWithConstraints(Modifier.weight(1f).widthIn(max = NodeMaxWidth).fillMaxWidth()) {
             val spacing = Arrangement.spacedBy(16.dp)
             ColumnPair(beside = maxWidth >= NodeColumnsMinWidth, columnGap = 24.dp, rowGap = 16.dp,
                 Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(20.dp)) {
@@ -156,7 +160,7 @@ fun NodeScreen(node: JsonObject, vm: BuildmeshViewModel, terminal: () -> Unit, c
                 Column(Modifier.fillMaxWidth(), verticalArrangement = spacing, content = management)
             }
         }
-        Surface(color = MeshColors.surface, tonalElevation = 0.dp, modifier = Modifier.fillMaxWidth()) {
+        if (!uplink) Surface(color = MeshColors.surface, tonalElevation = 0.dp, modifier = Modifier.fillMaxWidth()) {
             Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                 HorizontalDivider(color = MeshColors.borderStrong)
                 Column(Modifier.padding(horizontal = 12.dp, vertical = 8.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {

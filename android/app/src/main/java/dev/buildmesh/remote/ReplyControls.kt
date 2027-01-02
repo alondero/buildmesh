@@ -81,6 +81,15 @@ fun rememberInputReply(
     )
 }
 
+@Composable
+fun rememberNodeReply(request: NodeInputRequest?, nodeId: Long, vm: BuildmeshViewModel, busy: Boolean): InputReply =
+    rememberInputReply(request, nodeId, busy) { id, sequence, onDone ->
+        vm.action(onFailed = { onDone(false) }) { client ->
+            client.sendKeys(id, sequence)
+            onDone(true)
+        }
+    }
+
 /** One hairline reply chip: the phone web client's `.deck-chip`, hue-bordered. */
 @Composable
 fun ReplyChip(

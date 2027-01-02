@@ -86,6 +86,7 @@ async function showCreateError(page: Page) {
 
 async function createPullRequest(page: Page) {
   await page.getByRole('button', { name: /^Agent 1\b/ }).click();
+  await page.locator('.appbar').getByRole('button', { name: 'Details', exact: true }).click();
   await page.getByRole('button', { name: 'Review changes' }).click();
   await page.getByTestId('open-create-pr').click();
   await page.getByTestId('pr-title').fill('Fix deadline');
@@ -96,6 +97,8 @@ async function createPullRequest(page: Page) {
 
 async function backToList(page: Page) {
   await page.getByTestId('changes-back').click();
+  await page.getByRole('button', { name: 'Back' }).click();
+  await expect(page.locator('.appbar').getByRole('button', { name: 'Details', exact: true })).toBeVisible();
   await page.getByRole('button', { name: 'Back' }).click();
   await expect(page.getByTestId('node-list')).toBeVisible();
 }
@@ -410,6 +413,8 @@ test('the PR-created toast follows the screen it is shown on', async ({ page }) 
   expect(await paintedOver(toast, '.sheet-wrap'), 'the merge sheet should cover the toast').toBe(true);
   await page.getByRole('button', { name: 'Cancel' }).click();
 
+  await page.getByRole('button', { name: 'Back' }).click();
+  await expect(page.locator('.appbar').getByRole('button', { name: 'Details', exact: true })).toBeVisible();
   await page.getByRole('button', { name: 'Back' }).click();
   await expect(page.getByTestId('node-list')).toBeVisible();
   await expectToastAboveNav(page, toast);

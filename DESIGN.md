@@ -1008,6 +1008,31 @@ contract as the rest of the app rather than a chat product's palette:
   control stays interactive. All interactive controls in the roster and feed
   keep the 24px minimum hit target.
 
+### Uplink
+
+The Uplink replaces the terminal inside a node card, and the whole screen on a
+phone, with the same agent as a conversation. See
+[uplink.md](docs/development/uplink.md).
+
+- **It reads the same for every harness.** A prompt is a neutral bubble on the
+  right, a reply is plain text across the column, and a run of steps is one
+  bordered line such as "Edited 2 files, ran 1 command". Steps, diffs and inputs
+  open on request. No harness has its own colour or layout here.
+- **The request is the only amber.** It sits above the message box with the
+  answers it can take and **Answer in Terminal**. The card's semantic-turn banner
+  is hidden while the Uplink shows, so a request has one carrier.
+- **Out of sync is one strip at the top of the pane** with **Switch to
+  Terminal**. It is never a modal, a toast, a sidebar mark or a disabled control.
+- **The toggle is one title-bar button** that names the other view. It has text
+  above its `HEADER_TIER_BREAKPOINTS` width and an icon below it. It adds no row.
+  Placement: it is the way to act on this agent (act-now and moment), it is an
+  action and not a mark (base rate), nothing else on the card switches views (one
+  carrier), and without it the terminal is the only way in (subtraction).
+- **The tier is on demand.** The node's menu says when a harness is terminal
+  only. Nothing at rest marks it.
+- **On a phone** the message box stays pinned, every control is 44px (48dp on
+  Android), and **Terminal** is always in the bar.
+
 ### Relay
 
 Relay is the fleet view: one column beside the Mesh sidebar, holding the
@@ -1373,6 +1398,8 @@ action button on either client.
   listed outside their mesh's section. The provider mark trails: a 16px glyph
   on the provider's colour chip, from `src/lib/brandRegistry.tsx`. Android reads
   drawables generated from that registry.
+- **Uplink.** An agent whose harness has one opens in the [Uplink](#uplink);
+  **Details** leads to the screen below.
 - **Node detail.** The app bar names the agent once, with its status beneath.
   A waiting request (`Agent request`, suggested answers) comes first; otherwise
   the "Right now" glance leads. In the browser agent controls follow, then the

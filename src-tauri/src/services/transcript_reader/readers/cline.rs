@@ -76,8 +76,8 @@ use crate::services::transcript_reader::run_record::{
     finish_builder, outcome_from_result, result_text, RunRecordBuilder, TranscriptRunRecord,
 };
 use crate::services::transcript_reader::types::{
-    cap_tool_calls, push_bounded, truncate, truncate_json_strings, Parsed, ToolCall, Turn,
-    MAX_TOOL_STRING,
+    cap_tool_calls, push_bounded, truncate, truncate_json_strings, Parsed, ReadWindow, ToolCall,
+    Turn, MAX_TOOL_STRING,
 };
 use crate::services::transcript_reader::UnavailableReason;
 use serde_json::Value;
@@ -113,17 +113,25 @@ impl TranscriptAdapter for ClineAdapter {
         parse_cline_messages(lines, keep, max_text)
     }
 
-    fn glance_window(
+    fn recent_window(
         &self,
         path: &Path,
-        session_id: &str,
+        _session_id: &str,
+        window: ReadWindow,
     ) -> Result<Parsed, super::super::UnavailableReason> {
-        // Not a JSONL tail: take the same bounded read as a log tail.
-        self.read_tail(
+        crate::services::transcript_reader::file::recent_window(
+            self,
             path,
-            session_id,
-            crate::services::transcript_reader::glance::GLANCE_TURNS,
+            ReadWindow {
+                tail_bytes: u64::MAX,
+                max_tail_bytes: u64::MAX,
+                ..window
+            },
         )
+    }
+
+    fn text_follows_tools(&self) -> bool {
+        true
     }
 
     fn last_assistant_message(

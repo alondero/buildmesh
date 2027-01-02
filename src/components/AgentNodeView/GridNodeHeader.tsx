@@ -42,6 +42,8 @@ import { openInFileManager } from '../../lib/tauri';
 import { formatError } from '../../lib/errorUtils';
 import { isMac } from '../../lib/platform';
 import { AgentReviewButton } from './AgentReviewButton';
+import { NodeViewToggle } from './NodeViewToggle';
+import { useNodeView } from '../../hooks/useNodeView';
 import type { ActivityStatus } from '../../lib/nodeActivities';
 import { getCircuitNodePresentation, hasActiveCircuitOwnership, type CircuitIndicatorTone, type CircuitOutcome } from '../../lib/circuitNodePresentation';
 import { CircuitIndicatorGlyph } from '../shared/CircuitNodeIndicator';
@@ -108,6 +110,8 @@ export const HEADER_TIER_BREAKPOINTS = {
   attentionLabel: 500,
   /** The review button names itself in text; narrower headers keep the icon. */
   reviewLabel: 500,
+  viewLabel: 440,
+  viewButton: 320,
   menuWidth: 240,
 } as const;
 
@@ -132,6 +136,7 @@ export function GridNodeHeader({ nodeId, titleNodeId = nodeId, activity, attenti
   const { summary, error: summaryError, stale: summaryStale, unavailable: summaryUnavailable } = useGitSummary(gitPath, { starting: isStartingStatus(node?.status) });
   const { pr: openPr } = useOpenPr(nodeId, gitPath);
   const museTelemetry = useMuseSessionTelemetry(nodeId, node?.provider ?? '');
+  const view = useNodeView(node);
   if (!node || !titleNode) return null;
 
   const titleIdentity = nodeIdentity(titleNode);
@@ -251,6 +256,7 @@ export function GridNodeHeader({ nodeId, titleNodeId = nodeId, activity, attenti
         onDoubleClick={event => event.stopPropagation()} onClick={event => event.stopPropagation()}>
         <AgentWindowsPill nodeId={node.id} compact={compactHeader} onRun={() => onBuildRun(node.id, 'run')} />
         {openPr && <PrPill nodeId={node.id} meshId={node.mesh_id} gitPath={gitPath} openPr={openPr} providers={providerList} compact={compactHeader} />}
+        {width >= HEADER_TIER_BREAKPOINTS.viewButton && <NodeViewToggle node={node} label={width >= HEADER_TIER_BREAKPOINTS.viewLabel} />}
         <BuildRunDropdown node={node} onBuildRun={onBuildRun} onOpenBrowser={onOpenBrowser} />
         <AgentReviewButton node={node} providerList={providerList}
           label={width >= HEADER_TIER_BREAKPOINTS.reviewLabel ? 'Review' : undefined} />
@@ -261,7 +267,7 @@ export function GridNodeHeader({ nodeId, titleNodeId = nodeId, activity, attenti
             <path d="M21 3v5h-5" />
           </svg>
         </button>}
-        <KebabActions key={node.id} isPinned={node.is_pinned} onTogglePin={handleTogglePin}
+        <KebabActions key={node.id} view={view} isPinned={node.is_pinned} onTogglePin={handleTogglePin}
           onOpenInExplorer={handleOpenInExplorer} node={node} providerList={providerList}
           isRegenerateDisabled={regen.isRegenerateDisabled} hasRegenerateTargets={regen.hasRegenerateTargets}
           onPickRegenerate={regen.pickRegenerateProvider} onDetails={showDetails} onChanges={showChanges}
@@ -272,6 +278,7 @@ export function GridNodeHeader({ nodeId, titleNodeId = nodeId, activity, attenti
           details={<>
             <div className="truncate text-label font-medium text-text-primary" title={node.name}>{node.name}</div>
             <div className="mt-1 text-text-muted">{mesh?.name} · #{node.id} · {node.provider}</div>
+            {!view.available && node.provider !== 'terminal' && <div className="text-text-muted">Terminal only: this harness has no Uplink</div>}
             <NodeIdentityDetails
               identity={selectedIdentity}
               includeBaseRef
@@ -351,6 +358,7 @@ export function GridNodeHeader({ nodeId, titleNodeId = nodeId, activity, attenti
  * unit because the menu now lives at body level.
  */
 interface KebabActionsProps {
+  view: ReturnType<typeof useNodeView>;
   isPinned: boolean;
   onTogglePin: (e: React.MouseEvent) => void;
   onOpenInExplorer: (e: React.MouseEvent) => void;
@@ -370,7 +378,7 @@ interface KebabActionsProps {
 
 const KEBAB_MIN_WIDTH = 160;
 
-function KebabActions({ isPinned, onTogglePin, onOpenInExplorer, node, providerList, isRegenerateDisabled, hasRegenerateTargets, onPickRegenerate, details, onDetails, onChanges, circuitRun, onOpenCircuitRun }: KebabActionsProps) {
+function KebabActions({ isPinned, onTogglePin, onOpenInExplorer, node, providerList, isRegenerateDisabled, hasRegenerateTargets, onPickRegenerate, details, onDetails, onChanges, circuitRun, onOpenCircuitRun, view }: KebabActionsProps) {
   const [open, setOpen] = useState(false);
   const [activeIndex, setActiveIndex] = useState(0);
   const triggerRef = useRef<HTMLButtonElement>(null);
@@ -560,6 +568,10 @@ function KebabActions({ isPinned, onTogglePin, onOpenInExplorer, node, providerL
             <PinIcon filled={isPinned} />
             {isPinned ? 'Unpin node' : 'Pin node'}
           </button>
+          {view.available && <button type="button" role="menuitem" data-aria-menu-item
+            onClick={() => { closeAndReturnFocus(); view.show(view.view === 'uplink' ? 'terminal' : 'uplink'); }}
+            className="w-full border-t border-border-subtle px-3 py-1.5 text-left text-label text-text-secondary hover:bg-bg-card-hover focus:bg-bg-selection focus:text-text-primary focus:outline-none">
+            {view.view === 'uplink' ? 'Open Terminal' : 'Open Uplink'}</button>}
           <button type="button" role="menuitem" data-aria-menu-item
             onClick={() => { closeAndReturnFocus(); onDetails(); }}
             className="w-full border-t border-border-subtle px-3 py-1.5 text-left text-label text-text-secondary hover:bg-bg-card-hover focus:bg-bg-selection focus:text-text-primary focus:outline-none">Agent node details</button>

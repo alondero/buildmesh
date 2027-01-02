@@ -109,6 +109,12 @@ pub enum DriveError {
     UnsentInput(&'static str),
 }
 
+impl From<String> for DriveError {
+    fn from(reason: String) -> Self {
+        Self::LedgerUnavailable(reason)
+    }
+}
+
 /// Maximum time `drive_node_idempotent` will briefly wait for a peer holding
 /// a `pending` claim to finalize before surfacing `DriveError::InProgress` to
 /// the caller. 5 s is generous enough that a Coordinator's network-retry
@@ -552,6 +558,34 @@ pub async fn drive_node_with_key_async(
     .await
 }
 
+struct RecordingDriver<D> {
+    inner: D,
+    sent: std::sync::Arc<std::sync::OnceLock<SentPrompt>>,
+}
+
+impl<D: AgentDriver> AgentDriver for RecordingDriver<D> {
+    fn send_prompt(&self, node_id: i64, prompt: &str) -> Result<SentPrompt, DriveError> {
+        let sent = self.inner.send_prompt(node_id, prompt)?;
+        let _ = self.sent.set(sent);
+        Ok(sent)
+    }
+}
+
+pub async fn drive_node_recorded_async(
+    node_id: i64,
+    idempotency_key: String,
+    prompt: String,
+) -> Result<(DriveOutcome, Option<SentPrompt>), DriveError> {
+    let sent = std::sync::Arc::new(std::sync::OnceLock::new());
+    let driver = RecordingDriver {
+        inner: PtyDriver::new(RegistryTarget),
+        sent: sent.clone(),
+    };
+    let outcome =
+        drive_off_runtime(DbIdempotencyStore, driver, node_id, idempotency_key, prompt).await?;
+    Ok((outcome, sent.get().copied()))
+}
+
 /// Run [`drive_node_idempotent`] on the blocking pool (issue #1234).
 ///
 /// The drive path is fully synchronous and can park its thread for up to
@@ -582,19 +616,10 @@ where
     S: IdempotencyStore + Send + 'static,
     D: AgentDriver + Send + 'static,
 {
-    match tauri::async_runtime::spawn_blocking(move || {
+    crate::blocking::run_blocking_typed("drive", move || {
         drive_node_idempotent(&store, &driver, node_id, &idempotency_key, &prompt)
     })
     .await
-    {
-        Ok(result) => result,
-        // The worker panicked or was cancelled. We cannot tell whether the
-        // prompt reached the PTY, so the fail-safe answer is the same one a
-        // failed ledger read gets: a retryable 503, never a silent success.
-        Err(e) => Err(DriveError::LedgerUnavailable(format!(
-            "drive task failed: {e}"
-        ))),
-    }
 }
 
 #[cfg(test)]

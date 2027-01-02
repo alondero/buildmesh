@@ -341,6 +341,7 @@ impl AgentProvider for AgyAdapter {
                         },
                     }
                 },
+                structured_chat: crate::agent::capabilities::StructuredChat::Projected,
                 produces_readable_transcript: {
                     // Issue #1283: AGY writes per-conversation JSONL under
                     // `~/.gemini/antigravity-cli/brain/<conversation-id>/.system_generated/

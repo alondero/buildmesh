@@ -129,13 +129,32 @@ jobs:
           codesign --verify --deep --strict "$bundle/Buildmesh.app"
           npm run tauri -- build --no-bundle --target aarch64-apple-darwin --config src-tauri/tauri.macos-release.conf.json
 
+  harness-cli-drift:
+    name: Weekly harness CLI drift
+    if: ${{ github.event_name == 'schedule' || github.event_name == 'workflow_dispatch' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          fetch-depth: 0
+          filter: blob:none
+          persist-credentials: false
+      - name: Setup Node
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7
+        with:
+          node-version: "22"
+      - name: Compare published harness CLIs with the baseline
+        run: node scripts/check-harness-cli-drift.mjs
+
   # A scheduled run has no pull request to turn red and nobody is waiting on a
   # merge button, so GitHub's run status alone can go unnoticed for a week.
   # Open (or update) a tracking issue so a broken weekly build is a visible,
   # reviewable result rather than a silently missed run (issue #1520).
   alert-on-failure:
     name: Alert on failure
-    needs: [verify, wsl-profile-smoke, package-smoke]
+    needs: [verify, wsl-profile-smoke, package-smoke, harness-cli-drift]
     if: ${{ !cancelled() && github.event_name != 'pull_request' && github.ref == 'refs/heads/main' }}
     runs-on: ubuntu-latest
     timeout-minutes: 5

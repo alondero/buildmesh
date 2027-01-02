@@ -122,3 +122,5 @@ Use the next numeric filename and include:
 - [0087: A temporary clone is discarded when its last agent closes](0087-temporary-clone-is-discarded-with-its-last-agent.md)
 
 - [0088: Agent windows open on a second Windows desktop](0088-agent-windows-open-on-a-second-desktop.md)
+
+- [0089: The Uplink projects the transcript and never replaces the terminal](0089-uplink-projects-the-transcript.md)

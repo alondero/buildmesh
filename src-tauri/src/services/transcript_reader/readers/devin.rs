@@ -1,13 +1,12 @@
 use super::super::{
     adapter::{LocateCtx, TranscriptAdapter},
-    glance::GLANCE_TURNS,
     run_record::{
         decoded_arguments, finish_builder, outcome_from_text, result_text, RunRecordBuilder,
         TranscriptRunRecord,
     },
     types::{
-        cap_tool_calls, push_bounded, truncate, truncate_json_strings, Parsed, ToolCall, Turn,
-        UnavailableReason, MAX_TOOL_STRING, MAX_TURN_TEXT,
+        cap_tool_calls, push_bounded, truncate, truncate_json_strings, Parsed, ReadWindow,
+        ToolCall, Turn, UnavailableReason, MAX_TOOL_STRING, MAX_TURN_TEXT,
     },
 };
 use rusqlite::{Connection, OpenFlags};
@@ -46,12 +45,7 @@ impl TranscriptAdapter for DevinAdapter {
         session_id: &str,
         keep: usize,
     ) -> Result<Parsed, UnavailableReason> {
-        let rows = match read_chain(path, session_id, chain_depth(keep)) {
-            Ok(ChainRows::MissingSession) => return Err(UnavailableReason::NoTranscript),
-            Ok(ChainRows::Rows(rows)) => rows,
-            Err(_) => return Err(UnavailableReason::Unreadable),
-        };
-        Ok(parse_messages(&rows, keep, MAX_TURN_TEXT))
+        read_messages(path, session_id, keep, MAX_TURN_TEXT)
     }
 
     fn run_record(
@@ -168,8 +162,13 @@ impl TranscriptAdapter for DevinAdapter {
         Ok(Vec::new())
     }
 
-    fn glance_window(&self, path: &Path, session_id: &str) -> Result<Parsed, UnavailableReason> {
-        self.read_tail(path, session_id, GLANCE_TURNS)
+    fn recent_window(
+        &self,
+        path: &Path,
+        session_id: &str,
+        window: ReadWindow,
+    ) -> Result<Parsed, UnavailableReason> {
+        read_messages(path, session_id, window.turns, window.text_bytes)
     }
 
     fn assistant_report(
@@ -204,6 +203,20 @@ const CHAIN_SQL: &str = "WITH RECURSIVE chain(node_id, parent_node_id, chat_mess
     WHERE c.parent_node_id IS NOT NULL AND c.depth < ?2
 )
 SELECT chat_message FROM chain ORDER BY depth DESC";
+
+fn read_messages(
+    path: &Path,
+    session_id: &str,
+    keep: usize,
+    max_text: usize,
+) -> Result<Parsed, UnavailableReason> {
+    let rows = match read_chain(path, session_id, chain_depth(keep)) {
+        Ok(ChainRows::MissingSession) => return Err(UnavailableReason::NoTranscript),
+        Ok(ChainRows::Rows(rows)) => rows,
+        Err(_) => return Err(UnavailableReason::Unreadable),
+    };
+    Ok(parse_messages(&rows, keep, max_text))
+}
 
 fn chain_depth(keep: usize) -> i64 {
     keep.saturating_mul(4).saturating_add(32).clamp(128, 2_048) as i64

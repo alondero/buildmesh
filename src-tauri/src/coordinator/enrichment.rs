@@ -137,18 +137,20 @@ fn scrub_tail(tail: TranscriptTail) -> TranscriptTail {
             mut turns,
             last_assistant_message,
         } => {
-            for turn in &mut turns {
-                turn.text = SecretScrubber::scrub(&turn.text);
-                for call in &mut turn.tool_calls {
-                    SecretScrubber::scrub_json(&mut call.input);
-                }
-            }
+            turns.iter_mut().for_each(scrub_turn);
             TranscriptTail::Available {
                 turns,
                 last_assistant_message: last_assistant_message.map(|m| SecretScrubber::scrub(&m)),
             }
         }
         other => other,
+    }
+}
+
+fn scrub_turn(turn: &mut transcript_reader::Turn) {
+    turn.text = SecretScrubber::scrub(&turn.text);
+    for call in &mut turn.tool_calls {
+        SecretScrubber::scrub_json(&mut call.input);
     }
 }
 
@@ -208,6 +210,25 @@ pub(crate) fn transcript_glance(
         &transcript_dir(node),
     )
     .map(scrub_glance)
+}
+
+pub(crate) fn transcript_uplink(
+    node: &AgentNode,
+    turns: usize,
+) -> Result<std::sync::Arc<transcript_reader::uplink::Projection>, UnavailableReason> {
+    let adapter = crate::agent::provider::resolve_node_provider(node).adapter();
+    if adapter.descriptor().structured_chat == crate::agent::capabilities::StructuredChat::None {
+        return Err(UnavailableReason::Unsupported);
+    }
+    let format =
+        TranscriptFormat::for_harness(adapter.id()).ok_or(UnavailableReason::Unsupported)?;
+    transcript_reader::read_uplink(
+        format,
+        node.cli_session_id.as_deref(),
+        &transcript_dir(node),
+        turns,
+        scrub_turn,
+    )
 }
 
 pub(crate) fn transcript_run_record(

@@ -5,6 +5,7 @@ import javax.net.ssl.SSLPeerUnverifiedException
 import javax.net.ssl.SSLHandshakeException
 import java.security.cert.CertificateFactory
 import java.security.cert.X509Certificate
+import java.net.URLEncoder
 import java.util.UUID
 import kotlin.coroutines.resume
 import kotlin.coroutines.resumeWithException
@@ -86,7 +87,7 @@ class BuildmeshApi(
     initialCookie: String = "",
     private val persist: (DeviceSession) -> Unit = {},
     client: OkHttpClient? = null,
-) : ChatBackend, RelayBackend {
+) : ChatBackend, RelayBackend, UplinkBackend {
     val origin = origin.trimEnd('/')
     private val base = this.origin.toHttpUrl()
     @Volatile private var credential = initialCookie
@@ -258,6 +259,21 @@ class BuildmeshApi(
     }
 
     override suspend fun meshGitHubUrl(meshId: Long): String? = readMeshGitHubUrl(get("/api/meshes/$meshId/github-url"))
+
+    private fun query(vararg fields: Pair<String, String?>): String = fields
+        .mapNotNull { (name, value) -> value?.let { "$name=${URLEncoder.encode(it, "UTF-8")}" } }.joinToString("&", "?")
+
+    override suspend fun nodeUplink(nodeId: Long, request: UplinkRequest): NodeUplink {
+        val fields = query("revision" to request.revision, "since" to request.since, "turns" to request.turns.toString())
+        val body = get("/api/nodes/$nodeId/uplink$fields")
+        return withContext(Dispatchers.Default) { nodeUplink(body) }
+    }
+
+    override suspend fun sendUplinkPrompt(nodeId: Long, text: String, key: String): PromptState =
+        uplinkDelivery(post("/api/nodes/$nodeId/uplink/prompts", uplinkPromptBody(text, key)))
+
+    override suspend fun uplinkFiles(nodeId: Long, query: String): List<String> =
+        uplinkFiles(get("/api/nodes/$nodeId/uplink/files${query("q" to query)}"))
 
     fun close() {
         http.dispatcher.cancelAll()

@@ -1,6 +1,6 @@
 import { expect, test, type Locator, type Page } from '@playwright/test';
 import { paintedContrast } from './utils/painted-contrast';
-import { mesh, openCreatePr, openPhone, readyNode, settled, type Replies, type Theme } from './utils/phone';
+import { mesh, openCreatePr, openNodeDetails, openPhone, readyNode, settled, type Replies, type Theme } from './utils/phone';
 
 test.use({ viewport: { width: 360, height: 800 }, hasTouch: true, isMobile: true });
 
@@ -121,7 +121,7 @@ for (const theme of ['dark', 'light'] as Theme[]) {
 
     test('the reply box reads as disabled while a reply is sent', async ({ page }) => {
       await open(page, { [`/api/nodes/${readyNode.id}/input`]: 'unanswered' });
-      await page.getByTestId(`node-${readyNode.id}`).click();
+      await openNodeDetails(page);
       const reply = page.getByRole('textbox', { name: 'Reply or give direction' });
       await reply.fill('Add a test for the timeout');
       const send = page.getByRole('button', { name: 'Send reply' });
@@ -134,7 +134,7 @@ for (const theme of ['dark', 'light'] as Theme[]) {
 
     test('the buttons of a Circuit Run that needs you stay readable while it is checked again', async ({ page }) => {
       await open(page, { '/api/circuit-runs': { json: [checkpointRun] }, '/api/circuit-runs/7/outcome': 'unanswered' });
-      await page.getByTestId(`node-${readyNode.id}`).click();
+      await openNodeDetails(page);
       const need = page.getByTestId('circuit-need-unverified');
       const recheck = need.getByRole('button', { name: /check again/i });
       const enabled = await lookOf(recheck);

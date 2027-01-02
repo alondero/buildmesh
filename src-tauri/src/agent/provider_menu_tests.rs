@@ -508,6 +508,7 @@ fn caps_all_false(id: &str) -> crate::agent::capabilities::HarnessCapabilities {
         supports_passive_turn_watcher: false,
         supports_native_turn_pull: false,
         supports_result_file_handoff: false,
+        structured_chat: crate::agent::capabilities::StructuredChat::None,
         produces_readable_transcript: false,
         supports_model_override: false,
         supports_model_effort_discovery: false,

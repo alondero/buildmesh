@@ -223,7 +223,7 @@ private fun BuildmeshShell(vm: BuildmeshViewModel, invitation: String, requested
     fun answerRequest(id: Long, sequence: String, onDone: (Boolean) -> Unit): Boolean =
         vm.action(onFailed = { onDone(false) }) { api -> api.sendKeys(id, sequence); onDone(true) }
     fun chooseAnswer(id: Long, choice: String) {
-        vm.saveDraft("reply-$id", choice)
+        vm.uplinks.answer(id, choice, state.nodes.firstOrNull { it.number("id") == id }?.let(::nodeInputRequest)?.choices.orEmpty())
         openNode(id)
     }
     fun reachAgent(id: Long, step: String) = openNode(id, step)

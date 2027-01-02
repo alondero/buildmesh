@@ -2,7 +2,7 @@
 use super::opencode::{opencode_resolve, parse_opencode_messages_with_text_limit};
 use crate::services::transcript_reader::{
     adapter::{LocateCtx, TranscriptAdapter},
-    types::{Parsed, Turn, UnavailableReason, MAX_TURN_TEXT},
+    types::{Parsed, ReadWindow, Turn, UnavailableReason, MAX_TURN_TEXT},
 };
 use rusqlite::{Connection, OpenFlags, OptionalExtension};
 use serde_json::{json, Value};
@@ -36,17 +36,15 @@ impl TranscriptAdapter for OpenCode2Adapter {
         session_id: &str,
         keep: usize,
     ) -> Result<Parsed, UnavailableReason> {
-        let rows = read_rows(path, session_id, keep.saturating_mul(3).max(50), false)
-            .ok_or(UnavailableReason::Unreadable)?;
-        Ok(parse_messages(&rows, keep, MAX_TURN_TEXT))
+        read_messages(path, session_id, keep, MAX_TURN_TEXT)
     }
-    fn glance_window(&self, path: &Path, session_id: &str) -> Result<Parsed, UnavailableReason> {
-        // Not a JSONL tail: take the same bounded read as a log tail.
-        self.read_tail(
-            path,
-            session_id,
-            crate::services::transcript_reader::glance::GLANCE_TURNS,
-        )
+    fn recent_window(
+        &self,
+        path: &Path,
+        session_id: &str,
+        window: ReadWindow,
+    ) -> Result<Parsed, UnavailableReason> {
+        read_messages(path, session_id, window.turns, window.text_bytes)
     }
 
     fn last_assistant_message(
@@ -85,6 +83,17 @@ impl TranscriptAdapter for OpenCode2Adapter {
             revision: snapshot.revision,
         })
     }
+}
+
+fn read_messages(
+    path: &Path,
+    session_id: &str,
+    keep: usize,
+    max_text: usize,
+) -> Result<Parsed, UnavailableReason> {
+    let rows = read_rows(path, session_id, keep.saturating_mul(3).max(50), false)
+        .ok_or(UnavailableReason::Unreadable)?;
+    Ok(parse_messages(&rows, keep, max_text))
 }
 
 pub(crate) fn parse_messages(rows: &[(String, Value)], keep: usize, max_text: usize) -> Parsed {

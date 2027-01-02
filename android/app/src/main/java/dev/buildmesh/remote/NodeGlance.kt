@@ -43,8 +43,8 @@ data class NodeGlance(
     val unavailable: String?,
 )
 
-private fun JsonObject.optionalText(key: String) = (this[key] as? JsonPrimitive)?.contentOrNull?.takeIf { it.isNotBlank() }
-private fun JsonObject.optionalNumber(key: String) = (this[key] as? JsonPrimitive)?.longOrNull
+internal fun JsonObject.optionalText(key: String) = (this[key] as? JsonPrimitive)?.contentOrNull?.takeIf { it.isNotBlank() }
+internal fun JsonObject.optionalNumber(key: String) = (this[key] as? JsonPrimitive)?.longOrNull
 
 fun nodeGlance(body: JsonObject): NodeGlance {
     val transcript = body.objectAt("transcript")

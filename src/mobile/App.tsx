@@ -15,7 +15,7 @@ import Connect from "./screens/Connect";
 import NodeList, { type HomeView } from "./screens/NodeList";
 import NodeOverview from "./screens/NodeOverview";
 import PullRequestsScreen from './screens/PullRequests';
-import { isStartingStatus } from "../lib/status";
+import { hasUplink, isStartingStatus } from "../lib/status";
 import { terminalHasNoProcess } from "./nodeControls";
 import { useLiveNode } from "./useLiveNode";
 import { useBrowserAttentionNotifications } from "./useBrowserAttentionNotifications";
@@ -28,6 +28,7 @@ import { lazyComponent, preloadWhenIdle } from "../lib/preload";
 // sessions look at the node list and don't open a terminal; defer the
 // chunk until first use to keep the initial load fast.
 const { Component: TerminalScreen, preload: loadTerminal } = lazyComponent(() => import("./screens/TerminalScreen"));
+const { Component: UplinkScreen, preload: loadUplink } = lazyComponent(() => import("./screens/UplinkScreen"));
 const { Component: ChangesScreen, preload: loadChanges } = lazyComponent(() => import("./screens/ChangesScreen"));
 const { Component: DiffScreen, preload: loadDiff } = lazyComponent(() => import("./screens/DiffScreen"));
 const { Component: CreatePrSheet, preload: loadCreatePr } = lazyComponent(() => import("./screens/CreatePrSheet"));
@@ -38,7 +39,8 @@ const { Component: SettingsScreen, preload: loadSettings } = lazyComponent(() =>
 const { Component: JumpScreen, preload: loadJump } = lazyComponent(() => import("./screens/JumpScreen"));
 
 const NEXT_SCREENS: Partial<Record<Screen["kind"], (() => Promise<unknown>)[]>> = {
-  list: [loadJump, loadIssues, loadUsage, loadArchive, loadSettings],
+  list: [loadUplink, loadJump, loadIssues, loadUsage, loadArchive, loadSettings],
+  uplink: [loadTerminal, loadChanges],
   overview: [loadChanges, loadTerminal],
   changes: [loadDiff, loadCreatePr],
 };
@@ -91,6 +93,7 @@ function LiveTerminal({
 
 type WorkState = {
   visitId: number;
+  uplink?: boolean;
   prompt?: string;
   draft?: string;
   replySending?: boolean;
@@ -103,6 +106,7 @@ export type Screen =
   | { kind: "usage" }
   | { kind: "settings" }
   | { kind: "jump" }
+  | ({ kind: "uplink"; node: AgentNode } & WorkState)
   | ({ kind: "overview"; node: AgentNode } & WorkState)
   | ({ kind: "terminal"; node: AgentNode; fromOverview?: boolean } & WorkState)
   | ({
@@ -124,11 +128,12 @@ export type Screen =
 
 type WorkScreen = Extract<
   Screen,
-  { kind: "overview" | "terminal" | "changes" | "diff" }
+  { kind: "uplink" | "overview" | "terminal" | "changes" | "diff" }
 >;
 
 function isWorkScreen(screen: Screen): screen is WorkScreen {
   return (
+    screen.kind === "uplink" ||
     screen.kind === "overview" ||
     screen.kind === "terminal" ||
     screen.kind === "changes" ||
@@ -139,6 +144,7 @@ function isWorkScreen(screen: Screen): screen is WorkScreen {
 function preserveWorkState(screen: WorkScreen): WorkState {
   return {
     visitId: screen.visitId,
+    uplink: screen.uplink,
     prompt: screen.prompt,
     draft: screen.draft,
     replySending: screen.replySending,
@@ -172,7 +178,7 @@ function patchWorkScreen(
 export function parentOf(s: Screen): Screen {
   switch (s.kind) {
     case "overview":
-      return { kind: "list" };
+      return s.uplink ? { kind: "uplink", node: s.node, ...preserveWorkState(s) } : { kind: "list" };
     case "terminal":
       return s.fromOverview
         ? {
@@ -180,7 +186,10 @@ export function parentOf(s: Screen): Screen {
             node: s.node,
             ...preserveWorkState(s),
           }
-        : { kind: "list" };
+        : s.uplink
+          ? { kind: "uplink", node: s.node, ...preserveWorkState(s) }
+          : { kind: "list" };
+    case "uplink":
     case "sessions":
     case "usage":
     case "settings":
@@ -323,6 +332,9 @@ export default function App() {
     setScreen(next);
   }, []);
 
+  const workHome = useCallback((node: AgentNode): { kind: "uplink" | "overview"; uplink?: boolean } =>
+    hasUplink(node, screenCache.get("list")?.providers) ? { kind: "uplink", uplink: true } : { kind: "overview" }, [screenCache]);
+
   const goBack = useCallback(() => {
     window.history.back();
   }, []);
@@ -433,9 +445,9 @@ export default function App() {
     (node: AgentNode, visit: LaunchVisit) => {
       if (activeRecoveryVersion !== recoveryVersionRef.current) return;
       if (!launchVisitIsCurrent(launchVisitRef.current, visit)) return;
-      setScreen({ kind: "overview", node, visitId: nextWorkVisitId() });
+      setScreen({ ...workHome(node), node, visitId: nextWorkVisitId() });
     },
-    [activeRecoveryVersion, nextWorkVisitId],
+    [activeRecoveryVersion, nextWorkVisitId, workHome],
   );
   const handleConnected = useCallback(() => {
     authRecoveryRef.current = false;
@@ -500,7 +512,7 @@ export default function App() {
           onOpenNode={(node, prompt, draft) => {
             if (activeRecoveryVersion !== recoveryVersionRef.current) return;
             navigate({
-              kind: "overview",
+              ...workHome(node),
               node,
               prompt,
               draft,
@@ -558,7 +570,7 @@ export default function App() {
           onBack={goBack}
           onAuthFailed={handleAuthFailedForActiveScreen}
           onOpenNode={(node) => navigate({
-            kind: "overview",
+            ...workHome(node),
             node,
             visitId: nextWorkVisitId(),
           })}
@@ -575,6 +587,20 @@ export default function App() {
           onOpenPull={(mesh, prNumber) => navigate({ kind: "pulls", mesh, prNumber })}
         />
       </Suspense>}
+      {screen.kind === "uplink" && (
+        <Suspense fallback={<ScreenLoading />}>
+          <UplinkScreen
+            key={`${screen.node.id}:${screen.visitId}`}
+            node={screen.node}
+            draft={screen.draft}
+            onDraftTaken={() => setScreen((current) => patchWorkScreen(current, screen.node.id, screen.visitId, { draft: undefined }))}
+            onBack={goBack}
+            onAuthFailed={handleAuthFailedForActiveScreen}
+            onTerminal={(node) => navigate({ kind: "terminal", node, ...preserveWorkState(screen) })}
+            onDetails={(node) => navigate({ kind: "overview", node, ...preserveWorkState(screen) })}
+          />
+        </Suspense>
+      )}
       {screen.kind === "overview" && (
         <NodeOverview
           key={`${screen.node.id}:${screen.visitId}`}

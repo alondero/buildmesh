@@ -65,6 +65,10 @@ impl OutputObservation {
         }
     }
 
+    pub(crate) fn quiet_for(&self) -> Option<Duration> {
+        self.activity(Instant::now()).quiet
+    }
+
     pub(super) fn raw_snapshot(&self, since: u64) -> String {
         let output = self.0.lock().unwrap();
         let (tail_start, retained_start) = output.logical_tail_window();

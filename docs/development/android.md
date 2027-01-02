@@ -360,6 +360,10 @@ Above 110% text a mesh heading's **New agent** button drops to its icon so the
 mesh name keeps its room. Only a network failure counts (`isNetworkFailure`): a 401 still returns
 the phone to pairing, and any other HTTP error is shown as an error.
 
+A node whose harness reports `capabilities.structured_chat` as `projected` or
+`native` opens as an [Uplink](#uplink). Every other node, including one from a
+desktop without that field, opens the page described here.
+
 Node detail opens with the app bar naming the agent once and its status
 beneath. A waiting request (`Agent request`, suggested answers) comes first;
 otherwise the **Right now** [Node Glance](node-glance.md) card
@@ -707,6 +711,37 @@ rather than shipping a vocabulary the phone has not caught up with.
 One caller is exempt: `workCircuitOrbit` names statuses directly because it
 says which orbit a node gets, not what the statuses are called or how they
 look. A status outside those rules keeps the default orbit.
+
+## Uplink
+
+An Uplink shows one Agent Node as a conversation over its running terminal.
+`hasUplink` (`Uplink.kt`) decides from the provider row. `NodeScreen` then draws
+a bar with **Uplink**, **Details** and **Terminal**. Details is the ordinary node
+page (rename, restart, changes, pull requests, reviews, Circuit run, close)
+without its glance card, request and reply box, which the Uplink replaces.
+
+- **Rules.** `Uplink.kt` mirrors `src/lib/uplink.ts`: what to ask for, how a
+  read merges, when a sent prompt is on record, and the wording. Change both
+  together; `UplinkTest` pins the Kotlin side against the canonical fixtures.
+- **Reading.** `UplinkController` polls `GET /api/nodes/{id}/uplink` only while
+  the Uplink is resumed, every 1.5s while the agent works and every 5s otherwise.
+  A new lifecycle moment, or the app bar's Refresh, reads the whole window again.
+- **Sending.** The controller belongs to the ViewModel, so a send finishes after
+  the person leaves the screen. The prompt leaves the composer and shows as
+  pending at once. A failure puts the text back with the desktop's sentence, and
+  the same text goes out again under the same key (`operationKey`). The text
+  being sent is stored too, so it returns to the draft if the app is killed first.
+  The draft is the same `reply-<id>` slot the plain reply box uses.
+- **Requests.** `SemanticTurnBand` above the composer answers a permission with
+  the desktop's keys. Here a question's choices fill the composer, and a request
+  Buildmesh cannot classify offers the terminal.
+- **Stop** sends Esc.
+- **Scrolling.** The feed follows the newest entry until the person scrolls up
+  or opens steps that run past the end; **Jump to latest** resumes. **Load
+  earlier** keeps the entry being read in place.
+
+`UplinkControllerTest` covers polling, pending prompts and retry keys.
+`UplinkScreenTest` drives the screen against MockWebServer on a device.
 
 ## Prompt library
 

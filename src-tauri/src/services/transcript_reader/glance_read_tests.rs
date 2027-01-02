@@ -16,9 +16,8 @@ fn claude_line(role: &str, content: serde_json::Value, id: &str) -> String {
     )
 }
 
-#[test]
-fn every_wired_file_reader_serves_a_glance_from_its_fixture() {
-    let cases = [
+pub(super) fn wired_fixtures() -> [(TranscriptFormat, std::path::PathBuf); 11] {
+    [
         (
             TranscriptFormat::ClaudeCode,
             fixture("claude_code", "claude_code_transcript.jsonl"),
@@ -63,8 +62,12 @@ fn every_wired_file_reader_serves_a_glance_from_its_fixture() {
             TranscriptFormat::Freebuff,
             fixture("freebuff", "chat-messages.json"),
         ),
-    ];
-    for (format, path) in cases {
+    ]
+}
+
+#[test]
+fn every_wired_file_reader_serves_a_glance_from_its_fixture() {
+    for (format, path) in wired_fixtures() {
         let glance = read_glance_at(format, &path, "session")
             .unwrap_or_else(|reason| panic!("{format:?} glance degraded: {reason:?}"));
         assert!(
@@ -140,7 +143,7 @@ fn an_unchanged_store_is_served_from_the_cache_and_a_write_refreshes_it() {
 
     let key = (TranscriptFormat::ClaudeCode, path.clone(), "s".to_string());
     assert_eq!(
-        glance_cache::get(&key, &glance_cache::Stamp::of(&path)),
+        GLANCES.get(&key, &Stamp::of(&path)),
         Some(first.clone()),
         "an unchanged store is a cache hit"
     );
@@ -149,7 +152,7 @@ fn an_unchanged_store_is_served_from_the_cache_and_a_write_refreshes_it() {
     body.push_str(&claude_line("user", serde_json::json!("second task"), ""));
     std::fs::write(&path, body).unwrap();
     assert_eq!(
-        glance_cache::get(&key, &glance_cache::Stamp::of(&path)),
+        GLANCES.get(&key, &Stamp::of(&path)),
         None,
         "a longer store is a cache miss"
     );

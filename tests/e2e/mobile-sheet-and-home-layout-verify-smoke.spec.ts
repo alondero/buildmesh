@@ -2,7 +2,7 @@ import { expect, test, type Locator, type Page } from '@playwright/test';
 import type { LaunchTarget } from '../../src/types/generated/LaunchTarget';
 import type { SpawnConfiguration } from '../../src/types/generated/SpawnConfiguration';
 import {
-  mesh, openCreatePr, openNewNodeSheet, openPhone, openStartReview, questionNode, readyNode, settled, wire,
+  mesh, openCreatePr, openNewNodeSheet, openNodeDetails, openPhone, openStartReview, questionNode, readyNode, settled, wire,
   type Replies, type Theme,
 } from './utils/phone';
 
@@ -68,7 +68,7 @@ const openMenu = async (page: Page) => {
 };
 
 const openCircuitDecision = (button: string | RegExp) => async (page: Page) => {
-  await page.getByTestId(`node-${readyNode.id}`).click();
+  await openNodeDetails(page);
   await page.getByTestId('circuit-run-panel').getByRole('button', { name: button }).click();
   return page.getByRole('dialog');
 };
@@ -99,7 +99,7 @@ const sheets: {
     name: 'Confirm squash merge',
     replies: { [`/api/meshes/${mesh.id}/pulls`]: { json: { ...wire('pulls_feed'), items: [mergeable] } } },
     open: async page => {
-      await page.getByTestId(`node-${readyNode.id}`).click();
+      await openNodeDetails(page);
       await page.getByRole('button', { name: 'Squash and merge' }).click();
       return page.getByRole('dialog', { name: 'Confirm squash merge' });
     },

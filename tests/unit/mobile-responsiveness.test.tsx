@@ -10,7 +10,7 @@ const [mesh] = wire("meshes");
 const [row] = wire("nodes");
 const [pull] = wire("pulls_feed").items;
 const node = (over: Partial<AgentNode> = {}) =>
-  ({ ...row, id: 7, mesh_id: mesh.id, name: "fix-uploads", status: "running", process_running: true, ...over }) as AgentNode;
+  ({ ...row, id: 7, mesh_id: mesh.id, name: "fix-uploads", provider: "kimi", launch_configuration: null, status: "running", process_running: true, ...over }) as AgentNode;
 const asking = node({
   status: "awaiting_input",
   lifecycle: {

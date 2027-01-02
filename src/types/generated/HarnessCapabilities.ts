@@ -4,6 +4,7 @@ import type { BackgroundInferenceCapability } from "./BackgroundInferenceCapabil
 import type { DisplayModeOption } from "./DisplayModeOption";
 import type { EffortControlKind } from "./EffortControlKind";
 import type { PermissionModeOption } from "./PermissionModeOption";
+import type { StructuredChat } from "./StructuredChat";
 
 /**
  * Backend-owned **Harness Capability Contract** (issue #1149, prefactor for
@@ -76,7 +77,7 @@ supports_result_file_handoff: boolean,
  * Whether the harness writes a transcript the coordinator read API
  * can parse into a Node Digest's rich layer (ADR-0008).
  */
-produces_readable_transcript: boolean, 
+produces_readable_transcript: boolean, structured_chat: StructuredChat, 
 /**
  * Whether `--model <name>` (or equivalent) from configuration applies.
  */

@@ -494,6 +494,7 @@ impl AgentProvider for MuseAdapter {
                         ..crate::circuit::strategy::ObservationStrategy::UNWIRED
                     }
                 },
+                structured_chat: crate::agent::capabilities::StructuredChat::Projected,
                 produces_readable_transcript: {
                     // Issue #1708: the muse reader
                     // (`services::transcript_reader::adapters::muse::MuseAdapter`) is

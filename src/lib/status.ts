@@ -208,6 +208,18 @@ export type LiveStatusCapabilities = Pick<
   'requires_attention_hook' | 'supports_passive_turn_watcher' | 'is_plain_terminal'
 >;
 
+export function hasUplink(
+  node: Pick<AgentNode, 'provider' | 'launch_configuration'>,
+  providers?: readonly ProviderCapabilityRow[],
+): boolean {
+  const ids = nodeHarnessIds(node);
+  const row = ids.map(id => providers?.find(provider => provider.id === id || provider.harness_id === id))
+    .find(provider => provider?.capabilities?.structured_chat);
+  const harness = ids.map(harnessIdForProvider).find(Boolean);
+  const tier = row?.capabilities?.structured_chat ?? (harness && HARNESS_REVIEW_ELIGIBILITY[harness].structured_chat);
+  return tier === 'projected' || tier === 'native';
+}
+
 export function hasLimitedLiveStatus(capabilities: LiveStatusCapabilities | null | undefined): boolean {
   return Boolean(
     capabilities
@@ -233,20 +245,24 @@ type ProviderCapabilityRow = {
   id: string;
   harness_id?: string;
   configuration?: unknown;
-  capabilities?: LiveStatusCapabilities | null;
+  capabilities?: (LiveStatusCapabilities & Partial<Pick<HarnessCapabilities, 'structured_chat'>>) | null;
 };
 
-export function signalCapabilitiesForNode(
-  node: Pick<AgentNode, 'provider' | 'launch_configuration'>,
-  providers: readonly ProviderCapabilityRow[] | undefined,
-): LiveStatusCapabilities | undefined {
-  const ids = [
+function nodeHarnessIds(node: Pick<AgentNode, 'provider' | 'launch_configuration'>): string[] {
+  return [
     node.provider,
     node.launch_configuration?.spawn_option_id,
     node.launch_configuration?.id,
     node.launch_configuration?.resolved?.harness.id,
     node.launch_configuration?.resolved?.harness.harness,
   ].filter((id): id is string => Boolean(id));
+}
+
+export function signalCapabilitiesForNode(
+  node: Pick<AgentNode, 'provider' | 'launch_configuration'>,
+  providers: readonly ProviderCapabilityRow[] | undefined,
+): LiveStatusCapabilities | undefined {
+  const ids = nodeHarnessIds(node);
   for (const id of ids) {
     const exact = providers?.find((provider) => provider.id === id);
     if (completeLiveStatusCapabilities(exact?.capabilities)) return exact.capabilities;

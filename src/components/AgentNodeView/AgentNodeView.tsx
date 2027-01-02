@@ -18,6 +18,7 @@ import { NodeCard } from './NodeCard';
 import { activityMemberIds, activityRootId, indexAgentNodes } from '../../lib/nodeActivities';
 import { focusNode } from '../../lib/navigation';
 import { pruneBrowserTabs } from '../../lib/browserTabs';
+import { useUplinkStore } from '../../stores/uplinkStore';
 import { useNodeActivityStore, type UtilityMode } from '../../stores/nodeActivityStore';
 import { DropIntentContext, NodeDragPreview, computeDropIntent, type DropIntent } from './nodeDrag';
 import { equalSizes, minimumGridSize } from '../../hooks/useGridLayout';
@@ -240,6 +241,7 @@ export function AgentNodeView() {
   useEffect(() => {
     const live = new Set(agentNodes.filter(node => node.status !== 'archived').map(node => node.id));
     useNodeActivityStore.getState().prune(live);
+    useUplinkStore.getState().prune(live);
     pruneBrowserTabs(live);
   }, [agentNodes]);
   const activateNode = activateActivity;

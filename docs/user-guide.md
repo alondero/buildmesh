@@ -21,6 +21,7 @@ programs for you.
 - [Find agents that need attention](#find-agents-that-need-attention)
 - [Configure Autopilot Circuits](#configure-autopilot-circuits)
 - [Read a node's status mark](#read-a-nodes-status-mark)
+- [Talk to an agent in its Uplink](#talk-to-an-agent-in-its-uplink)
 - [Understand a circuit checkpoint](#understand-a-circuit-checkpoint)
 - [Group nodes into tabs](#group-nodes-into-tabs)
   - [Groups in the sidebar](#groups-in-the-sidebar)
@@ -1303,6 +1304,38 @@ Buildmesh can read (Terminal, Kimi Code, DeepSeek Harness)
 shows the times and says so; open the terminal for those. The summary shows
 what the harness has recorded, so a harness that records a turn only when it
 ends shows the previous activity until then.
+
+## Talk to an agent in its Uplink
+
+An Uplink shows an agent as a conversation: what you asked, what it answered, and
+the steps in between, in the same layout for every harness. The terminal keeps
+running beneath it.
+
+On the desktop, choose **Uplink** in a node's title bar (in its menu on a very
+narrow card), and **Terminal** to go
+back. Your last choice is used for nodes you open for the first time. On a phone,
+agents open in the Uplink, with **Terminal** and **Details** at the top.
+
+- **Steps** are folded into one line. Open it to see each command, file and edit.
+- **Send** with Enter; Shift+Enter starts a new line. Type `@` to name a file in
+  the project, or drop files on the card. A message sent while the agent works is
+  marked **Queued** until the agent takes it. **Not confirmed** means it was typed
+  into the terminal but may not have been sent: look there.
+- **Stop** interrupts the agent, as Esc does in its terminal.
+- **A permission request** has **Allow** and **Deny**. Choosing an answer to a
+  question puts it in the message box for you to send. **Answer in Terminal** is
+  always there.
+- **Changes** (desktop) opens the diff, where you can comment on lines.
+- **Hand over** (desktop) gives the task, the last reply and the changed files to
+  another agent.
+
+If the strip "Uplink is out of sync" appears, the agent is still working and only
+this view has fallen behind. Choose **Switch to Terminal** to see it.
+
+Kimi Code, DeepSeek Harness, Claude Cloud and Terminal nodes have no Uplink,
+because they keep no conversation that Buildmesh can read. Freebuff's can be read
+but not written to: type its prompts in its terminal. The Uplink shows steps and
+edits but not what each command printed.
 
 ## Work with Claude cloud sessions
 

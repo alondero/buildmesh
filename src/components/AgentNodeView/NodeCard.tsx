@@ -1,4 +1,5 @@
 import { canAskForTask } from '../../lib/nodeTask';
+import { useNodeView } from '../../hooks/useNodeView';
 import { useDraggable, useDroppable } from '@dnd-kit/core';
 import { memo, Suspense, lazy, useEffect, useMemo, useState } from 'react';
 import { useShallow } from 'zustand/react/shallow';
@@ -34,6 +35,8 @@ const BuildRunTerminal = lazy(() => import('../Terminal/BuildRunTerminal').then(
 // The Overview shares the Probe's run components; loading it on first open keeps
 // them out of the first-paint bundle (#1568).
 const CircuitRunOverview = lazy(() => import('../Circuits/CircuitRunOverview').then((m) => ({ default: m.CircuitRunOverview })));
+
+const UplinkPane = lazy(() => import('../Uplink/UplinkPane'));
 
 const BrowserPane = lazy(() => import('../Browser/BrowserPane').then((m) => ({ default: m.BrowserPane })));
 
@@ -165,6 +168,8 @@ function NodeCardView({ nodeId, memberIds: memberIdsProp, isActive, onActivate, 
     && !!node && canAskForTask(node);
   const cancelTaskRequest = useAgentNodeStore((s) => s.cancelTaskRequest);
   const nodeError = useAgentNodeStore((s) => s.nodeErrors[selectedId]);
+  const nodeView = useNodeView(node);
+  const showingUplink = nodeView.view === 'uplink' && !taskRequested;
   const pendingSetupChanges = usePendingMeshSetupChanges(node?.mesh_id, selectedId);
   useEffect(() => {
     if (dismissedOverlayKey !== null && (!node || !isOverlayStatus(node.status))) {
@@ -291,7 +296,7 @@ function NodeCardView({ nodeId, memberIds: memberIdsProp, isActive, onActivate, 
             onSelect: () => showOverview(nodeId, selectedId),
           }} />
       )}
-      {!showingUtility && !showingBrowser && node.status === 'awaiting_input' && semanticTurn && (
+      {!showingUtility && !showingBrowser && !showingUplink && node.status === 'awaiting_input' && semanticTurn && (
         <SemanticTurnBanner
           turn={semanticTurn}
           isActive={cardActive}
@@ -332,7 +337,17 @@ function NodeCardView({ nodeId, memberIds: memberIdsProp, isActive, onActivate, 
           </Suspense>
         ) : (
           <>
-            <AgentTerminal key={node.id} nodeId={node.id} provider={node.provider} focusOnAttach={focusOnAttach} focusRequest={focusRequest?.sequence ?? 0} focusRequestTarget={focusRequest?.target ?? null} terminalVisible={terminalVisible} />
+            <div className={showingUplink ? 'invisible contents' : 'contents'}>
+              <AgentTerminal key={node.id} nodeId={node.id} provider={node.provider} focusOnAttach={focusOnAttach && !showingUplink}
+                focusRequest={showingUplink ? 0 : focusRequest?.sequence ?? 0} focusRequestTarget={focusRequest?.target ?? null} terminalVisible={terminalVisible && !showingUplink} />
+            </div>
+            {showingUplink && (
+              <Suspense fallback={<span className="absolute inset-0 z-0 bg-bg-base p-3 text-meta text-text-muted">Opening…</span>}>
+                <UplinkPane key={`uplink-${node.id}`} node={node} visible={terminalVisible && !isClosing}
+                  takeFocus={focusOnAttach && activeNodeId === node.id} focusRequest={focusRequest?.sequence ?? 0}
+                  onTerminal={() => nodeView.show('terminal')} />
+              </Suspense>
+            )}
             {!isClosing && taskRequested && (
               <NodeTaskCard
                 key={`task-${node.id}`}

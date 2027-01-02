@@ -135,12 +135,7 @@ fun TerminalPane(api: BuildmeshApi, nodeId: Long, vm: BuildmeshViewModel, tools:
     // The same reply state the waiting deck uses, so the two surfaces cannot
     // drift apart on the labels, the keystrokes or the moment a control
     // retires.
-    val reply = rememberInputReply(request, nodeId, state.busy) { id, sequence, onDone ->
-        vm.action(onFailed = { onDone(false) }) { client ->
-            client.sendKeys(id, sequence)
-            onDone(true)
-        }
-    }
+    val reply = rememberNodeReply(request, nodeId, vm, state.busy)
 
     DisposableEffect(view, socket, lifecycle) {
         val loader = WebViewAssetLoader.Builder().addPathHandler("/assets/", WebViewAssetLoader.AssetsPathHandler(context)).build()

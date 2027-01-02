@@ -1484,3 +1484,23 @@ preferences read and status projection stay off the synchronous IPC path.
 `compatible_providers_by_harness_from`, `effective_provider_pairings`,
 `get_launch_targets` and `list_routing_options` each derive from one
 `PreferencesSnapshot` read instead of re-reading the store per collection.
+
+## Weekly CLI drift check
+
+A harness can drop a flag Buildmesh passes between two Buildmesh releases.
+`npm run check:harness-cli` installs the newest published CLIs into temporary
+folders, runs only their version and help commands with an empty home folder and
+no keys, and compares them with `.github/harness-cli-baseline.json`. It spends no
+model tokens. The weekly `Build` run does this in **Weekly harness CLI drift**,
+and a failure opens the same alert issue as a broken `main`.
+
+It reports a new major version, a baseline flag that the help no longer names,
+and a CLI it could not check. Ten harnesses are checked. The rest are listed under
+`unchecked` with the reason, mostly that the vendor ships an installer and not an
+npm package. `unlisted` holds flags an adapter passes that the help never named.
+
+After a report, check the adapter against the new CLI, then record it:
+
+```sh
+npm run check:harness-cli -- --only codex --update
+```
